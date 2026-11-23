@@ -27,7 +27,8 @@ Security habit: run Python on extracted firmware with `-I` (isolated mode), and 
 ## Host network setup for the VRX
 
 - Install the RNDIS driver: Device Manager → RNDIS → Update driver → Browse → Let me pick → Network adapters → Microsoft → **Remote NDIS Compatible Device**.
-- Give the adapter a static IP of `192.168.3.10`, mask `255.255.255.0`.
+- IP address: once `vrx_dhcpd` is installed (manual install or the web app's patch), the adapter gets `192.168.3.20`–`.29` by DHCP. On a VRX without it (stock, or before it was added), give the adapter a static IP of `192.168.3.10`, mask `255.255.255.0`.
+- None of this is needed for the serial port (`otra_client.py`, the web app): Windows installs the USB serial driver automatically.
 - Test with `ping 192.168.3.102`.
 
 ## Scripts in `tools/`

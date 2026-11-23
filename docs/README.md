@@ -14,6 +14,7 @@ Notes from reverse engineering the Caddx Ascent ground unit (VRX) firmware `Asce
 | Stream on a phone via RTSP/RNDIS | ❌ The test phone has no RNDIS host support (DHCP server on the VRX works, but the phone never sends traffic) |
 | **Stream on a phone via USB webcam (UVC)** | ✅ **Live FPV video (H.264 1280×720 @ 30 fps) on the Android phone**; the DVR keeps recording while streaming; **starts automatically at boot** |
 | USB output selection | ✅ `usb_mode.txt` on the SD card: `both` (default) / `uvc` / `rtsp` / `off` |
+| Web app: patch / restore / USB mode | 🧪 Built and tested off-device ([webapp/](../webapp/README.md)); on-device test pending |
 | Load measurements | ✅ Worst case (DVR + webcam) ~48% CPU, display kept 60 fps, see [performance.md](performance.md) |
 
 ## Documents
@@ -34,12 +35,14 @@ Notes from reverse engineering the Caddx Ascent ground unit (VRX) firmware `Asce
 
 ## Quick start (device already modified)
 
-1. Connect the VRX to the PC by USB. Windows shows an RNDIS network adapter and a USB serial COM port.
-2. Give the RNDIS adapter a static IP of `192.168.3.10`, mask `255.255.255.0`. The VRX runs no DHCP server.
-3. Shell: `telnet 192.168.3.102` (PuTTY: connection type Telnet; press Enter if the screen stays black).
-4. Stream on the PC: in VLC, open `rtsp://192.168.3.102/live.ch01`. The air unit must be powered and linked.
-5. Stream on the phone: plug the VRX into the phone (USB-C/OTG) and open a USB camera app (e.g. "USB Camera" by Shenyao). The webcam starts automatically at boot.
-6. Choose the USB output with `usb_mode.txt` in the root of the SD card (`both` / `uvc` / `rtsp` / `off`), then power-cycle. If USB ever misbehaves: set `rtsp` with a card reader and power-cycle.
+To modify a VRX, use the [web app](../webapp/README.md). It needs only Chrome or Edge: the USB serial port it uses gets its driver from Windows automatically, so there's no driver or network setup.
+
+1. **Stream on the phone:** plug the VRX into the phone (USB-C/OTG) and open a USB camera app (e.g. "USB Camera" by Shenyao). The webcam starts automatically at boot. Nothing to set up.
+2. **PC network link (only for RTSP or telnet):** connect the VRX to the PC by USB. Windows shows a USB serial COM port (driver installed automatically) and an RNDIS device with no driver. Install its driver once: Device Manager → RNDIS → Update driver → Browse my computer → Let me pick → Network adapters → Microsoft → **Remote NDIS Compatible Device**.
+3. **IP address:** the VRX's DHCP server (`vrx_dhcpd`) gives the PC an address in `192.168.3.20`–`.29`, so no static IP is needed. If the adapter gets no `192.168.3.x` address, set a static IP of `192.168.3.10`, mask `255.255.255.0`.
+4. **Stream on the PC:** in VLC, open `rtsp://192.168.3.102/live.ch01`. The air unit must be powered and linked. (Windows camera apps can't show the H.264 webcam; use RTSP on a PC.)
+5. **Shell** (only if telnet is installed): `telnet 192.168.3.102` (PuTTY: connection type Telnet; press Enter if the screen stays black).
+6. **USB output:** choose it with `usb_mode.txt` in the root of the SD card (`both` / `uvc` / `rtsp` / `off`), or with the web app's USB mode tab, then power-cycle. If USB ever misbehaves: set `rtsp` with a card reader and power-cycle.
 
 ## Safety summary
 
