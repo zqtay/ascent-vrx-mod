@@ -1,0 +1,88 @@
+# Ascent VRX USB Mod (web app)
+
+An offline React app for the Caddx **Ascent VRX** (the base model, not the Ascent Pro), firmware **18.21.10**. It can:
+- **Patch** the VRX: live video over USB (webcam + RTSP + DHCP);
+- **Restore** it to stock;
+- change the **USB mode** (`usb_mode.txt` on the SD card).
+
+Everything runs in the page. It talks to the VRX over its USB serial port with Web Serial, using the same updater file-upload command the Caddx PC Tool uses (`0x73`, see [../docs/upgrade-serial-protocol.md](../docs/upgrade-serial-protocol.md)).
+
+## What you need
+
+- Chrome or Edge on a desktop computer.
+- Your official `Ascent_G_Gnd_18_21_10.img` (for Patch and Restore).
+- A USB cable to the VRX.
+
+No driver install and no network setup. The app uses only the VRX's USB serial port, and Windows installs that driver automatically ("USB Serial Device (COMx)"). The RNDIS driver fix and IP settings in the docs are only for RTSP and telnet from a PC (see [After patching](#after-patching)).
+
+## Use it
+
+1. Build it once (below), or take an existing `dist/index.html`.
+2. Open `dist/index.html` in **Chrome or Edge** on a desktop. Double-clicking the file is enough; no server and no internet needed.
+3. **Connect:** pick the VRX's serial port. First close the Caddx PC Tool and any serial terminal.
+4. **Firmware image** (Patch and Restore only): choose your official `Ascent_G_Gnd_18_21_10.img`. The app takes the two stock boot scripts from it and checks them by SHA-256.
+5. Run Patch, Restore or USB mode. Wait for the 60 s countdown, then power-cycle the VRX.
+
+## After patching
+
+| Watch on | Setup |
+|---|---|
+| Android phone (webcam) | None. Plug the VRX into the phone (USB-C/OTG) and open a USB camera app, e.g. "USB Camera" |
+| Windows PC (RTSP in VLC) | Once: install the RNDIS driver. Device Manager → RNDIS → Update driver → Browse my computer → Let me pick → Network adapters → Microsoft → **Remote NDIS Compatible Device**. The patch's DHCP server then gives the PC `192.168.3.20`–`.29`, so no static IP is needed (if the adapter gets no `192.168.3.x` address, set `192.168.3.10` / `255.255.255.0`). Open `rtsp://192.168.3.102/live.ch01` in VLC |
+| Telnet (if ticked) | Same network link as RTSP: `telnet 192.168.3.102` |
+
+Windows camera apps can't show the H.264 webcam (see [../docs/uvc-webcam.md](../docs/uvc-webcam.md)), so use RTSP on a PC.
+
+## What it writes
+
+| Action | Files | Takes effect |
+|---|---|---|
+| Patch | 6 payload files as `/usrdata/fpv/vrxmod_new_*`, then `fpv_gnd_run.sh` (stock + boot hook), then `fpv_sync_mp_cfg.sh` (stock, or stock + telnet), optionally `usb_mode.txt` | Next power-on: the hook renames `vrxmod_new_*` to `vrxmod_*`, sets exec bits and removes the old manual install (`uvc/`, `libvrx_jpeg.so`, …) |
+| Restore | `vrxmod_stock_gnd_run.sh` (stock copy), `fpv_gnd_run.sh` (one-time cleanup + stock), `fpv_sync_mp_cfg.sh` (stock) | Next power-on: the cleanup deletes all mod files, then moves the stock copy over itself. From then on the VRX is stock |
+| USB mode | `/usrdata/record/usb_mode.txt` (SD card) | Next power-on |
+
+Why it works this way:
+- The updater can only create or overwrite files. It can't delete, create folders or set permissions, so the boot hook does those at the next power-on.
+- Payloads go to staging names, so a re-patch never overwrites a library or script that's currently running.
+- Boot scripts are written last, so an interrupted patch leaves the VRX booting as before.
+
+The app only ever sends `0x3c` (info), `0x72`, `0x73` and `0x74`. The frame builder refuses everything else, so it never sends `0x75` (flash) or `0x03` (reboot).
+
+On the VRX, after patching:
+
+| File | Source |
+|---|---|
+| `vrxmod_rtsp.so` | `tools/rtsp_start/librtsp_start.so` |
+| `vrxmod_h264.so` | `tools/uvc/libvrx_jpeg.so` |
+| `vrxmod_dhcpd` | `tools/vrx_dhcpd/vrx_dhcpd` |
+| `vrxmod_uvc_stream` | `tools/uvc/uvc_stream` |
+| `vrxmod_uvc_gadget.sh` | `tools/uvc/uvc_gadget_on.sh` |
+| `vrxmod_uvc_start.sh` | `tools/uvc/uvc_start.sh` (calls the renamed files) |
+
+The H.264 library is preloaded only for `both`/`uvc`, and the RTSP library only for `both`/`rtsp`.
+
+## No Caddx code inside
+
+`scripts/gen-payload.mjs` bundles only our own builds from `../tools`. The stock scripts come from the user's own firmware image at run time:
+- `src/core/firmware.ts` parses the image: ASW/OTRA header, LZO1X chunks, the `usr_data0` partition, UBI, and a flat UBIFS node scan.
+- `src/core/recipes.ts` generates the patched and restore versions from those stock scripts.
+
+## Develop
+
+```
+npm install
+npm test                 # core tests; add VRX_IMG=<path to .img> for the image tests
+npm run build            # -> dist/index.html (single file, ~330 KB)
+npm run dev              # dev server (http://localhost:5173, Web Serial works on localhost)
+```
+
+`npm audit` reports a moderate esbuild advisory. It only affects the Vite **dev server**, not the built file.
+
+| Path | Purpose |
+|---|---|
+| `src/core/otra.ts` | Updater protocol client (port of `tools/otra_client.py`) |
+| `src/core/webserial.ts` | Web Serial transport |
+| `src/core/lzo.ts`, `firmware.ts`, `stock.ts` | Reading and verifying the stock scripts from the `.img` |
+| `src/core/recipes.ts` | Boot hook, restore cleanup, write plans, `usb_mode.txt` |
+| `src/ui/` | React UI |
+| `test/core.test.ts` | Protocol (byte-identical to the Python client, fake VRX), image parsing, generated scripts (`sh -n`), boot-hook and restore logic simulated in a temp folder |
