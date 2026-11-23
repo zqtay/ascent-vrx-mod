@@ -5,7 +5,8 @@
  *   1 = H.264 (frame-based) 1280x720 - live video from libvrx_jpeg.so via /dev/shm/vrx_h264
  *   2 = MJPEG 1280x720               - test pattern (directory of .jpg files), for diagnosis
  *
- * Usage: uvc_stream [-d /dev/videoN] <dir_with_test_jpgs>
+ * Usage: uvc_stream [-d /dev/videoN] [-w] [dir_with_test_jpgs]
+ *        -w = bench watchdog: exit if no host connects within 20 s (used by uvc_run.sh)
  * Build: python -m ziglang cc -target aarch64-linux-gnu.2.25 -O2 -o uvc_stream uvc_stream.c
  *
  * Artosyn f_uvc notes: USB connects only once this program opens the video node and never
@@ -218,7 +219,7 @@ static size_t h264_take(uint8_t *dst, size_t cap)
 static int fd = -1;
 static struct uvc_streaming_control probe, commit;
 static int pending_control;
-static int streaming_intf = 1, connected;
+static int streaming_intf = 1, connected, watchdog;
 static struct { void *mem; size_t len; } bufs[NBUFS];
 static int nbufs, streaming, streamon_done;
 static int free_bufs[NBUFS], nfree;
@@ -419,6 +420,7 @@ int main(int argc, char **argv)
     setvbuf(stdout, NULL, _IOLBF, 0);
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "-d") && i + 1 < argc) dev = argv[++i];
+        else if (!strcmp(argv[i], "-w")) watchdog = 1;
         else dir = argv[i];
     }
     if (dir) load_frames(dir);
@@ -454,10 +456,12 @@ int main(int argc, char **argv)
     printf("uvc_stream: streaming interface %d, max payload %u, formats 1=H.264 2=MJPEG(test), waiting for host\n",
            streaming_intf, max_payload);
 
-    /* Watchdog: if no host connects in 20 s, exit so the supervisor can react (see uvc_run.sh). */
+    /* Bench watchdog (-w): if no host connects in 20 s, exit so uvc_run.sh can reboot the VRX.
+     * Not used in production: the VRX often boots with nothing plugged in, and exiting would
+     * leave USB dead until the next power cycle (Artosyn f_uvc quirk). */
     time_t t_start = time(NULL);
     for (;;) {
-        if (!connected && time(NULL) - t_start > 20) {
+        if (watchdog && !connected && time(NULL) - t_start > 20) {
             printf("uvc_stream: no host connection within 20 s, exiting\n");
             return 2;
         }

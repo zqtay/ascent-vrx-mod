@@ -12,7 +12,8 @@ Notes from reverse engineering the Caddx Ascent ground unit (VRX) firmware `Asce
 | Built-in RTSP server enabled, stream viewable in VLC on a PC | ✅ Working: `rtsp://192.168.3.102/live.ch01` |
 | DVR recording and streaming at the same time | ✅ Via the UVC webcam route (own encoder channel 12). RTSP still stops the DVR |
 | Stream on a phone via RTSP/RNDIS | ❌ The test phone has no RNDIS host support (DHCP server on the VRX works, but the phone never sends traffic) |
-| **Stream on a phone via USB webcam (UVC)** | ✅ **Live FPV video (H.264 1280×720 @ 30 fps) on the Android phone**; the DVR keeps recording while streaming. ⏳ Auto-start at boot (currently started manually over telnet) |
+| **Stream on a phone via USB webcam (UVC)** | ✅ **Live FPV video (H.264 1280×720 @ 30 fps) on the Android phone**; the DVR keeps recording while streaming; **starts automatically at boot** |
+| USB output selection | ✅ `usb_mode.txt` on the SD card: `both` (default) / `uvc` / `rtsp` / `off` |
 | Load measurements | ✅ Worst case (DVR + webcam) ~48% CPU, display kept 60 fps, see [performance.md](performance.md) |
 
 ## Documents
@@ -37,7 +38,8 @@ Notes from reverse engineering the Caddx Ascent ground unit (VRX) firmware `Asce
 2. Give the RNDIS adapter a static IP of `192.168.3.10`, mask `255.255.255.0`. The VRX runs no DHCP server.
 3. Shell: `telnet 192.168.3.102` (PuTTY: connection type Telnet; press Enter if the screen stays black).
 4. Stream on the PC: in VLC, open `rtsp://192.168.3.102/live.ch01`. The air unit must be powered and linked.
-5. Stream on the phone: start the webcam with `python tools/vrx_sh.py 'setsid sh /usrdata/record/uvc/uvc_run.sh >/dev/null 2>&1 </dev/null &'` (after each boot, until auto-start exists), move the USB cable to the phone, open a USB camera app.
+5. Stream on the phone: plug the VRX into the phone (USB-C/OTG) and open a USB camera app (e.g. "USB Camera" by Shenyao). The webcam starts automatically at boot.
+6. Choose the USB output with `usb_mode.txt` in the root of the SD card (`both` / `uvc` / `rtsp` / `off`), then power-cycle. If USB ever misbehaves: set `rtsp` with a card reader and power-cycle.
 
 ## Safety summary
 

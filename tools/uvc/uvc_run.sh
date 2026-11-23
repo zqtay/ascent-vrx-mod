@@ -20,7 +20,7 @@ echo "==== $(cat /proc/uptime) uvc_run start"
 
 sh "$D/uvc_gadget_on.sh"
 sync
-"$D/uvc_stream" "$FRAMES"
+"$D/uvc_stream" -w "$FRAMES"
 echo "$(cat /proc/uptime) uvc_stream exited rc=$? -> USB is now dead until reboot"
 sync
 if [ -f "$D/reboot_on_fail" ]; then

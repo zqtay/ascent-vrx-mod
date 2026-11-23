@@ -25,14 +25,22 @@ cd /usrdata/fpv
 
 # --- added: DHCP server on usb0 so a phone gets 192.168.3.2x; delete the binary to disable ---
 [ -x /usrdata/fpv/vrx_dhcpd ] && /usrdata/fpv/vrx_dhcpd usb0 </dev/null >/tmp/dhcpd.log 2>&1 &
-# --- added: start built-in RTSP server (rtsp://192.168.3.102/live.ch01); delete the .so to disable ---
+# --- added: USB output setting on the SD card: both (default) | uvc | rtsp | off ---
+USB_MODE=both
+if [ -f /usrdata/record/usb_mode.txt ]; then
+    m=$(grep -v '^#' /usrdata/record/usb_mode.txt | tr -cd 'a-zA-Z\n' | tr 'A-Z' 'a-z' | grep -E '^(both|uvc|rtsp|off)$' | head -1)
+    [ -n "$m" ] && USB_MODE=$m
+fi
+# --- added: start built-in RTSP server (rtsp://192.168.3.102/live.ch01) for both|rtsp; delete the .so to disable ---
 PRE=""
-[ -f /usrdata/fpv/librtsp_start.so ] && PRE="/usrdata/fpv/librtsp_start.so"
-# --- added: JPEG frames for the USB webcam (uvc_stream); delete the .so to disable ---
+case "$USB_MODE" in both|rtsp) [ -f /usrdata/fpv/librtsp_start.so ] && PRE="/usrdata/fpv/librtsp_start.so" ;; esac
+# --- added: H.264 producer for the USB webcam (idle unless the webcam streams); delete the .so to disable ---
 [ -f /usrdata/fpv/libvrx_jpeg.so ] && PRE="$PRE /usrdata/fpv/libvrx_jpeg.so"
 [ -n "$PRE" ] && export LD_PRELOAD="$PRE"
 nice -n -2 ./ar_ldy_gnd --board_type $board_type --board_ver $board_ver --rf_board $RF_BOARD &
 unset LD_PRELOAD
+# --- added: USB webcam auto-start for both|uvc (reads usb_mode.txt itself); delete the script to disable ---
+[ -f /usrdata/fpv/uvc/uvc_start.sh ] && setsid sh /usrdata/fpv/uvc/uvc_start.sh </dev/null >/dev/null 2>&1 &
 sleep 1.5
 
 #./usb_sw.sh  a

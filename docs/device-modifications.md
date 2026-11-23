@@ -13,7 +13,9 @@ Not modified:
 | Path on VRX | Type | Purpose | Local copy |
 |---|---|---|---|
 | `/usrdata/fpv/fpv_sync_mp_cfg.sh` | **Modified original** (+3 lines near the top) | Starts the telnet root shell at boot | [modified](../tools/payloads/fpv_sync_mp_cfg.sh) / [original](../tools/payloads/fpv_sync_mp_cfg.sh.orig) |
-| `/usrdata/fpv/fpv_gnd_run.sh` | **Modified original** (+10 lines around the `ar_ldy_gnd` line) | Starts the DHCP server if the binary exists (logs to `/tmp/dhcpd.log`); builds `LD_PRELOAD` for `ar_ldy_gnd` from whichever of `librtsp_start.so` / `libvrx_jpeg.so` exist | [modified](../tools/payloads/fpv_gnd_run.sh) / [original](../tools/payloads/fpv_gnd_run.sh.orig) |
+| `/usrdata/fpv/fpv_gnd_run.sh` | **Modified original** (+18 lines around the `ar_ldy_gnd` line) | Starts the DHCP server; reads `usb_mode.txt` from the SD card; builds `LD_PRELOAD` for `ar_ldy_gnd` (`librtsp_start.so` for `both`/`rtsp`, `libvrx_jpeg.so` always if present); starts `uvc/uvc_start.sh` in the background | [modified](../tools/payloads/fpv_gnd_run.sh) / [original](../tools/payloads/fpv_gnd_run.sh.orig) |
+| `/usrdata/fpv/uvc/` (`uvc_stream`, `uvc_gadget_on.sh`, `uvc_start.sh`) | **New** | USB webcam auto-start (for `both`/`uvc`) | [tools/uvc/](../tools/uvc/) |
+| SD card `/usrdata/record/usb_mode.txt` | **New** (on the SD card) | USB output setting: `both` / `uvc` / `rtsp` / `off` | [template](../tools/uvc/usb_mode.txt) |
 | `/usrdata/fpv/libvrx_jpeg.so` | **New** | Webcam producer inside `ar_ldy_gnd`: wraps `AR_MPI_VO_SendFrame`, H.264 on encoder channel 12, ring buffer `/dev/shm/vrx_h264`; idle unless the webcam streams. Deleting it disables live webcam video | [binary](../tools/uvc/libvrx_jpeg.so) / [source](../tools/uvc/vrx_jpeg.c) |
 | `/usrdata/fpv/vrx_dhcpd` | **New** | DHCP server on `usb0` (hands out 192.168.3.20–29, no gateway/DNS); deleting it disables it | [binary](../tools/vrx_dhcpd/vrx_dhcpd) / [source](../tools/vrx_dhcpd/vrx_dhcpd.c) |
 | `/usrdata/fpv/fpv_gnd_run.sh.orig` | **New** | On-device backup of the original | same as local `.orig` |
@@ -34,6 +36,16 @@ python tools/vrx_sh.py "rm /usrdata/fpv/librtsp_start.so; sync"
 ```
 Then reboot. The 3 hook lines in `fpv_gnd_run.sh` do nothing without the `.so`.
 
+### Turn the webcam or RTSP off (no telnet needed)
+
+Edit `usb_mode.txt` in the root of the SD card (card reader or telnet): `both`, `uvc`, `rtsp` or `off`, then power-cycle. `rtsp` (or `off`) is also the recovery setting if USB ever misbehaves.
+
+### Remove the webcam completely
+
+```
+python tools/vrx_sh.py "rm -r /usrdata/fpv/uvc; rm /usrdata/fpv/libvrx_jpeg.so; sync"
+```
+
 ### Disable live webcam video only
 
 ```
@@ -50,7 +62,7 @@ python tools/vrx_sh.py "rm /usrdata/fpv/vrx_dhcpd; sync"
 ### Fully restore `fpv_gnd_run.sh`
 
 ```
-python tools/vrx_sh.py "cp -p /usrdata/fpv/fpv_gnd_run.sh.orig /usrdata/fpv/fpv_gnd_run.sh; rm -f /usrdata/fpv/librtsp_start.so /usrdata/fpv/libvrx_jpeg.so /usrdata/fpv/vrx_dhcpd /usrdata/fpv/fpv_gnd_run.sh.orig; sync"
+python tools/vrx_sh.py "cp -p /usrdata/fpv/fpv_gnd_run.sh.orig /usrdata/fpv/fpv_gnd_run.sh; rm -rf /usrdata/fpv/uvc; rm -f /usrdata/fpv/librtsp_start.so /usrdata/fpv/libvrx_jpeg.so /usrdata/fpv/vrx_dhcpd /usrdata/fpv/fpv_gnd_run.sh.orig; sync"
 ```
 
 ### Remove the telnet shell (do this last, because it removes your access)

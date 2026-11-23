@@ -1,0 +1,10 @@
+# VRX USB output setting (read at power-on). Put ONE of these words on its own line:
+#
+#   both  - USB webcam (live video in a phone camera app) + RTSP network stream (default)
+#   uvc   - USB webcam only
+#   rtsp  - RTSP network stream only (USB as stock: network + serial)
+#   off   - neither (stock behaviour)
+#
+# Network (telnet) and serial (Caddx updater) are always available.
+# If USB ever stops working, set "rtsp" here with a card reader and power-cycle the VRX.
+both

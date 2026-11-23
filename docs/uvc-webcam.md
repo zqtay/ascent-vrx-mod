@@ -8,7 +8,7 @@ The VRX presents itself as a **USB webcam** next to RNDIS and serial, streaming 
 |---|---|
 | 1. UVC transport with a test pattern (MJPEG) | ✅ Windows + Android phone |
 | 2. Real FPV video | ✅ **Live H.264 1280×720 @ 30 fps works on the Android phone** (USB camera app). The DVR keeps recording while streaming (separate encoder channel). See [performance.md](performance.md) |
-| 3. Start automatically at boot | ⏳ Next (currently started manually over telnet after each boot) |
+| 3. Start automatically at boot, selectable USB output | ✅ Starts at boot; chosen with `usb_mode.txt` on the SD card (see below) |
 
 ## Architecture
 
@@ -39,7 +39,9 @@ ar_ldy_gnd (video app)                                   separate process
 | [`uvc_stream.c`](../tools/uvc/uvc_stream.c) | UVC gadget streamer: UVC events, PROBE/COMMIT, format 1 = H.264 (live), format 2 = MJPEG test pattern (only offered with `offer_mjpeg`) |
 | [`uvc_gadget_on.sh`](../tools/uvc/uvc_gadget_on.sh) | Adds `functions/uvc.usb0` (framebased H.264 1280×720 @ 60/30; MJPEG only with the `offer_mjpeg` flag file) as `f3` next to `rndis` (f1) and `acm` (f2); composite/IAD class `0xEF/0x02/0x01` |
 | [`uvc_gadget_off.sh`](../tools/uvc/uvc_gadget_off.sh) | Back to stock rndis + acm (only useful **before** the video node was ever opened) |
-| [`uvc_run.sh`](../tools/uvc/uvc_run.sh) | Bench harness: kernel log → SD, gadget on, run the streamer; if it exits, log and reboot (with `reboot_on_fail`) |
+| [`uvc_start.sh`](../tools/uvc/uvc_start.sh) | **Production start** at boot (from `fpv_gnd_run.sh`): reads `usb_mode.txt`, waits for the producer, gadget on, runs `uvc_stream`; logs to `/tmp/uvc.log`, never reboots |
+| [`usb_mode.txt`](../tools/uvc/usb_mode.txt) | Template of the SD-card setting file |
+| [`uvc_run.sh`](../tools/uvc/uvc_run.sh) | Bench harness: kernel log → SD, gadget on, run the streamer with the 20 s watchdog (`-w`); if it exits, log and reboot (with `reboot_on_fail`) |
 | [`h264dump.c`](../tools/uvc/h264dump.c) | Debug: dump N seconds of the live ring as Annex-B `.h264` (pull with `vrx_sh.py pull`, play/decode on the PC) |
 | `testframes/` | 30 generated 1280×720 test JPEGs (colour bars, frame counter, moving box) |
 | `uvc_restart.sh` | Obsolete (restart without reboot can't work, see quirk 2) |
@@ -50,18 +52,35 @@ python -m ziglang cc -target aarch64-linux-gnu.2.25 -O2 -o uvc_stream uvc_stream
 python -m ziglang cc -target aarch64-linux-gnu.2.25 -O2 -shared -fPIC -o libvrx_jpeg.so vrx_jpeg.c -lpthread -ldl
 ```
 
-## Deployment (current)
+## USB output setting: `usb_mode.txt` on the SD card
+
+File `/usrdata/record/usb_mode.txt` (= root of the DVR SD card; template [`tools/uvc/usb_mode.txt`](../tools/uvc/usb_mode.txt)). Read at power-on; lines starting with `#` are comments; the first of `both`, `uvc`, `rtsp`, `off` wins (case, spaces, CRLF and a UTF-8 BOM are tolerated). Missing or invalid file = `both`.
+
+| Value | USB webcam (UVC) | RTSP server | USB functions |
+|---|---|---|---|
+| `both` (default) | ✅ | ✅ | RNDIS + serial + UVC |
+| `uvc` | ✅ | — | RNDIS + serial + UVC |
+| `rtsp` | — | ✅ | RNDIS + serial (stock) |
+| `off` | — | — | RNDIS + serial (stock) |
+
+RNDIS (telnet, DHCP) and serial (Caddx updater) are always present. Tested: `both` → webcam + RTSP, and the Caddx updater answers on the serial port (`otra_client.py COM7 info`); `rtsp` → no camera on Windows, RTSP listening.
+
+Note: on Windows, only one program can open the COM port. A browser-based (Web Serial) terminal left connected blocks it ("Access denied" / `mode COM7`: "not currently available"); disconnect it or replug the USB cable.
+
+## Deployment (production, current)
 
 | Item | Location |
 |---|---|
-| `libvrx_jpeg.so` | **Internal flash** `/usrdata/fpv/`, preloaded at boot by the `fpv_gnd_run.sh` hook (only if present). Update: push `.so.new`, `mv` over the old one (the running process keeps the old mapping; overwriting in place could crash `ar_ldy_gnd`), `sync`, reboot |
-| `uvc_stream`, scripts, `frames/`, logs (`uvc_test.log`, `uvc_kmsg.log`), `reboot_on_fail` | **SD card** `/usrdata/record/uvc/` |
+| `libvrx_jpeg.so` | **Internal flash** `/usrdata/fpv/`, always preloaded by the `fpv_gnd_run.sh` hook (if present); idle unless the webcam streams. Update: push `.so.new`, `mv` over the old one (the running process keeps the old mapping; overwriting in place could crash `ar_ldy_gnd`), `sync`, reboot |
+| `uvc_stream`, `uvc_gadget_on.sh`, [`uvc_start.sh`](../tools/uvc/uvc_start.sh) | **Internal flash** `/usrdata/fpv/uvc/` |
+| `usb_mode.txt` | **SD card** root |
+| Log | `/tmp/uvc.log` (RAM) |
 
-Start after each boot (manual until phase 3):
-```
-python tools/vrx_sh.py 'setsid sh /usrdata/record/uvc/uvc_run.sh >/dev/null 2>&1 </dev/null &'
-```
-The USB link drops and is back after ~8 s with RNDIS + serial + UVC.
+Boot sequence: `fpv_gnd_run.sh` reads `usb_mode.txt` (RTSP preload only for `both`/`rtsp`), starts `ar_ldy_gnd`, then runs `uvc_start.sh` in the background. For `both`/`uvc` it waits for the producer's ring `/dev/shm/vrx_h264` (max 60 s), binds the UVC gadget and runs `uvc_stream` (no watchdog: it waits for a host indefinitely).
+
+**Failure policy:** if `uvc_stream` ever exits, `uvc_start.sh` only logs it. The goggles are unaffected, and USB stays down until the next power cycle (quirk 2). **Recovery if USB misbehaves:** put `rtsp` in `usb_mode.txt` with a card reader and power-cycle.
+
+Bench harness (development only, not started automatically): files on the SD card in `/usrdata/record/uvc/` (`uvc_run.sh` with the 20 s watchdog `-w` and reboot-on-fail, test frames, logs).
 
 ## Artosyn f_uvc quirks (all confirmed the hard way)
 
