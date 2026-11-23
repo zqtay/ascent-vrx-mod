@@ -11,7 +11,8 @@ Notes from reverse engineering the Caddx Ascent ground unit (VRX) firmware `Asce
 | Root shell on the VRX (telnet, port 23) | ✅ Installed and working |
 | Built-in RTSP server enabled, stream viewable in VLC on a PC | ✅ Working: `rtsp://192.168.3.102/live.ch01` |
 | DVR recording and streaming at the same time | ⏳ Encoder capacity checked; an opt-in "second encoder channel" test is proposed |
-| Stream on a phone | ⏳ Not started |
+| Stream on a phone via RTSP/RNDIS | ❌ The test phone has no RNDIS host support (DHCP server on the VRX works, but the phone never sends traffic) |
+| Stream on a phone via USB webcam (UVC) | ✅ Transport works on the phone with a test pattern; ⏳ real video (phase 2) next |
 
 ## Documents
 
@@ -22,6 +23,8 @@ Notes from reverse engineering the Caddx Ascent ground unit (VRX) firmware `Asce
 | [upgrade-serial-protocol.md](upgrade-serial-protocol.md) | The `ar_fpv_upgrade` protocol on the USB serial port (COM port) and the unrestricted file-write it allows |
 | [shell-access.md](shell-access.md) | How the telnet root shell was installed and how to use it |
 | [rtsp-streaming.md](rtsp-streaming.md) | The built-in RTSP server, the launcher library, how to watch the stream, its behaviour and risks |
+| [uvc-webcam.md](uvc-webcam.md) | USB webcam mode: components, test deployment, Artosyn f_uvc quirks, Windows/phone tests |
+| [phone-streaming.md](phone-streaming.md) | Android route: DHCP server on the VRX, phone test steps, troubleshooting, UVC fallback |
 | [device-modifications.md](device-modifications.md) | Every file changed on the VRX, and how to revert to stock |
 | [tooling.md](tooling.md) | Setting up the Python environment, and a reference for every script in `tools/` |
 | [next-steps.md](next-steps.md) | Encoder capacity findings, DVR plus stream options (A/B), the phone plan, open questions |

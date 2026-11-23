@@ -58,7 +58,28 @@ def push(local, remote, mode="644"):
     return ok
 
 
+def pull(remote, local):
+    """Copy a file from the VRX to the PC over the telnet shell (busybox uuencode -m)."""
+    import base64
+    import hashlib
+    out = run("uuencode -m %s x; echo; md5sum %s" % (remote, remote), timeout=300)
+    lines = out.split("\n")
+    try:
+        start = next(i for i, l in enumerate(lines) if l.startswith("begin-base64"))
+        end = next(i for i in range(start, len(lines)) if lines[i].strip() == "====")
+    except StopIteration:
+        print("pull failed:", out[-300:])
+        return False
+    data = base64.b64decode("".join(l.strip() for l in lines[start + 1:end]))
+    open(local, "wb").write(data)
+    ok = hashlib.md5(data).hexdigest() in out
+    print("pull %s -> %s (%d bytes): %s" % (remote, local, len(data), "md5 OK" if ok else "MD5 MISMATCH"))
+    return ok
+
+
 if __name__ == "__main__":
+    if len(sys.argv) >= 4 and sys.argv[1] == "pull":
+        sys.exit(0 if pull(sys.argv[2], sys.argv[3]) else 1)
     if len(sys.argv) >= 4 and sys.argv[1] == "push":
         sys.exit(0 if push(sys.argv[2], sys.argv[3], *(sys.argv[4:5])) else 1)
     cmd = sys.argv[1] if len(sys.argv) > 1 else sys.stdin.read()
