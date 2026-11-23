@@ -49,15 +49,27 @@ The 288 bytes at `0x180` did **not** verify against that key with PKCS#1 v1.5 or
 
 ## Extraction procedure
 
+The `extracted/` folder is **not in the git repository**: it's Caddx/Artosyn proprietary firmware. Recreate it from your own copy of the official image:
+
+1. Download the official VRX firmware `Ascent_G_Gnd_18_21_10.img` from Caddx (it's also what the Caddx PC Tool flashes) and put it in the repository root. All offsets and addresses in these docs are for **18.21.10**.
+2. Set up the Python environment as described in [tooling.md](tooling.md#environment-setup-windows).
+3. From the repository root, with the venv active (Git Bash; in PowerShell expand the `*.ubifs` names yourself):
+
 ```
 python tools/extract.py  Ascent_G_Gnd_18_21_10.img extracted     # LZO chunks -> extracted/flash_full.bin + chunkNN files
 python tools/carve.py    Ascent_G_Gnd_18_21_10.img extracted     # verify vs python-lzo, write extracted/partitions/<name>.bin
-ubireader_extract_images -o extracted/ubi_vols extracted/partitions/<name>.bin
+ubireader_extract_images -o extracted/ubi_vols extracted/partitions/userapp0.bin
+ubireader_extract_images -o extracted/ubi_vols extracted/partitions/usr_data0.bin
+ubireader_extract_images -o extracted/ubi_vols extracted/partitions/fpv_data.bin
 python tools/unpack_fs.py sqfs  extracted/ubi_vols/userapp0.bin/*.ubifs  extracted/fs/userapp
 python tools/unpack_fs.py ubifs extracted/ubi_vols/usr_data0.bin/*.ubifs extracted/fs/usr_data
 python tools/unpack_fs.py ubifs extracted/ubi_vols/fpv_data.bin/*.ubifs  extracted/fs/fpv_data
-python -c "import lz4.frame; ..."   # kernel: LZ4 frame starts at offset 0x80 of kernel.bin -> extracted/kernel_Image
+python -c "import lz4.frame; open('extracted/kernel_Image','wb').write(lz4.frame.decompress(open('extracted/partitions/kernel.bin','rb').read()[0x80:]))"
 ```
+
+The last line decompresses the kernel (an LZ4 frame at offset 0x80 of `kernel.bin`); verified to reproduce `kernel_Image` exactly (12,357,640 bytes).
+
+Expected result: 596 files, about 349 MB. Spot check: `extracted/fs/usr_data/fpv/fpv_gnd_run.sh` has md5 `7b13408dff4d4b284fbc7d27a0abb0c2`.
 
 Windows workarounds in `unpack_fs.py`:
 - `ubi_reader` calls `os.chown`, which Windows doesn't have, so it's replaced with a no-op.

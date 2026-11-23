@@ -1,6 +1,6 @@
 # `ar_fpv_upgrade` USB-serial protocol
 
-The VRX exposes a USB serial port (CDC-ACM, `/dev/ttyGS0`; on Windows a "USB Serial Device", e.g. COM7). It is **not a shell**. It's owned by `/tmp/ar_fpv_upgrade`, which speaks a binary command protocol, presumably the one Caddx's PC update tool uses.
+The VRX exposes a USB serial port (CDC-ACM, `/dev/ttyGS0`; on Windows a "USB Serial Device", e.g. COM7). It is **not a shell**. It's owned by `/tmp/ar_fpv_upgrade`, which speaks a binary command protocol. **This is the protocol the official Caddx PC Tool uses** (confirmed from its .NET metadata, see [below](#official-use-caddx-pc-tool)).
 
 Reverse engineered from `usr/bin/ar_fpv_upgrade` (stripped; the handler thread is at `0x438908`, `AR_FPV_UPGRADE_TtycomThreadCreat_V1`). Client: [`tools/otra_client.py`](../tools/otra_client.py).
 
@@ -28,15 +28,19 @@ Error reply for an unknown command: command 0, payload `ff ff ff ff "unkonwn cmd
 
 ## Commands
 
-| Cmd | Meaning | Payload | Notes |
-|---|---|---|---|
-| `0x3c` | Device info | none | Reply contains firmware version, model, image name, serial, HW string, `OK` |
-| `0x03` | Enter clean/upgrade mode | — | Writes `/factory/sirius-clean-system-flag` and **reboots**. ⚠️ Don't use |
-| `0x72` | Start upload session | none | Resets the session, including the byte counter. May start a beep timer (GPIO 108). **Must precede every upload** |
-| `0x73` | Open file for writing | 0x148 bytes | `fopen(path, "wb+")`, see below |
-| `0x74` | File data chunk | raw bytes | `fwrite` + `fflush`; reply has `+4 cursize, +8 imgsize, +0xc status, +0x10 "OK"` |
-| `0x75` | Start upgrade | — | ⚠️ Starts flashing. Never sent |
-| `0x76`–`0x7a` | OTA status, settings, RF test functions | — | Not investigated |
+Official names are from the `AR_COMMAND` enum in Caddx PC Tool.
+
+| Cmd | Official name | Meaning | Payload | Notes |
+|---|---|---|---|---|
+| `0x3c` | `AR_COMMAND_FIND_DEVICE` | Device info | none | Reply contains firmware version, model, image name, serial, HW string, `OK` |
+| `0x03` | `AR_COMMAND_REBOOT` | Enter clean/upgrade mode | — | Writes `/factory/sirius-clean-system-flag` and **reboots**. ⚠️ Don't use |
+| `0x72` | `AR_COMMAND_REMOTE_UPGRADE` | Start upload session | none | Resets the session, including the byte counter. May start a beep timer (GPIO 108). **Must precede every upload** |
+| `0x73` | `AR_CMD_SENDFILE_START` | Open file for writing | 0x148 bytes | `fopen(path, "wb+")`, see below |
+| `0x74` | `AR_CMD_SENDFILE_DATA` | File data chunk | raw bytes | `fwrite` + `fflush`; reply has `+4 cursize, +8 imgsize, +0xc status, +0x10 "OK"` |
+| `0x75` | `AR_CMD_SENDFILE_END` | End of file / start upgrade | — | ⚠️ Starts flashing after a firmware upload. Never sent |
+| `0x76` | `AR_CMD_UPGRADE_STATUS` | Upgrade progress | — | Not investigated |
+| `0x77` | `AR_COMMAND_SEND_TEXT` | Text message | — | Not investigated |
+| `0x78`–`0x7a` | `AR_COMMAND_GET/SET/FACTRESET_BB_FREQ_CONFIG` | Baseband frequency table | — | Not investigated |
 | 6-byte `7e 04 01 05 00 7e` | Alternative protocol entry | — | Not investigated |
 
 ### `0x73` payload (0x148 bytes)
@@ -48,15 +52,30 @@ Error reply for an unknown command: command 0, payload `ff ff ff ff "unkonwn cmd
 | `0x44` | u32 | 0 |
 | `0x48` | char[256] | **destination path**, passed straight to `fopen()` |
 
-## Security finding: unrestricted file write as root
+## Official use (Caddx PC Tool)
+
+The Windows Caddx PC Tool (`%LOCALAPPDATA%\Programs\Caddx_PC_Tool\current\Caddx PC Tool.exe`, .NET) uses the same commands. Its methods send these destination paths with `0x73`:
+
+| PC Tool method | Destination path |
+|---|---|
+| `FirmwareUpgradeFlowV2.Start`, `UpgradeProcessFSM.Start` | `/tmp/pc/<firmware file>` (then `0x75` flashes it) |
+| `Upg_Gimbal.BulidFileDataStruct` | `/tmp/pc/...` |
+| `UpgradeProcessFSM.SetFilePath_Json`, `SetFilePath_BBFreq` | `/factory/<file>` |
+| `updateChannel.btn_UploadBB_Click` | `/factory/fpv_bb_freq.json` (custom channel table) |
+| (sample menu item) | `/factory/msp_rc_cfg.json` |
+
+So **uploading files to the VRX, including persistent config files in `/factory`, is an intended feature.** The tool picks the directory on the PC side. The device just accepts whatever path the client sends.
+
+## Path handling: unrestricted file write as root
 
 `0x73` copies the 256-byte path from the packet into `_upg_session.filepath` and calls `fopen(path, "wb+")`:
-- no `/tmp/pc/` prefix
+- no restriction to the directories the official tool uses (`/tmp/pc/`, `/factory/`)
 - no `..` or absolute-path check
+- no authentication (the service port is open to anything on USB)
 
-`ar_fpv_upgrade` runs as root. So anyone with USB access can create or overwrite **any file on a writable filesystem** (`/usrdata`, `/factory`, `/tmp`, the SD card) with no authentication and no signature check. Uploading a file doesn't trigger flashing; that only happens with `0x75`.
+`ar_fpv_upgrade` runs as root. So the official file-upload feature can create or overwrite **any file on a writable filesystem** (`/usrdata`, `/factory`, `/tmp`, the SD card). Uploading a file doesn't trigger flashing; that only happens with `0x75`. This is a trusting design for a USB service port (physical access required), not a memory-corruption bug.
 
-That is how the root shell was installed (see [shell-access.md](shell-access.md)).
+That is how the root shell was installed (see [shell-access.md](shell-access.md)): one file uploaded to `/usrdata` instead of `/tmp/pc/` or `/factory/`.
 
 ## Pitfalls (all handled by `otra_client.py`)
 
