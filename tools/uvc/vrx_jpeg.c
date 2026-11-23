@@ -32,6 +32,8 @@
 #define TARGET_FPS 30
 #define KBPS       6000
 #define GOP        30   /* keyframe every second */
+#define OUT_W      1280 /* webcam frame size (uvc_gadget_on.sh / uvc_stream.c) = live video size */
+#define OUT_H      720
 
 typedef int (*fn_create)(int, void *);
 typedef int (*fn_start)(int, void *);
@@ -239,19 +241,14 @@ static void *worker(void *arg)
         uint32_t w = tap_w, h = tap_h;
         shm->width = w;
         shm->height = h;
-        if (enc_ready && (w != cw || h != ch)) {
-            lg("source size %ux%u -> %ux%u, recreating encoder channel", cw, ch, w, h);
-            enc_ready = 0;
-            usleep(100000); /* let an in-flight tap call finish */
-            while (publish_one(cw, ch) > 0) {}
-            venc_stop(ENC_CHN);
-            venc_destroy(ENC_CHN);
-        }
+        /* The channel is created once at the webcam size and never destroyed: other source
+         * sizes (e.g. the 1920x1080 no-signal logo) are simply not encoded (the tap filters by
+         * size). Re-creating channels at other sizes failed with 0x8008800c in testing. */
         if (!enc_ready) {
-            if (w < 64 || h < 64 || w > 4096 || h > 4096) { usleep(100000); continue; }
+            if (w != OUT_W || h != OUT_H) { usleep(100000); continue; }
             if (create_enc_chn(w, h) < 0) {
-                if (++fails >= 3) { lg("giving up"); consumer_active = 0; return NULL; }
-                sleep(1);
+                if (fails++ % 30 == 0) lg("encoder channel creation failed (%u tries), retrying", fails);
+                sleep(2);
                 continue;
             }
             cw = w; ch = h;

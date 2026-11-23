@@ -7,6 +7,7 @@ The work was done with Windows 10, Git Bash and PowerShell, and Python 3.10. Rec
 ```powershell
 python -m venv .venv
 .venv\Scripts\pip install ubi_reader PySquashfsImage python-lzo lz4 capstone pyelftools pyserial ziglang
+.venv\Scripts\pip install pillow opencv-python pygrabber imageio-ffmpeg   # test frames, capture tests, ffmpeg viewer
 ```
 
 | Package | Used for |
@@ -45,7 +46,9 @@ Security habit: run Python on extracted firmware with `-I` (isolated mode), and 
 | Script | Purpose |
 |---|---|
 | [`otra_client.py`](../tools/otra_client.py) | USB-serial protocol client: `info`, `put <local> <remote>` (see [upgrade-serial-protocol.md](upgrade-serial-protocol.md)) |
-| [`vrx_sh.py`](../tools/vrx_sh.py) | Run commands over the telnet root shell; `push <local> <remote> [mode]` copies files, verified by md5 |
+| [`vrx_sh.py`](../tools/vrx_sh.py) | Run commands over the telnet root shell; `push <local> <remote> [mode]` copies files to the VRX, `pull <remote> <local>` copies files from it (busybox `uuencode -m`), both verified by md5 |
+| [`measure/vrx_snap.sh`](../tools/measure/vrx_snap.sh), [`measure/analyze.py`](../tools/measure/analyze.py) | Read-only load measurement (CPU, per-process CPU, interrupts, temperature, memory), see [performance.md](performance.md) |
+| `uvc/` | USB webcam: producer library, streamer, gadget scripts, `h264dump` debug tool, see [uvc-webcam.md](uvc-webcam.md) |
 
 ### Payloads and builds
 

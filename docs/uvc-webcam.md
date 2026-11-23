@@ -1,31 +1,63 @@
-# USB webcam (UVC) mode
+# USB webcam (UVC) mode: live FPV video on the phone
 
-The VRX presents itself as a **USB webcam** next to RNDIS and serial. Any Android phone can show it with a UVC camera app (these apps include their own userspace driver), unlike the RTSP-over-RNDIS route, which needs RNDIS host support in the phone's kernel (see [phone-streaming.md](phone-streaming.md)).
+The VRX presents itself as a **USB webcam** next to RNDIS and serial, streaming the **live FPV video as H.264**. An Android phone shows it with a USB camera app (these apps include their own userspace driver and decoder), unlike the RTSP-over-RNDIS route, which needs RNDIS host support in the phone's kernel (see [phone-streaming.md](phone-streaming.md)).
 
 ## Status
 
 | Phase | Status |
 |---|---|
-| 1. UVC transport with a test pattern (MJPEG 1280×720 @ 30 fps) | ✅ Works on Windows (Camera device "UVC Camera", verified frame capture) and on the Android phone (USB camera app) |
-| 2. Real FPV video as the frame source | ⏳ Next |
-| 3. Start automatically at boot | ⏳ After phase 2 |
+| 1. UVC transport with a test pattern (MJPEG) | ✅ Windows + Android phone |
+| 2. Real FPV video | ✅ **Live H.264 1280×720 @ 30 fps works on the Android phone** (USB camera app). The DVR keeps recording while streaming (separate encoder channel). See [performance.md](performance.md) |
+| 3. Start automatically at boot | ⏳ Next (currently started manually over telnet after each boot) |
+
+## Architecture
+
+```
+ar_ldy_gnd (video app)                                   separate process
+  display loop ── AR_MPI_VO_SendFrame ─┐
+                                       │ wrapped by libvrx_jpeg.so (LD_PRELOAD)
+            real VO_SendFrame (goggles)◄┤
+                                       └─► every 2nd frame (≈30 fps, timeout 0, only while a host reads)
+                                            → hardware H.264 encoder, channel 12 (6 Mbit/s, GOP 30)
+                                            → ring buffer /dev/shm/vrx_h264 (8 slots, keyframe flags)
+                                                              │
+                                                     uvc_stream ──► /dev/video0 (f_uvc) ──USB──► phone app
+```
+
+- **Display untouched:** the wrapper calls the real `AR_MPI_VO_SendFrame` first; the encoder hand-off never waits (timeout 0).
+- **No DVR/RTSP conflict:** channel 12, while DVR/RTSP use channel 0. The DVR keeps recording while the webcam streams (unlike RTSP).
+- **Idle when unused:** the producer only encodes while `uvc_stream` sends a heartbeat, and `uvc_stream` only does so while the host actually collects frames (`DQBUF` within 2 s). Needed because in bulk mode the host never signals "stream off".
+- **In-order H.264:** `uvc_stream` reads the ring in order, starts on a keyframe (asks the encoder for an IDR via `AR_MPI_VENC_RequestIDR(chn, 1)`), and resyncs on a keyframe if it falls behind or the host pauses.
+- **Size:** the channel is created once at 1280×720 (live video size) and never re-created. Other source sizes (the 1920×1080 no-signal logo) are not encoded; re-creating channels at 1080p failed with `0x8008800c` in testing.
 
 ## Components (`tools/uvc/`)
 
 | File | Purpose |
 |---|---|
-| [`uvc_stream.c`](../tools/uvc/uvc_stream.c) | UVC gadget streamer: handles UVC events and PROBE/COMMIT, queues MJPEG frames to `/dev/video0`. Phase 1 source: a directory of `.jpg` files, paced to the committed frame rate |
-| [`uvc_gadget_on.sh`](../tools/uvc/uvc_gadget_on.sh) | Adds `functions/uvc.usb0` (MJPEG, 1280×720, intervals 166666/333333) as `f3` next to `rndis` (f1) and `acm` (f2); sets the composite/IAD device class `0xEF/0x02/0x01` |
-| [`uvc_gadget_off.sh`](../tools/uvc/uvc_gadget_off.sh) | Back to stock rndis + acm (only useful **before** the video node was ever opened, see below) |
-| [`uvc_run.sh`](../tools/uvc/uvc_run.sh) | Bench harness: kernel log → SD, gadget on, run the streamer; if the streamer exits, log it and reboot (when `reboot_on_fail` exists) |
-| `uvc_restart.sh` | Obsolete. A restart without a reboot can't work (see quirk 2) |
+| [`vrx_jpeg.c`](../tools/uvc/vrx_jpeg.c) → `libvrx_jpeg.so` | Producer inside `ar_ldy_gnd` (name kept from the JPEG attempt so the boot hook stays the same): frame tap, H.264 channel 12, ring publisher. Logs to `/tmp/vrx_jpeg.log` |
+| [`vrx_shm.h`](../tools/uvc/vrx_shm.h) | Shared-memory ring layout |
+| [`uvc_stream.c`](../tools/uvc/uvc_stream.c) | UVC gadget streamer: UVC events, PROBE/COMMIT, format 1 = H.264 (live), format 2 = MJPEG test pattern (only offered with `offer_mjpeg`) |
+| [`uvc_gadget_on.sh`](../tools/uvc/uvc_gadget_on.sh) | Adds `functions/uvc.usb0` (framebased H.264 1280×720 @ 60/30; MJPEG only with the `offer_mjpeg` flag file) as `f3` next to `rndis` (f1) and `acm` (f2); composite/IAD class `0xEF/0x02/0x01` |
+| [`uvc_gadget_off.sh`](../tools/uvc/uvc_gadget_off.sh) | Back to stock rndis + acm (only useful **before** the video node was ever opened) |
+| [`uvc_run.sh`](../tools/uvc/uvc_run.sh) | Bench harness: kernel log → SD, gadget on, run the streamer; if it exits, log and reboot (with `reboot_on_fail`) |
+| [`h264dump.c`](../tools/uvc/h264dump.c) | Debug: dump N seconds of the live ring as Annex-B `.h264` (pull with `vrx_sh.py pull`, play/decode on the PC) |
 | `testframes/` | 30 generated 1280×720 test JPEGs (colour bars, frame counter, moving box) |
+| `uvc_restart.sh` | Obsolete (restart without reboot can't work, see quirk 2) |
 
-Build: `python -m ziglang cc -target aarch64-linux-gnu.2.25 -O2 -o uvc_stream uvc_stream.c`
+Build (Zig via `ziglang`):
+```
+python -m ziglang cc -target aarch64-linux-gnu.2.25 -O2 -o uvc_stream uvc_stream.c
+python -m ziglang cc -target aarch64-linux-gnu.2.25 -O2 -shared -fPIC -o libvrx_jpeg.so vrx_jpeg.c -lpthread -ldl
+```
 
-### Test deployment (current, nothing in internal flash)
+## Deployment (current)
 
-Files live on the **SD card** in `/usrdata/record/uvc/` (binary, scripts, `frames/`, logs `uvc_test.log`, `uvc_kmsg.log`), so they survive reboots without touching internal flash. Start (after each boot):
+| Item | Location |
+|---|---|
+| `libvrx_jpeg.so` | **Internal flash** `/usrdata/fpv/`, preloaded at boot by the `fpv_gnd_run.sh` hook (only if present). Update: push `.so.new`, `mv` over the old one (the running process keeps the old mapping; overwriting in place could crash `ar_ldy_gnd`), `sync`, reboot |
+| `uvc_stream`, scripts, `frames/`, logs (`uvc_test.log`, `uvc_kmsg.log`), `reboot_on_fail` | **SD card** `/usrdata/record/uvc/` |
+
+Start after each boot (manual until phase 3):
 ```
 python tools/vrx_sh.py 'setsid sh /usrdata/record/uvc/uvc_run.sh >/dev/null 2>&1 </dev/null &'
 ```
@@ -33,41 +65,32 @@ The USB link drops and is back after ~8 s with RNDIS + serial + UVC.
 
 ## Artosyn f_uvc quirks (all confirmed the hard way)
 
-1. **USB stays disconnected until the UVC video node is opened.** `uvc_function_bind` deactivates the whole composite device, *including RNDIS and serial*. It connects only when a program opens `/dev/video0`. → Start the streamer in the same detached script right after binding. Never bind UVC and then try to start the streamer over telnet.
-2. **Once the video node is closed, USB never reconnects until a reboot.** Closing it deactivates the gadget, and neither re-opening it nor re-binding the UDC (even with the stock rndis+acm configuration) brings USB back. → The streamer must never exit; deploying a new version means: push to the SD card → reboot over telnet → start. The streamer has a 20 s "no host connected" watchdog, and `uvc_run.sh` reboots the VRX if the streamer ever exits.
-3. **Bulk transfer mode** (`dmesg: BULK transfer`). There is no `SET_INTERFACE(alt 1)`, so **no `UVC_EVENT_STREAMON`**: streaming must start when the host sends **COMMIT** (SET_CUR on `VS_COMMIT_CONTROL`), and restart on a re-commit.
-4. **Payload size**: the driver sends `streaming_maxpayload` bytes per payload (1024, configfs attribute specific to Artosyn). The probe/commit `dwMaxPayloadTransferSize` **must equal it**; with 2048 the host merged payloads and every frame was corrupted after the first ~2 KB.
+1. **USB stays disconnected until the UVC video node is opened.** `uvc_function_bind` deactivates the whole composite device, *including RNDIS and serial*. → Start the streamer in the same detached script right after binding.
+2. **Once the video node is closed, USB never reconnects until a reboot**, not even with a re-bind of the stock rndis+acm configuration. → The streamer must never exit; new versions need a reboot. The streamer exits (and `uvc_run.sh` reboots) if no host connects within 20 s.
+3. **Bulk transfer mode** (`dmesg: BULK transfer`): no `SET_INTERFACE(alt 1)`, so no `UVC_EVENT_STREAMON`; streaming starts on **COMMIT**, restarts on re-commit. The host also never signals "stream off": detect it by buffers no longer being dequeued.
+4. **Payload size**: the probe/commit `dwMaxPayloadTransferSize` must equal configfs `streaming_maxpayload` (1024). With 2048 the host merged payloads and frames were corrupted after ~2 KB.
 5. `streaming_maxpacket` reads back 1024 even after writing 2048.
 
-Interface numbers with rndis+acm+uvc: RNDIS 0–1, ACM 2–3, UVC control 4, **UVC streaming 5** (read from `functions/uvc.usb0/streaming/bInterfaceNumber`).
+Interface numbers with rndis+acm+uvc: RNDIS 0–1, ACM 2–3, UVC control 4, **UVC streaming 5**.
 
-## Windows test
-
-Windows shows "UVC Camera" (class Camera) next to "Remote NDIS Compatible Device" and "USB Serial Device". Capture test with OpenCV + pygrabber (open the device **by name**, never by index, to avoid opening other webcams on the PC):
-```python
-names = FilterGraph().get_input_devices(); idx = names.index('UVC Camera')
-cap = cv2.VideoCapture(idx, cv2.CAP_DSHOW)   # MJPG, 1280x720
-```
-Result: 183 frames in 6 s (30 fps), frames decode cleanly.
-
-## Phone
-
-Tested working with a USB camera app (e.g. "USB Camera – Connect EasyCap or USB WebCam" by Shenyao; alternatives: CameraFi, USB Dual Camera). Move the cable from the PC to the phone **without power-cycling** the VRX. The streamer keeps running and handles disconnect/connect.
-
-## Phase 2 (real video): findings so far
-
-Architecture: [`vrx_jpeg.c`](../tools/uvc/vrx_jpeg.c) → `libvrx_jpeg.so`, preloaded into `ar_ldy_gnd` at boot by the hook in `fpv_gnd_run.sh` (only if `/usrdata/fpv/libvrx_jpeg.so` exists). It publishes encoded frames in shared memory `/dev/shm/vrx_jpeg` ([`vrx_shm.h`](../tools/uvc/vrx_shm.h), seqlock + consumer heartbeat). `uvc_stream` reads them, falling back to the test pattern when there are no live frames. The producer is completely idle unless `uvc_stream` is streaming.
+## Encoder findings (phase 2)
 
 | Item | Result |
 |---|---|
-| `AR_MPI_VO_GetChnFrame(0, 0, …)` | ❌ `0x800f830e` (no frame kept; frames are pushed by the app with `VO_SendFrame`). `AR_MPI_VO_GetScreenFrame` is a stub returning 0 |
-| **Frame tap by wrapping `AR_MPI_VO_SendFrame`** (LD_PRELOAD interposition, forwards to the real function first) | ✅ Works; sees every displayed frame. Frame struct: `+0x04` width, `+0x08` height, `+0x0c` 4, `+0x10` 0x17 (pixel format) |
-| No-signal state | Only ~2 frames (the 1920×1080 logo) are sent; live video is 1280×720. The channel is recreated when the size changes |
-| JPEG encoder (type 26) | ❌ `AR_MPI_VENC_CreateChn` → `0x8008800c` on every channel (1, 8, 12), size (1920×1080, 1280×720) and buffer size, with 211 MB of media memory free. Not a memory problem: JPEG is rejected outright |
-| MJPEG (type 1002) | ❌ same error |
-| **Second H.264 channel** (type 96, channel 12, firmware's own H.264 template) | ✅ Created and destroyed fine at 1920×1080 and 1280×720 |
-| Kernel log / `ar_logcat` | Nothing about the failure |
+| `AR_MPI_VO_GetChnFrame(0, 0, …)` | ❌ `0x800f830e` (VO doesn't keep app-pushed frames). `AR_MPI_VO_GetScreenFrame` is a stub returning 0 |
+| **Frame tap by wrapping `AR_MPI_VO_SendFrame`** | ✅ Sees every displayed frame (60 fps). Frame struct: `+0x04` width, `+0x08` height, `+0x0c` 4, `+0x10` 0x17 (pixel format) |
+| JPEG (type 26) / MJPEG (type 1002) encoder | ❌ `AR_MPI_VENC_CreateChn` → `0x8008800c` on every channel/size/buffer size, with 211 MB media memory free: **no usable JPEG encoder on this VRX** |
+| Second H.264 channel (type 96, channel 12) | ✅ 1280×720 at 30 fps, 6 Mbit/s, 0 failed sends, keyframe every second |
+| Bitstream check | 4 s dump (`h264dump`) pulled to the PC: 118/118 frames decoded at 1280×720, real camera picture |
 
-Conclusion: **this VRX has no usable hardware JPEG encoder**, but it can run an extra H.264 encoder channel next to DVR/RTSP. Options are listed in [next-steps.md](next-steps.md).
+VENC attribute layout (0x78 bytes, from `uav_ar_venc_create`/`uav_ar_jpg_venc_create`): `+0x00` payload type (96 H.264, 265 H.265, 26 JPEG), `+0x04` 0x17, `+0x08/+0x0c` picture w/h, `+0x10` buffer size, `+0x18` 1, `+0x1c/+0x20` max w/h, `+0x28` 4 (H.264), `+0x4c` rc mode (1 H.264, 10 H.265, 8 JPEG), `+0x50` GOP, `+0x54` 30, `+0x58` src fps, `+0x5c` dst fps, `+0x60` kbit/s, `+0x68` 0, `+0x6c` −2. Stream: `+0x00` pack array (0x90 bytes each: `+0x08` data ptr, `+0x10` len, `+0x28` offset), `+0x08` pack count. Status: `+0x08` left frames, `+0x0c` current packs. `AR_MPI_VENC_StartRecvFrame(chn, &int32{-1})` = continuous.
 
-Deploying a new `libvrx_jpeg.so`: push as `.so.new`, `mv` over the old one (the running process keeps the old mapping; overwriting in place could crash `ar_ldy_gnd`), `sync`, reboot.
+## Host compatibility
+
+| Host | Result |
+|---|---|
+| **Android phone + USB camera app** | ✅ Live H.264 video (also worked with the MJPEG test pattern) |
+| Windows Camera app | ❌ with H.264 only (`0xA00F4241 CameraSwitchFailed`; it only previews MJPEG/uncompressed cameras); with MJPEG offered it picks the MJPEG test pattern |
+| Windows DirectShow (ffmpeg/OpenCV) | Negotiates H.264 and the VRX sends (USB 764 irq/s), but no frames are delivered to the application. On the PC, use RTSP in VLC instead |
+
+App suggestions: "USB Camera – Connect EasyCap or USB WebCam" (Shenyao), CameraFi, USB Dual Camera. Move the cable between hosts **without power-cycling** the VRX; the streamer handles disconnect/connect.

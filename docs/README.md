@@ -10,9 +10,10 @@ Notes from reverse engineering the Caddx Ascent ground unit (VRX) firmware `Asce
 | USB network link to the VRX (RNDIS, `192.168.3.102`) | ✅ Working |
 | Root shell on the VRX (telnet, port 23) | ✅ Installed and working |
 | Built-in RTSP server enabled, stream viewable in VLC on a PC | ✅ Working: `rtsp://192.168.3.102/live.ch01` |
-| DVR recording and streaming at the same time | ⏳ Encoder capacity checked; an opt-in "second encoder channel" test is proposed |
+| DVR recording and streaming at the same time | ✅ Via the UVC webcam route (own encoder channel 12). RTSP still stops the DVR |
 | Stream on a phone via RTSP/RNDIS | ❌ The test phone has no RNDIS host support (DHCP server on the VRX works, but the phone never sends traffic) |
-| Stream on a phone via USB webcam (UVC) | ✅ Transport works on the phone with a test pattern; ⏳ real video (phase 2) next |
+| **Stream on a phone via USB webcam (UVC)** | ✅ **Live FPV video (H.264 1280×720 @ 30 fps) on the Android phone**; the DVR keeps recording while streaming. ⏳ Auto-start at boot (currently started manually over telnet) |
+| Load measurements | ✅ Worst case (DVR + webcam) ~48% CPU, display kept 60 fps, see [performance.md](performance.md) |
 
 ## Documents
 
@@ -23,7 +24,8 @@ Notes from reverse engineering the Caddx Ascent ground unit (VRX) firmware `Asce
 | [upgrade-serial-protocol.md](upgrade-serial-protocol.md) | The `ar_fpv_upgrade` protocol on the USB serial port (COM port) and the unrestricted file-write it allows |
 | [shell-access.md](shell-access.md) | How the telnet root shell was installed and how to use it |
 | [rtsp-streaming.md](rtsp-streaming.md) | The built-in RTSP server, the launcher library, how to watch the stream, its behaviour and risks |
-| [uvc-webcam.md](uvc-webcam.md) | USB webcam mode: components, test deployment, Artosyn f_uvc quirks, Windows/phone tests |
+| [uvc-webcam.md](uvc-webcam.md) | **USB webcam mode with live H.264**: architecture, components, deployment, Artosyn f_uvc quirks, encoder findings, host compatibility |
+| [performance.md](performance.md) | CPU / codec / USB / temperature measurements: idle, RTSP, UVC, DVR, DVR + UVC |
 | [phone-streaming.md](phone-streaming.md) | Android route: DHCP server on the VRX, phone test steps, troubleshooting, UVC fallback |
 | [device-modifications.md](device-modifications.md) | Every file changed on the VRX, and how to revert to stock |
 | [tooling.md](tooling.md) | Setting up the Python environment, and a reference for every script in `tools/` |
@@ -34,7 +36,8 @@ Notes from reverse engineering the Caddx Ascent ground unit (VRX) firmware `Asce
 1. Connect the VRX to the PC by USB. Windows shows an RNDIS network adapter and a USB serial COM port.
 2. Give the RNDIS adapter a static IP of `192.168.3.10`, mask `255.255.255.0`. The VRX runs no DHCP server.
 3. Shell: `telnet 192.168.3.102` (PuTTY: connection type Telnet; press Enter if the screen stays black).
-4. Stream: in VLC, open `rtsp://192.168.3.102/live.ch01`. The air unit must be powered and linked.
+4. Stream on the PC: in VLC, open `rtsp://192.168.3.102/live.ch01`. The air unit must be powered and linked.
+5. Stream on the phone: start the webcam with `python tools/vrx_sh.py 'setsid sh /usrdata/record/uvc/uvc_run.sh >/dev/null 2>&1 </dev/null &'` (after each boot, until auto-start exists), move the USB cable to the phone, open a USB camera app.
 
 ## Safety summary
 

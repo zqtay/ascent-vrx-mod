@@ -13,14 +13,15 @@ Not modified:
 | Path on VRX | Type | Purpose | Local copy |
 |---|---|---|---|
 | `/usrdata/fpv/fpv_sync_mp_cfg.sh` | **Modified original** (+3 lines near the top) | Starts the telnet root shell at boot | [modified](../tools/payloads/fpv_sync_mp_cfg.sh) / [original](../tools/payloads/fpv_sync_mp_cfg.sh.orig) |
-| `/usrdata/fpv/fpv_gnd_run.sh` | **Modified original** (+5 lines around the `ar_ldy_gnd` line) | Starts the DHCP server if the binary exists (logs to `/tmp/dhcpd.log`); preloads the RTSP launcher if the `.so` exists | [modified](../tools/payloads/fpv_gnd_run.sh) / [original](../tools/payloads/fpv_gnd_run.sh.orig) |
+| `/usrdata/fpv/fpv_gnd_run.sh` | **Modified original** (+10 lines around the `ar_ldy_gnd` line) | Starts the DHCP server if the binary exists (logs to `/tmp/dhcpd.log`); builds `LD_PRELOAD` for `ar_ldy_gnd` from whichever of `librtsp_start.so` / `libvrx_jpeg.so` exist | [modified](../tools/payloads/fpv_gnd_run.sh) / [original](../tools/payloads/fpv_gnd_run.sh.orig) |
+| `/usrdata/fpv/libvrx_jpeg.so` | **New** | Webcam producer inside `ar_ldy_gnd`: wraps `AR_MPI_VO_SendFrame`, H.264 on encoder channel 12, ring buffer `/dev/shm/vrx_h264`; idle unless the webcam streams. Deleting it disables live webcam video | [binary](../tools/uvc/libvrx_jpeg.so) / [source](../tools/uvc/vrx_jpeg.c) |
 | `/usrdata/fpv/vrx_dhcpd` | **New** | DHCP server on `usb0` (hands out 192.168.3.20–29, no gateway/DNS); deleting it disables it | [binary](../tools/vrx_dhcpd/vrx_dhcpd) / [source](../tools/vrx_dhcpd/vrx_dhcpd.c) |
 | `/usrdata/fpv/fpv_gnd_run.sh.orig` | **New** | On-device backup of the original | same as local `.orig` |
 | `/usrdata/fpv/librtsp_start.so` | **New** | RTSP launcher; deleting it disables streaming | [binary](../tools/rtsp_start/librtsp_start.so) / [source](../tools/rtsp_start/rtsp_start.c) |
 
 Temporary test files written to `/tmp` (RAM) during development disappeared at reboot.
 
-**SD card (not internal flash):** `/usrdata/record/uvc/` holds the UVC webcam test files (`uvc_stream`, scripts, `frames/`, logs, `reboot_on_fail`). They're only run when started manually over telnet. Remove with `rm -r /usrdata/record/uvc`.
+**SD card (not internal flash):** `/usrdata/record/uvc/` holds the UVC webcam files (`uvc_stream`, scripts, `frames/`, logs, `reboot_on_fail`). They're only run when started manually over telnet. Remove with `rm -r /usrdata/record/uvc`.
 
 Reference md5 of the originals: `fpv_gnd_run.sh` = `7b13408dff4d4b284fbc7d27a0abb0c2`.
 
@@ -33,6 +34,13 @@ python tools/vrx_sh.py "rm /usrdata/fpv/librtsp_start.so; sync"
 ```
 Then reboot. The 3 hook lines in `fpv_gnd_run.sh` do nothing without the `.so`.
 
+### Disable live webcam video only
+
+```
+python tools/vrx_sh.py "rm /usrdata/fpv/libvrx_jpeg.so; sync"
+```
+Then reboot. The webcam (if started) then has no live frames.
+
 ### Disable the DHCP server only
 
 ```
@@ -42,7 +50,7 @@ python tools/vrx_sh.py "rm /usrdata/fpv/vrx_dhcpd; sync"
 ### Fully restore `fpv_gnd_run.sh`
 
 ```
-python tools/vrx_sh.py "cp -p /usrdata/fpv/fpv_gnd_run.sh.orig /usrdata/fpv/fpv_gnd_run.sh; rm -f /usrdata/fpv/librtsp_start.so /usrdata/fpv/vrx_dhcpd /usrdata/fpv/fpv_gnd_run.sh.orig; sync"
+python tools/vrx_sh.py "cp -p /usrdata/fpv/fpv_gnd_run.sh.orig /usrdata/fpv/fpv_gnd_run.sh; rm -f /usrdata/fpv/librtsp_start.so /usrdata/fpv/libvrx_jpeg.so /usrdata/fpv/vrx_dhcpd /usrdata/fpv/fpv_gnd_run.sh.orig; sync"
 ```
 
 ### Remove the telnet shell (do this last, because it removes your access)

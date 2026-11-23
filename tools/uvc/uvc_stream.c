@@ -145,6 +145,16 @@ static int load_frames(const char *dir)
 /* ---- live H.264 ring ---- */
 static struct vrx_shm *shm;
 static int64_t shm_retry_ms;
+/* Host-activity tracking: in BULK mode the host never sends "stream off" when an app stops
+ * reading, so the producer heartbeat must follow actual buffer consumption (DQBUF). */
+static int64_t last_progress_ms;
+static int host_paused;
+#define HOST_IDLE_MS 2000
+
+static int host_reading(void)
+{
+    return mono_ms() - last_progress_ms < HOST_IDLE_MS;
+}
 static uint32_t h264_next;
 static int h264_need_key;
 static uint32_t h264_sent, h264_skipped;
@@ -176,7 +186,7 @@ static size_t h264_take(uint8_t *dst, size_t cap)
 {
     shm_try_open();
     if (!shm || shm->magic != VRX_SHM_MAGIC) return 0;
-    shm->want_ms = (uint64_t)mono_ms(); /* heartbeat: keep the producer encoding */
+    if (host_reading()) shm->want_ms = (uint64_t)mono_ms(); /* heartbeat: keep the producer encoding */
     for (;;) {
         uint32_t written = shm->written;
         if (written == h264_next) return 0;
@@ -329,6 +339,8 @@ static int stream_start(void)
     }
     streaming = 1;
     streamon_done = 0;
+    last_progress_ms = mono_ms(); /* grace period until the host starts reading */
+    host_paused = 0;
     if (cur_format == FMT_H264) h264_reset();
     clock_gettime(CLOCK_MONOTONIC, &next_t);
     printf("uvc_stream: stream start (%s), %d buffers of %zu bytes\n",
@@ -456,10 +468,23 @@ int main(int argc, char **argv)
         if (streaming && (p.revents & POLLOUT)) {
             struct v4l2_buffer b = {0};
             b.type = V4L2_BUF_TYPE_VIDEO_OUTPUT; b.memory = V4L2_MEMORY_MMAP;
-            while (nfree < nbufs && ioctl(fd, VIDIOC_DQBUF, &b) == 0)
+            while (nfree < nbufs && ioctl(fd, VIDIOC_DQBUF, &b) == 0) {
                 free_bufs[nfree++] = b.index;
+                if (host_paused) {
+                    /* host resumed reading after a pause: continuity is broken, resync on a keyframe */
+                    host_paused = 0;
+                    if (cur_format == FMT_H264) h264_reset();
+                    printf("uvc_stream: host reading again, resync on keyframe\n");
+                }
+                last_progress_ms = mono_ms();
+            }
         }
-        if (streaming && cur_format == FMT_H264 && shm) shm->want_ms = (uint64_t)mono_ms();
+        if (streaming && !host_paused && !host_reading()) {
+            host_paused = 1;
+            printf("uvc_stream: host stopped reading, encoder idle (H.264 sent %u)\n", h264_sent);
+        }
+        if (streaming && cur_format == FMT_H264 && shm && host_reading())
+            shm->want_ms = (uint64_t)mono_ms();
         service();
     }
     return 0;
