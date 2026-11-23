@@ -1,0 +1,83 @@
+# Tooling
+
+## Environment setup (Windows)
+
+The work was done with Windows 10, Git Bash and PowerShell, and Python 3.10. Recreate the Python environment with:
+
+```powershell
+python -m venv .venv
+.venv\Scripts\pip install ubi_reader PySquashfsImage python-lzo lz4 capstone pyelftools pyserial ziglang
+```
+
+| Package | Used for |
+|---|---|
+| `python-lzo` | Verifying the LZO1X chunk decoder |
+| `lz4` | Kernel (LZ4 frame) and squashfs (LZ4 block) |
+| `ubi_reader` | UBI/UBIFS extraction |
+| `PySquashfsImage` | squashfs extraction |
+| `capstone`, `pyelftools` | AArch64 disassembly and ELF symbol handling |
+| `pyserial` | COM port for `otra_client.py` |
+| `ziglang` | Cross-compiling C for the VRX: `python -m ziglang cc -target aarch64-linux-gnu.2.25 ...` |
+
+Git Bash tip: set `MSYS_NO_PATHCONV=1`, or Git Bash rewrites device paths like `/tmp/x` into Windows paths.
+
+Security habit: run Python on extracted firmware with `-I` (isolated mode), and keep scripts outside the extracted directories.
+
+## Host network setup for the VRX
+
+- Install the RNDIS driver: Device Manager → RNDIS → Update driver → Browse → Let me pick → Network adapters → Microsoft → **Remote NDIS Compatible Device**.
+- Give the adapter a static IP of `192.168.3.10`, mask `255.255.255.0`.
+- Test with `ping 192.168.3.102`.
+
+## Scripts in `tools/`
+
+### Firmware unpacking
+
+| Script | Purpose |
+|---|---|
+| [`extract.py`](../tools/extract.py) | Parse the chunk table, LZO1X-decompress every chunk (pure-Python decoder), write `flash_full.bin` |
+| [`carve.py`](../tools/carve.py) | Verify the decoder against `python-lzo`, carve the active partitions using the partition table |
+| [`unpack_fs.py`](../tools/unpack_fs.py) | `sqfs` / `ubifs` extraction with the Windows fixes (no-op `os.chown`, LZ4 block) |
+| [`README.md`](../tools/README.md) | Short format notes |
+
+### Device access
+
+| Script | Purpose |
+|---|---|
+| [`otra_client.py`](../tools/otra_client.py) | USB-serial protocol client: `info`, `put <local> <remote>` (see [upgrade-serial-protocol.md](upgrade-serial-protocol.md)) |
+| [`vrx_sh.py`](../tools/vrx_sh.py) | Run commands over the telnet root shell; `push <local> <remote> [mode]` copies files, verified by md5 |
+
+### Payloads and builds
+
+| Path | Purpose |
+|---|---|
+| `payloads/fpv_sync_mp_cfg.sh` (+ `.orig`) | Boot script with the telnetd line (and the stock original) |
+| `payloads/fpv_gnd_run.sh` (+ `.orig`) | Boot script with the RTSP preload hook (and the stock original) |
+| `rtsp_start/rtsp_start.c`, `librtsp_start.so` | RTSP launcher source and the built library |
+
+### Analysis helpers (`tools/analysis/`)
+
+These were written during the investigation. They work on unstripped (symbols) or stripped AArch64 ELFs.
+
+| Script | Usage | Purpose |
+|---|---|---|
+| `scan.py` | `scan.py <file>` | Entropy per MB, signature scan (squashfs/UBI/ELF/gzip/xz/...), strings |
+| `table.py` | `table.py <img>` | Dump the chunk table |
+| `parts.py` | `parts.py <img>` | Find partition names in the header |
+| `dis.py` | `dis.py <elf> func1,func2` | Disassemble named functions (needs `.symtab`), annotating strings, PLT imports and symbols |
+| `xref.py` | `xref.py <elf> name1,name2` | Find direct `bl`/`b` callers of functions or PLT imports |
+| `ptrref.py` | `ptrref.py <elf> name1,...` | Find address-taken references (`adrp`+`add`, data pointers), e.g. thread entry points |
+| `strref.py` | `strref.py <elf> find "a\|b"` / `dis <hexaddr>` | For **stripped** binaries: find code referencing strings, guess function starts, disassemble with annotations |
+| `fieldref.py` | `fieldref.py <elf> <base_hex> <off1,off2>` | Find loads/stores to `base+offset`, e.g. struct fields of a global |
+
+Run them with the venv's Python, e.g. `.venv\Scripts\python -I tools\analysis\dis.py extracted\fs\usr_data\fpv\ar_ldy_gnd main_rtsp`.
+
+## Key binaries for further work
+
+| Binary | Notes |
+|---|---|
+| `extracted/fs/usr_data/fpv/ar_ldy_gnd` | Main video app, **has symbols**, non-PIE. RTSP, DVR, decode/display, encoder |
+| `extracted/fs/userapp/usr/bin/ar_fpv_upgrade` | Stripped. USB-serial protocol handler at `0x438908`; session reset `0x435ff4` |
+| `extracted/fs/fpv_data/bin/GlassesUI` | On-screen interface |
+| `extracted/fs/userapp/usr/lib/libmpi_venc.so`, `libhal_venc.so` | Encoder API. Channel range `[0, 39]` |
+| `extracted/fs/usr_data/fpv/boot_ar8030/` | Radio baseband images and per-RF-board JSON configs |
