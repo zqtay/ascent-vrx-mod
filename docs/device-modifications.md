@@ -22,7 +22,7 @@ All changes are in **internal flash**, in the `/usrdata` partition (UBIFS on `ub
 | `vrxmod_new_rtsp.so` | `vrxmod_rtsp.so` | RTSP launcher, preloaded into `ar_ldy_gnd` for `both`/`rtsp` | [`tools/rtsp_start/`](../tools/rtsp_start/) |
 | `vrxmod_new_h264.so` | `vrxmod_h264.so` | Webcam H.264 encoder, preloaded into `ar_ldy_gnd` for `both`/`uvc` | [`tools/uvc/libvrx_jpeg.so`](../tools/uvc/) |
 | `vrxmod_new_dhcpd` | `vrxmod_dhcpd` | DHCP server on `usb0` | [`tools/vrx_dhcpd/`](../tools/vrx_dhcpd/) |
-| `vrxmod_new_agent` | `vrxmod_agent` | Status agent: answers the app's Status tab over the serial port, trims the RAM logs | [`tools/vrxmod_agent/`](../tools/vrxmod_agent/) |
+| `vrxmod_new_agent` | `vrxmod_agent` | Status agent and network server: answers the app's Status tab over the serial port, serves the token-protected API on port 8080 of the USB network link ([network-server.md](network-server.md)), trims the RAM logs | [`tools/vrxmod_agent/`](../tools/vrxmod_agent/) |
 | `vrxmod_new_uvc_stream` | `vrxmod_uvc_stream` | Webcam streamer | [`tools/uvc/uvc_stream`](../tools/uvc/) |
 | `vrxmod_new_uvc_gadget.sh` | `vrxmod_uvc_gadget.sh` | Adds the webcam to the USB gadget | [`tools/uvc/uvc_gadget_on.sh`](../tools/uvc/) |
 | `vrxmod_new_uvc_start.sh` | `vrxmod_uvc_start.sh` | Starts the webcam at boot for `both`/`uvc`; writes the safeguard flag if the streamer exits | [`tools/uvc/vrxmod_uvc_start.sh`](../tools/uvc/vrxmod_uvc_start.sh) |
@@ -42,7 +42,7 @@ Upload order: the seven staged files, then the manifest, then `fpv_gnd_run.sh`, 
 | `/usrdata/fpv/vrxmod_events.log` | Every boot (one line), installs, webcam crashes | Persistent event log. The boot hook cuts it to the last 100 lines once it passes 16 KB. The boot number is taken from its last `boot N` line |
 | `/usrdata/fpv/vrxmod_uvc_fault.txt` | Only after a webcam crash | Crash safeguard flag: `disabled` plus details. While it exists, the hook skips the webcam. The app's Re-enable overwrites it with `cleared`, and the hook then deletes it. An install deletes it too |
 
-**RAM only** (gone at every power-off): `/tmp/vrxmod/` with `state` (what the hook decided this boot) and the logs `boot.log`, `agent.log`, `uvc.log`, `h264.log`, `rtsp.log` and `dhcpd.log`. The agent cuts each log back to its newest 48 KB once it passes 96 KB. Also RAM only: the status request `/tmp/vrxmod_req` (deleted by the agent), the frame ring buffer `/dev/shm/vrx_h264`, and the USB gadget changes made by the webcam script.
+**RAM only** (gone at every power-off): `/tmp/vrxmod/` with `state` (what the hook decided this boot), `token` (the network server's access token, new at every boot, mode 600), `agent.lock`, and the logs `boot.log`, `agent.log`, `uvc.log`, `h264.log`, `rtsp.log` and `dhcpd.log`. The agent cuts each log back to its newest 48 KB once it passes 96 KB. Also RAM only: the status request `/tmp/vrxmod_req` (deleted by the agent), the frame ring buffer `/dev/shm/vrx_h264`, and the USB gadget changes made by the webcam script.
 
 **Not touched:** bootloader, kernel, root filesystem, `/factory`, `fpv_data`, every Caddx program (`ar_ldy_gnd` is only given the preloaded libraries), and every other file in `/usrdata`.
 

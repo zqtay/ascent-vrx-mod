@@ -47,6 +47,7 @@ Security habit: run Python on extracted firmware with `-I` (isolated mode), and 
 | Script | Purpose |
 |---|---|
 | [`otra_client.py`](../tools/otra_client.py) | USB-serial protocol client: `info`, `put <local> <remote>` (see [upgrade-serial-protocol.md](upgrade-serial-protocol.md)) |
+| [`vrx_http.py`](../tools/vrx_http.py) | Client for the mod's network server ([network-server.md](network-server.md)): `token` (read over serial), `status`, `logs`, `run`, `push`, `pull`, `rm`, `term` (interactive shell), `video` (save the webcam encoder's H.264). Needs agent version 2 on the VRX and `pyserial` |
 | [`vrx_sh.py`](../tools/vrx_sh.py) | Run commands over the telnet root shell; `push <local> <remote> [mode]` copies files to the VRX, `pull <remote> <local>` copies files from it (busybox `uuencode -m`), both verified by md5 |
 | [`measure/vrx_snap.sh`](../tools/measure/vrx_snap.sh), [`measure/analyze.py`](../tools/measure/analyze.py) | Read-only load measurement (CPU, per-process CPU, interrupts, temperature, memory), see [performance.md](performance.md) |
 | `uvc/` | USB webcam: producer library, streamer, gadget scripts, `h264dump` debug tool, see [uvc-webcam.md](uvc-webcam.md) |
@@ -58,7 +59,7 @@ Security habit: run Python on extracted firmware with `-I` (isolated mode), and 
 | `payloads/fpv_sync_mp_cfg.sh` (+ `.orig`) | Boot script with the telnetd line (and the stock original) |
 | `payloads/fpv_gnd_run.sh` (+ `.orig`) | Boot script with the RTSP preload hook (and the stock original) |
 | `rtsp_start/rtsp_start.c`, `librtsp_start.so` | RTSP launcher source and the built library (logs to `/tmp/vrxmod/rtsp.log`, else stderr) |
-| `vrxmod_agent/vrxmod_agent.c`, `vrxmod_agent` | Status agent of the web-app install: answers status/log requests over the serial port, trims the RAM logs. Build: `python -m ziglang cc -target aarch64-linux-gnu.2.25 -O2 -s -o vrxmod_agent vrxmod_agent.c` |
+| `vrxmod_agent/vrxmod_agent.c`, `vrxmod_agent` | Status agent and network server of the web-app install: answers status/log requests over the serial port, serves the HTTP/WebSocket API on port 8080 ([network-server.md](network-server.md)), trims the RAM logs. Includes `uvc/vrx_shm.h`. Build: `python -m ziglang cc -target aarch64-linux-gnu.2.25 -O2 -s -o vrxmod_agent vrxmod_agent.c` |
 | `uvc/vrxmod_uvc_start.sh` | Webcam start script of the web-app install, with the crash safeguard (`uvc_start.sh` is the manual install's) |
 
 ### Analysis helpers (`tools/analysis/`)

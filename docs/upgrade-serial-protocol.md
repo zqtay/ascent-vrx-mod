@@ -96,19 +96,25 @@ That is how the root shell was installed (see [shell-access.md](shell-access.md)
 None of the updater's commands returns file contents. `0x3c` returns fixed strings, and `0x78` returns the parsed `/factory/fpv_bb_freq.json`. A patched VRX (web-app install) answers anyway, through its own agent, [`vrxmod_agent`](../tools/vrxmod_agent/vrxmod_agent.c). The boot hook starts it at every boot. The updater itself is not modified or restarted.
 
 1. The host uploads `/tmp/vrxmod_req` (RAM) with the normal `0x72`/`0x73`/`0x74` sequence. The content is `vrxmod-req 1 <hex nonce>\n<status|dump>\nend\n`.
-2. The agent polls for the file every 200 ms. Once the file is complete, it waits 300 ms (so the updater's `0x74` reply goes out first) and deletes the request.
+2. The agent notices the file through inotify. Without inotify it checks every 200 ms, and it also looks once a second as a safety net. Once the file is complete, it waits 300 ms (so the updater's `0x74` reply goes out first) and deletes the request.
 3. It writes the answer straight to `/dev/ttyGS0`. The format is ASCII only, so tty output processing can't change it: `\r\nVMRSP1 <nonce> <length> <crc32 hex>\r\n`, then the payload in base64 with a CRLF every 76 characters, then `\r\nVMEND <nonce>\r\n`. The host sends nothing until the reply has arrived, so the updater stays idle meanwhile.
 4. Payload: `@file <name> <bytes sent> <file size>\n<bytes>\n` per file (at most the newest 64 KB of each), or `@missing <name>\n`. The first file is `status`, with `key=value` lines:
    - from the boot hook's `/tmp/vrxmod/state`: boot number, USB mode setting and the mode running this boot, safeguard state, `LD_PRELOAD`;
    - process IDs of `ar_ldy_gnd`, `vrxmod_uvc_stream`, `vrxmod_dhcpd`, `telnetd` and `ar_fpv_upgrade`;
    - RTSP listening and client count (port 554, from `/proc/net/tcp`);
-   - whether the webcam is in the USB gadget, free memory and load.
+   - whether the webcam is in the USB gadget, free memory and load;
+   - the network server: `http_port`, `http_listening` and `http_token` (agent version 2).
 
    `status` adds `vrxmod_uvc_fault.txt` and `vrxmod_usb_mode.txt`. `dump` also adds `vrxmod_events.log` and every log in `/tmp/vrxmod`.
 
-The agent reads only that fixed list of files and runs no commands. It also cuts the RAM logs back to their newest 48 KB once they pass 96 KB, and logs process starts and exits to `agent.log`. A VRX without the agent never answers. The web app gives up after 4 s and reports that the mod isn't installed.
+Over serial, the agent reads only that fixed list of files. It also:
+- cuts the RAM logs back to their newest 48 KB once they pass 96 KB;
+- logs process starts and exits to `agent.log`;
+- serves the token-protected network API: [network-server.md](network-server.md).
 
-Not yet tested on a device (virtualization is off on the development PC, so no Linux/arm64 emulation was available). The wire format is covered by the web app's tests against a simulated agent.
+A VRX without the agent never answers. The web app gives up after 4 s and reports that the mod isn't installed.
+
+Tested on the VRX on 2026-11-24 (agent version 2, started by hand from `/tmp`): a status request takes 0.9 s end to end, and the length and CRC check out. The web app's tests also cover the wire format against a simulated agent.
 
 ## Usage
 

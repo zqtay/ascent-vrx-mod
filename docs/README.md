@@ -18,6 +18,7 @@ Notes from reverse engineering the Caddx Ascent ground unit (VRX) firmware `Asce
 | USB output selection | ✅ Web app USB mode tab (`both` default / `uvc` / `rtsp` / `off`), stored in internal flash (`/usrdata/fpv/vrxmod_usb_mode.txt`). The older manual install used `usb_mode.txt` on the SD card |
 | Web app: patch / restore / USB mode | 🧪 Built and tested off-device ([webapp/](../webapp/README.md)); on-device test pending |
 | Webcam crash safeguard, logs, status in the web app | 🧪 Built, tested off-device: a crashed webcam streamer disables the webcam at the next boots so serial stays reachable; `vrxmod_agent` answers the app's Status tab over the serial port ([protocol](upgrade-serial-protocol.md#reading-back-the-mods-status-agent)) |
+| Network server in the agent (token-protected HTTP/WebSocket on port 8080: commands, files, terminal, H.264 video), to replace telnet | 🧪 Tested on the VRX from RAM (not installed by Patch yet); the web app doesn't use it yet ([network-server.md](network-server.md)) |
 | Load measurements | ✅ Worst case (DVR + webcam) ~48% CPU, display kept 60 fps, see [performance.md](performance.md) |
 
 ## Documents
@@ -30,6 +31,7 @@ Notes from reverse engineering the Caddx Ascent ground unit (VRX) firmware `Asce
 | [shell-access.md](shell-access.md) | How the telnet root shell was installed and how to use it |
 | [rtsp-streaming.md](rtsp-streaming.md) | The built-in RTSP server, the launcher library, how to watch the stream, its behaviour and risks |
 | [uvc-webcam.md](uvc-webcam.md) | **USB webcam mode with live H.264**: architecture, components, deployment, Artosyn f_uvc quirks, encoder findings, host compatibility |
+| [network-server.md](network-server.md) | The mod's HTTP/WebSocket server: token, API, video, measurements, `vrx_http.py` client |
 | [performance.md](performance.md) | CPU / codec / USB / temperature measurements: idle, RTSP, UVC, DVR, DVR + UVC |
 | [phone-streaming.md](phone-streaming.md) | Android route: DHCP server on the VRX, phone test steps, troubleshooting, UVC fallback |
 | [device-modifications.md](device-modifications.md) | Every file changed on the VRX, and how to revert to stock |

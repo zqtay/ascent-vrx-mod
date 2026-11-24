@@ -1,6 +1,40 @@
 # Next steps and open questions
 
-## 1. Hardening and cleanup
+## 1. Network server in the mod (decided 2026-11-24)
+
+**Why:**
+- the serial port can only upload files;
+- telnet is an unauthenticated root shell;
+- the RTSP server is Caddx code that runs inside `ar_ldy_gnd`, so a crash in it stops the goggle video.
+
+**What:**
+- **One process.** `vrxmod_agent` also serves HTTP on port 8080 of the USB network link (`192.168.3.102`). It keeps answering the serial request file, so status still works without the RNDIS driver.
+- **Access:**
+  - a random token, new at every boot;
+  - the app reads it over serial (`http_token=` in the status reply), and every request must carry it;
+  - only clients in `192.168.3.0/24` are accepted.
+- **API:**
+  - status and logs;
+  - reading, writing (atomic) and deleting files;
+  - running commands;
+  - a WebSocket terminal (pty);
+  - WebSocket H.264 video from the webcam encoder's frame buffer (`/dev/shm/vrx_h264`), decoded in the page with WebCodecs.
+- **Replaces telnet.** Patch drops the telnet option and then modifies only `fpv_gnd_run.sh`. `tools/vrx_http.py` replaces `tools/vrx_sh.py`.
+- **RTSP stays for now.** Once in-app video has run on the device for a while, decide whether to drop `vrxmod_rtsp.so`. That would take Caddx's RTSP server out of the video app, and the DVR would no longer pause.
+- **Stays on serial** (no driver needed): Patch, Restore, USB mode, status, the staged install, `vrxmod_dhcpd`, the webcam, the crash safeguard and the logs.
+- **Web app changes, alongside the above:**
+  - default USB mode `uvc`;
+  - the recovery hint points to **Off**, not RTSP only.
+
+**Order:**
+1. ✅ The VRX side (`vrxmod_agent` version 2, `tools/vrx_http.py`). Tested on the device from `/tmp` without installing, 2026-11-24 ([results](network-server.md#measured-on-the-vrx-2026-11-24)).
+2. The web app:
+   - read `http_token` from the status;
+   - show the terminal (xterm.js) and the video (WebCodecs) when the network link is up;
+   - drop the telnet option;
+   - new defaults and texts as above.
+
+## 2. Hardening and cleanup
 
 - **Long-duration test** (> 30 min) with DVR + webcam: temperature trend, free memory (~31 MB while recording, `kswapd` active), goggle smoothness.
 - Remove the MJPEG test-pattern path and test frames once they're no longer needed for diagnosis (currently only offered with the `offer_mjpeg` flag).
@@ -8,7 +42,7 @@
 - RTSP: the firmware's server stops the DVR. Options: leave as is (the webcam route keeps the DVR), or patch the RTSP functions to use their own channel (same technique as the webcam).
 - Optional: also offer 60 fps or a lower bitrate in the webcam encoder; show the no-signal state (currently the stream just pauses while the source is the 1920×1080 logo).
 
-## 2. Open questions
+## 3. Open questions
 
 - **Image signature:** the 288 bytes at `0x180` don't verify against `/etc/artosyn_upgrade_public_rsa2048.pem` with standard padding. The verifier is `do_verify_image` in `ar_fpv_upgrade`/`artosyn_upgrade`. Only matters for building full modified firmware images.
 - **Root password:** the MD5-crypt hash `$1$SIkMVjLY$AH8zRE.jxuQ5NP3lYBDq..` isn't cracked. Not needed (telnet shell).
