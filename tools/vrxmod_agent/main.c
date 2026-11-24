@@ -23,8 +23,8 @@
 #include "../uvc/vrx_shm.h"
 
 struct agent_config cfg = {
-    .vm = "/usrdata/fpv",
-    .vl = "/tmp/vrxmod",
+    .mod_dir = "/usrdata/fpv",
+    .ram_dir = "/tmp/vrxmod",
     .req = "/tmp/vrxmod_req",
     .tty = "/dev/ttyGS0",
     .shm = VRX_SHM_PATH,
@@ -38,8 +38,8 @@ int lock_fd = -1, ino_fd = -1;
 static void config_from_env(void)
 {
     const char *v;
-    if ((v = getenv("VRXMOD_VM"))) cfg.vm = v;
-    if ((v = getenv("VRXMOD_VL"))) cfg.vl = v;
+    if ((v = getenv("VRXMOD_VM"))) cfg.mod_dir = v;
+    if ((v = getenv("VRXMOD_VL"))) cfg.ram_dir = v;
     if ((v = getenv("VRXMOD_REQ"))) cfg.req = v;
     if ((v = getenv("VRXMOD_TTY"))) cfg.tty = v;
     if ((v = getenv("VRXMOD_SHM"))) cfg.shm = v;
@@ -56,7 +56,7 @@ static void config_from_env(void)
 static int take_lock(void)
 {
     char path[256];
-    snprintf(path, sizeof(path), "%s/agent.lock", cfg.vl);
+    snprintf(path, sizeof(path), "%s/agent.lock", cfg.ram_dir);
     lock_fd = open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0644);
     return lock_fd >= 0 && flock(lock_fd, LOCK_EX | LOCK_NB) == 0 ? 0 : -1;
 }
@@ -66,7 +66,7 @@ int main(void)
     config_from_env();
     signal(SIGPIPE, SIG_IGN); /* a client that disconnects mid-reply must not kill us */
     signal(SIGHUP, SIG_IGN);
-    mkdir(cfg.vl, 0755);
+    mkdir(cfg.ram_dir, 0755);
     if (take_lock() < 0) return 0; /* already running: nothing to do */
 
     token_create();

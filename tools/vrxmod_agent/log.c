@@ -26,7 +26,7 @@ void log_msg(const char *fmt, ...)
     /* opened and closed per line: the agent's child processes log too, and appends of
        one short line from several processes don't mix */
     char path[256], up[32];
-    snprintf(path, sizeof(path), "%s/agent.log", cfg.vl);
+    snprintf(path, sizeof(path), "%s/agent.log", cfg.ram_dir);
     FILE *f = fopen(path, "a");
     if (!f) return;
     uptime_str(up, sizeof(up));
@@ -59,14 +59,14 @@ static void trim_one(int fd, off_t size)
 
 void logs_trim(void)
 {
-    DIR *d = opendir(cfg.vl);
+    DIR *d = opendir(cfg.ram_dir);
     if (!d) return;
     struct dirent *e;
     while ((e = readdir(d))) {
         size_t n = strlen(e->d_name);
         if (n < 5 || strcmp(e->d_name + n - 4, ".log")) continue;
         char path[512];
-        snprintf(path, sizeof(path), "%s/%s", cfg.vl, e->d_name);
+        snprintf(path, sizeof(path), "%s/%s", cfg.ram_dir, e->d_name);
         int fd = open(path, O_RDWR | O_CLOEXEC);
         if (fd < 0) continue;
         struct stat st;

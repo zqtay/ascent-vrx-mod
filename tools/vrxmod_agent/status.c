@@ -133,7 +133,7 @@ void status_build(buf_t *b)
     buf_printf(b, "agent=%s\nuptime=%s\n", AGENT_VERSION, up);
 
     /* what the boot hook decided this boot (boot number, USB mode, safeguard, preloads) */
-    snprintf(path, sizeof(path), "%s/state", cfg.vl);
+    snprintf(path, sizeof(path), "%s/state", cfg.ram_dir);
     read_tail(path, 4096, b);
     if (b->n && b->p[b->n - 1] != '\n') BUF_PUTS(b, "\n");
 
@@ -184,12 +184,12 @@ void reply_build(const char *cmd, buf_t *out)
     static const char *ram[] = {"boot.log", "agent.log", "uvc.log", "h264.log", "rtsp.log", "dhcpd.log"};
     for (size_t i = 0; i < sizeof(flash) / sizeof(flash[0]); i++) {
         if (!strcmp(cmd, "status") && i == 2) break; /* status: fault flag + mode only */
-        snprintf(path, sizeof(path), "%s/%s", cfg.vm, flash[i]);
+        snprintf(path, sizeof(path), "%s/%s", cfg.mod_dir, flash[i]);
         add_file(out, flash[i], path);
     }
     if (strcmp(cmd, "dump")) return;
     for (size_t i = 0; i < sizeof(ram) / sizeof(ram[0]); i++) {
-        snprintf(path, sizeof(path), "%s/%s", cfg.vl, ram[i]);
+        snprintf(path, sizeof(path), "%s/%s", cfg.ram_dir, ram[i]);
         add_file(out, ram[i], path);
     }
 }

@@ -67,11 +67,11 @@ static int rtsp_allowed(void)
     if (cfg.rtsp_forced) return 1;
     char path[256];
     buf_t st = {0};
-    snprintf(path, sizeof(path), "%s/state", cfg.vl);
+    snprintf(path, sizeof(path), "%s/state", cfg.ram_dir);
     int caddx;
     if (read_tail(path, 4096, &st) >= 0) caddx = st.p && strstr(st.p, "vrxmod_rtsp.so") != NULL;
     else {
-        snprintf(path, sizeof(path), "%s/vrxmod_rtsp.so", cfg.vm);
+        snprintf(path, sizeof(path), "%s/vrxmod_rtsp.so", cfg.mod_dir);
         caddx = access(path, F_OK) == 0;
     }
     buf_free(&st);
@@ -86,7 +86,7 @@ void token_create(void)
 
     /* also readable by root on the VRX, e.g. for tools run in a shell there */
     char path[256];
-    snprintf(path, sizeof(path), "%s/token", cfg.vl);
+    snprintf(path, sizeof(path), "%s/token", cfg.ram_dir);
     int t = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
     if (t >= 0) {
         fchmod(t, 0600);

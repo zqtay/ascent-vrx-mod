@@ -31,10 +31,12 @@
 /* ---- main.c: settings and process-wide state ----------------------------------------- */
 
 /* Paths and settings. The defaults are the real VRX paths; each can be overridden with an
- * environment variable for testing (in brackets), e.g. to run a second copy from /tmp. */
+ * environment variable for testing (in brackets), e.g. to run a second copy from /tmp.
+ * (VRXMOD_VM and VRXMOD_VL are named after the boot hook's shell variables $VM and $VL, which
+ * hold the same two folders.) */
 struct agent_config {
-    const char *vm;  /* persistent mod folder in flash          /usrdata/fpv      [VRXMOD_VM]  */
-    const char *vl;  /* RAM folder: logs, state, token, lock    /tmp/vrxmod       [VRXMOD_VL]  */
+    const char *mod_dir; /* the mod's files in flash            /usrdata/fpv      [VRXMOD_VM]  */
+    const char *ram_dir; /* RAM folder: logs, state, token, lock /tmp/vrxmod      [VRXMOD_VL]  */
     const char *req; /* serial request file (uploaded by app)   /tmp/vrxmod_req   [VRXMOD_REQ] */
     const char *tty; /* serial port the Caddx updater uses      /dev/ttyGS0       [VRXMOD_TTY] */
     const char *shm; /* H.264 ring buffer of the webcam encoder /dev/shm/vrx_h264 [VRXMOD_SHM] */
