@@ -60,7 +60,7 @@ def test_status():
     check("token over serial", len(tok) == 32, "%.1f s" % (time.time() - t0))
     p = v.parse_payload(v.request("GET", "/api/status")[1])
     st = v.kv(p["status"])
-    check("status payload", st.get("agent") == "2" and st.get("http_token") == tok, "agent=%s" % st.get("agent"))
+    check("status payload", st.get("agent") == "3" and st.get("http_token") == tok, "agent=%s" % st.get("agent"))
     p = v.parse_payload(v.request("GET", "/api/dump")[1])
     check("dump has the agent log", bool(p.get("agent.log")))
 
@@ -169,8 +169,43 @@ def test_video():
     check("starts with a keyframe", first_key == 1)
 
 
+def find_ffmpeg():
+    try:
+        import imageio_ffmpeg
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except ImportError:
+        import shutil
+        return shutil.which("ffmpeg")
+
+
+def test_rtsp():
+    """Receives 5 s over each RTSP transport with ffmpeg and checks rate and timestamps."""
+    import subprocess
+    print("rtsp")
+    st = v.kv(v.parse_payload(v.request("GET", "/api/status")[1])["status"])
+    if st.get("rtsp_server") != "agent":
+        print("  skip  RTSP is served by: %s (the agent leaves port 554 to Caddx's server while it's loaded)" % st.get("rtsp_server"))
+        return
+    ff = find_ffmpeg()
+    if not ff:
+        print("  skip  no ffmpeg (pip install imageio-ffmpeg)")
+        return
+    url = "rtsp://%s:%s/live.ch01" % (v.HOST.split(":")[0], st.get("rtsp_port", "554"))
+    for transport in ("tcp", "udp"):
+        p = subprocess.run([ff, "-hide_banner", "-loglevel", "error", "-timeout", "10000000", "-rtsp_transport", transport,
+                            "-i", url, "-t", "5", "-c", "copy", "-f", "framecrc", "-"], capture_output=True, text=True, timeout=40)
+        pts = [int(l.split(",")[2]) for l in p.stdout.splitlines() if l and not l.startswith("#")]
+        if not pts:
+            print("  skip  %s: no frames (goggles showing the no-signal logo?) %s" % (transport, p.stderr.strip()[:100]))
+            continue
+        steps = [b - a for a, b in zip(pts[1:], pts[2:])]  # ffmpeg itself gives the first two the same time
+        check("%s: frames" % transport, len(pts) / 5 > 20, "%.1f fps" % (len(pts) / 5))
+        check("%s: timestamps one frame apart or more" % transport, steps and min(steps) >= 3000,
+              "min %.1f ms" % (min(steps) / 90 if steps else 0))
+
+
 if __name__ == "__main__":
-    for t in (test_access, test_status, test_exec, test_files, test_term, test_video):
+    for t in (test_access, test_status, test_exec, test_files, test_term, test_video, test_rtsp):
         t()
     exec_("rm -rf %s" % DIR)
     print("\n%d checks, %d failed" % (len(results), results.count(False)))

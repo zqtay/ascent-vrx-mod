@@ -147,7 +147,16 @@ def request(method, path, params=None, body=None, timeout=60, _retry=True):
 # ---- WebSocket (just enough for /api/term and /api/video) ----
 
 class WS:
-    def __init__(self, path, params=None):
+    def __init__(self, path, params=None, _retry=True):
+        try:
+            self._connect(path, params)
+        except Refused as e:
+            if not (_retry and str(e).startswith("HTTP/1.1 403") and not os.environ.get("VRX_TOKEN")):
+                raise
+            token(fresh=True)  # the agent restarted (e.g. the VRX rebooted): new token
+            self._connect(path, params)
+
+    def _connect(self, path, params):
         q = dict(params or {}, token=token())
         host, port = HOST.split(":")
         self.s = socket.create_connection((host, int(port)), timeout=10)

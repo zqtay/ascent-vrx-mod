@@ -1,6 +1,7 @@
 /*
  * util.c - small helpers used throughout the agent: time, a growable buffer, file reading,
- * writing with a deadline, and signal reset for child processes.
+ * writing with a deadline, sending on sockets, random bytes, and signal reset for child
+ * processes.
  */
 #include "agent.h"
 
@@ -12,6 +13,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
@@ -105,6 +107,35 @@ int write_all(int fd, const void *p, size_t n, int64_t deadline_ms)
         poll(&pf, 1, left < 500 ? left : 500);
     }
     return 0;
+}
+
+int send_all(int fd, const void *p, size_t n, int flags)
+{
+    const char *c = p;
+    while (n) {
+        ssize_t w = send(fd, c, n, MSG_NOSIGNAL | flags);
+        if (w < 0 && errno == EINTR) continue;
+        if (w <= 0) return -1; /* error, or the send timeout (SO_SNDTIMEO) expired */
+        c += w;
+        n -= (size_t)w;
+    }
+    return 0;
+}
+
+void random_bytes(void *buf, size_t n)
+{
+    unsigned char *b = buf;
+    memset(b, 0, n);
+    int fd = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
+    ssize_t got = fd >= 0 ? read(fd, b, n) : -1;
+    if (fd >= 0) close(fd);
+    if (got == (ssize_t)n) return;
+    /* should never happen; still unpredictable enough to keep out drive-by web pages */
+    uint64_t x = (uint64_t)mono_ms() * 6364136223846793005ULL ^ (uint64_t)getpid() << 32 ^ (uint64_t)time(NULL);
+    for (size_t i = 0; i < n; i++) {
+        x = x * 6364136223846793005ULL + 1442695040888963407ULL;
+        b[i] ^= (unsigned char)(x >> 56);
+    }
 }
 
 void reset_signals(void)

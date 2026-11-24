@@ -14,29 +14,13 @@
 #include "http.h"
 
 #include <errno.h>
-#include <netinet/in.h>
-#include <netinet/tcp.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
-#include <sys/time.h>
 #include <unistd.h>
 
 /* ---- sending ---- */
-
-int send_all(int fd, const void *p, size_t n, int flags)
-{
-    const char *c = p;
-    while (n) {
-        ssize_t w = send(fd, c, n, MSG_NOSIGNAL | flags);
-        if (w < 0 && errno == EINTR) continue;
-        if (w <= 0) return -1; /* error, or the send timeout (SO_SNDTIMEO) expired */
-        c += w;
-        n -= (size_t)w;
-    }
-    return 0;
-}
 
 static const char *reason(int code)
 {
@@ -194,26 +178,8 @@ static int token_ok(const http_req *r)
 
 /* ---- serving one connection ---- */
 
-/* Socket settings for a client connection. */
-static void tune_socket(int fd)
-{
-    /* a client that stops reading or sending for 30 s is dropped (blocking calls return) */
-    struct timeval tv = {30, 0};
-    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
-    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
-    /* notice an unplugged client within ~35 s even when nothing is being sent (terminal) */
-    int one = 1, idle = 20, intvl = 5, cnt = 3;
-    setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, &one, sizeof(one));
-    setsockopt(fd, IPPROTO_TCP, TCP_KEEPIDLE, &idle, sizeof(idle));
-    setsockopt(fd, IPPROTO_TCP, TCP_KEEPINTVL, &intvl, sizeof(intvl));
-    setsockopt(fd, IPPROTO_TCP, TCP_KEEPCNT, &cnt, sizeof(cnt));
-    /* send small writes at once: keystroke echo in the terminal */
-    setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
-}
-
 void http_handle(int fd)
 {
-    tune_socket(fd);
     http_req *r = calloc(1, sizeof(http_req)); /* ~10 KB: on the heap */
     if (!r) return;
     r->fd = fd;

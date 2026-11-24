@@ -32,11 +32,7 @@ typedef struct {
     size_t body_off;     /* where the unread body bytes in buf start */
 } http_req;
 
-/* ---- http.c ---- */
-
-/* Serves one connection: reads the request, checks the token, calls the endpoint handler.
- * Called in the connection's child process. */
-void http_handle(int fd);
+/* ---- http.c ---- (http_handle, the entry point, is declared in agent.h) */
 
 /* Reads the next up to n body bytes (first those already in r->buf, then from the socket).
  * Returns the count, 0 at the end of the connection, -1 on error or timeout. */
@@ -45,10 +41,6 @@ ssize_t http_body_read(http_req *r, void *dst, size_t n);
 /* URL-decoded value of query parameter name. Returns 1 if found, 0 if absent, -1 if the value
  * is longer than cap - 1 or contains a 0 byte. */
 int http_query(const char *query, const char *name, char *out, size_t cap);
-
-/* Sends all n bytes on a socket (blocking, with the socket's send timeout). flags: extra
- * send() flags such as MSG_MORE. Returns 0 or -1. Never raises SIGPIPE. */
-int send_all(int fd, const void *p, size_t n, int flags);
 
 /* Sends a status line and headers (with CORS and "Connection: close"). ctype may be NULL;
  * len < 0 means no Content-Length; extra: more header lines ("Name: value\r\n"), or NULL. */

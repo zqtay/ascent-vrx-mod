@@ -1,5 +1,7 @@
 # Live video stream over RTSP
 
+> **Being replaced (2026-11-24).** The mod's agent now serves RTSP itself, at the same address. It sends the webcam encoder's stream, so nothing new runs inside `ar_ldy_gnd` and the DVR keeps recording. See [network-server.md](network-server.md#rtsp). This page documents Caddx's built-in server and its launcher, which older installs still use. Until the web app stops installing the launcher, the agent leaves port 554 to it.
+
 ## Result
 
 ```

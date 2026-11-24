@@ -103,7 +103,8 @@ None of the updater's commands returns file contents. `0x3c` returns fixed strin
    - process IDs of `ar_ldy_gnd`, `vrxmod_uvc_stream`, `vrxmod_dhcpd`, `telnetd` and `ar_fpv_upgrade`;
    - RTSP listening and client count (port 554, from `/proc/net/tcp`);
    - whether the webcam is in the USB gadget, free memory and load;
-   - the network server: `http_port`, `http_listening` and `http_token` (agent version 2).
+   - the network server: `http_port`, `http_listening` and `http_token` (agent version 2 and later);
+   - who serves RTSP: `rtsp_server` (`agent`, `caddx` or `none`) and `rtsp_port` (version 3 and later).
 
    `status` adds `vrxmod_uvc_fault.txt` and `vrxmod_usb_mode.txt`. `dump` also adds `vrxmod_events.log` and every log in `/tmp/vrxmod`.
 

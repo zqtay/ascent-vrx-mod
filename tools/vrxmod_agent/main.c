@@ -2,10 +2,10 @@
  * main.c - start-up and main loop of vrxmod_agent.
  *
  * The main process stays small and never does slow work itself:
- *   - it waits (poll) for a new network connection or an inotify event on the serial request
- *     file, and wakes up once a second for housekeeping;
- *   - network connections are handed to child processes (net.c), so a slow or crashing request
- *     can't hold up the serial status path;
+ *   - it waits (poll) for a new HTTP or RTSP connection or an inotify event on the serial
+ *     request file, and wakes up once a second for housekeeping;
+ *   - connections are handed to child processes (net.c), so a slow or crashing request or
+ *     stream can't hold up the serial status path;
  *   - a serial status request is answered here directly (it takes well under a second).
  * Measured on the VRX: 0.044% of one CPU core while idle, 1 wake-up per second.
  */
@@ -29,6 +29,7 @@ struct agent_config cfg = {
     .tty = "/dev/ttyGS0",
     .shm = VRX_SHM_PATH,
     .http_port = 8080,
+    .rtsp_port = 554, /* the standard RTSP port, as Caddx's server used */
 };
 
 int lock_fd = -1, ino_fd = -1;
@@ -43,6 +44,10 @@ static void config_from_env(void)
     if ((v = getenv("VRXMOD_TTY"))) cfg.tty = v;
     if ((v = getenv("VRXMOD_SHM"))) cfg.shm = v;
     if ((v = getenv("VRXMOD_HTTP_PORT"))) cfg.http_port = atoi(v);
+    if ((v = getenv("VRXMOD_RTSP_PORT"))) {
+        cfg.rtsp_port = atoi(v);
+        cfg.rtsp_forced = 1; /* explicit port: don't check for Caddx's RTSP server */
+    }
 }
 
 /* Takes the single-instance lock (/tmp/vrxmod/agent.lock). Returns 0 if this is the only
@@ -69,29 +74,31 @@ int main(void)
     procs_watch(1, 1);
     if (serial_watch_init() < 0) log_msg("inotify unavailable: checking for requests every 200 ms");
 
-    int64_t last_watch = mono_ms(), last_full = last_watch, last_trim = 0, next_listen = 0;
+    int64_t last_watch = mono_ms(), last_full = last_watch, last_trim = 0;
     serial_check_request(); /* a request may be waiting already */
 
     for (;;) {
-        /* (re)open the network listener; at boot the port may still be busy */
-        int64_t now = mono_ms();
-        if (cfg.http_port > 0 && net_listen_fd() < 0 && now >= next_listen && net_listen() < 0)
-            next_listen = now + 5000;
+        /* (re)open the servers' listening sockets; at boot a port may still be busy */
+        net_open();
 
         /* sleep until a connection, a change in the request folder, or the 1 s tick */
-        struct pollfd pf[2];
-        int np = 0, li = -1, ii = -1;
-        if (net_listen_fd() >= 0) { li = np; pf[np++] = (struct pollfd){net_listen_fd(), POLLIN, 0}; }
-        if (ino_fd >= 0) { ii = np; pf[np++] = (struct pollfd){ino_fd, POLLIN, 0}; }
+        struct pollfd pf[NET_COUNT + 1];
+        int ids[NET_COUNT];
+        int nl = net_pollfds(pf, ids), np = nl, ii = -1;
+        if (ino_fd >= 0) {
+            ii = np;
+            pf[np++] = (struct pollfd){ino_fd, POLLIN, 0};
+        }
         int check_req = ino_fd < 0; /* without inotify: look at every wake-up */
         if (poll(pf, (nfds_t)np, ino_fd >= 0 ? 1000 : 200) > 0) {
             if (ii >= 0 && (pf[ii].revents & POLLIN)) check_req |= serial_watch_drain();
-            if (li >= 0 && (pf[li].revents & POLLIN)) net_accept();
+            for (int i = 0; i < nl; i++)
+                if (pf[i].revents & POLLIN) net_accept(ids[i]);
         }
         net_reap();
 
         /* housekeeping */
-        now = mono_ms();
+        int64_t now = mono_ms();
         if (now - last_watch >= 1000) {
             last_watch = now;
             int full = now - last_full >= 10000; /* full /proc rescan every 10 s */

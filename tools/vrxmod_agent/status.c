@@ -87,11 +87,12 @@ void procs_watch(int full, int first)
 
 /* ---- other live state ---- */
 
-/* RTSP server on port 554: is it listening, and how many viewers are connected?
- * Read from /proc/net/tcp, where each line has "local IP:port" in hex and a state
- * (0A = listening, 01 = established). */
+/* RTSP server on its port (554, whether ours or Caddx's): is it listening, and how many
+ * viewers are connected? Read from /proc/net/tcp, where each line has "local IP:port" in hex
+ * and a state (0A = listening, 01 = established). */
 static void rtsp_state(int *listening, int *clients)
 {
+    unsigned want = cfg.rtsp_port > 0 ? (unsigned)cfg.rtsp_port : 554;
     *listening = *clients = 0;
     FILE *f = fopen("/proc/net/tcp", "r");
     if (!f) return;
@@ -100,7 +101,7 @@ static void rtsp_state(int *listening, int *clients)
         unsigned port, st;
         char *c = strchr(line, ':'); /* after the line number "  0:" */
         if (!c || !(c = strchr(c + 1, ':'))) continue; /* after the local IP */
-        if (sscanf(c + 1, "%x %*s %x", &port, &st) != 2 || port != 554) continue;
+        if (sscanf(c + 1, "%x %*s %x", &port, &st) != 2 || port != want) continue;
         if (st == 0x0a) *listening = 1;
         else if (st == 0x01) (*clients)++;
     }
@@ -141,10 +142,14 @@ void status_build(buf_t *b)
     for (size_t i = 0; i < NPROC; i++) buf_printf(b, "proc_%s=%d\n", procs[i].label, now[i]);
     int l, c;
     rtsp_state(&l, &c);
-    buf_printf(b, "rtsp_listening=%d\nrtsp_clients=%d\n", l, c);
+    /* rtsp_server: who serves RTSP: "agent" (us), "caddx" (the older install's launcher
+       running Caddx's server in ar_ldy_gnd) or "none" */
+    const char *server = net_listen_fd(NET_RTSP) >= 0 ? "agent" : l ? "caddx" : "none";
+    buf_printf(b, "rtsp_server=%s\nrtsp_port=%d\nrtsp_listening=%d\nrtsp_clients=%d\n", server,
+               cfg.rtsp_port > 0 ? cfg.rtsp_port : 554, l, c);
     /* f3 is the webcam function's link in the USB gadget (added by the webcam script) */
     buf_printf(b, "webcam_in_usb=%d\n", access("/sys/kernel/config/usb_gadget/g1/configs/b.1/f3", F_OK) == 0);
-    buf_printf(b, "http_port=%d\nhttp_listening=%d\nhttp_token=%s\n", cfg.http_port, net_listen_fd() >= 0,
+    buf_printf(b, "http_port=%d\nhttp_listening=%d\nhttp_token=%s\n", cfg.http_port, net_listen_fd(NET_HTTP) >= 0,
                cfg.http_port ? http_token : "");
     meminfo(b);
 }

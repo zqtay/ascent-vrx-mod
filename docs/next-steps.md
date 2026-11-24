@@ -20,18 +20,20 @@
   - a WebSocket terminal (pty);
   - WebSocket H.264 video from the webcam encoder's frame buffer (`/dev/shm/vrx_h264`), decoded in the page with WebCodecs.
 - **Replaces telnet.** Patch drops the telnet option and then modifies only `fpv_gnd_run.sh`. `tools/vrx_http.py` replaces `tools/vrx_sh.py`.
-- **RTSP stays for now.** Once in-app video has run on the device for a while, decide whether to drop `vrxmod_rtsp.so`. That would take Caddx's RTSP server out of the video app, and the DVR would no longer pause.
+- **RTSP moves into the agent (decided later the same day).** The agent serves RTSP at the same address from the webcam encoder's ring, so Caddx's RTSP server and `vrxmod_rtsp.so` are no longer needed. Nothing new runs inside the video app, and the DVR doesn't pause. ✅ Built and tested on the device ([network-server.md](network-server.md#rtsp)).
 - **Stays on serial** (no driver needed): Patch, Restore, USB mode, status, the staged install, `vrxmod_dhcpd`, the webcam, the crash safeguard and the logs.
 - **Web app changes, alongside the above:**
   - default USB mode `uvc`;
   - the recovery hint points to **Off**, not RTSP only.
 
 **Order:**
-1. ✅ The VRX side (`vrxmod_agent` version 2, `tools/vrx_http.py`). Tested on the device from `/tmp` without installing, 2026-11-24 ([results](network-server.md#measured-on-the-vrx-2026-11-24)).
+1. ✅ The VRX side (`vrxmod_agent` version 3 with RTSP, `tools/vrx_http.py`). Tested on the device from `/tmp` without installing, 2026-11-24 ([results](network-server.md#measured-on-the-vrx-2026-11-24)).
 2. The web app:
    - read `http_token` from the status;
    - show the terminal (xterm.js) and the video (WebCodecs) when the network link is up;
    - drop the telnet option;
+   - **stop installing `vrxmod_rtsp.so`** (and have Patch delete it), so port 554 goes to the agent;
+   - **preload `vrxmod_h264.so` in `rtsp` mode too**: the agent's RTSP needs the encoder. `rtsp` then means "the video encoder runs, the webcam is not in the USB gadget";
    - new defaults and texts as above.
 
 ## 2. Hardening and cleanup
