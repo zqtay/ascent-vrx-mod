@@ -3,7 +3,10 @@ import vlcPng from "../../assets/vlc.png";
 import puttyPng from "../../assets/putty.png";
 import rndisPng from "../../assets/rndis.png";
 import comportPng from "../../assets/comport.png";
-import { patchBootActions, patchOverview, RESTORE_BOOT_ACTIONS, restoreOverview, USB_MODE_BOOT_ACTIONS, usbModeOverview, type BootActions, type FileChange } from "../core/recipes";
+import {
+  patchBootActions, patchOverview, RESTORE_BOOT_ACTIONS, restoreOverview, STATUS_BOOT_ACTIONS, statusOverview, USB_MODE_BOOT_ACTIONS, usbModeOverview,
+  type BootActions, type FileChange,
+} from "../core/recipes";
 import { BootList, FileGroups } from "./PlanList";
 
 interface Part {
@@ -180,6 +183,17 @@ const ACTIONS: { name: string; about: ReactNode; files: FileChange[]; boot: Boot
     files: usbModeOverview(),
     boot: USB_MODE_BOOT_ACTIONS,
   },
+  {
+    name: "Status",
+    about: (
+      <>
+        Reads what the mod is doing and its logs. Runs automatically when you connect. Nothing is written to flash, except by{" "}
+        <b>Re-enable webcam</b>, which appears only after a webcam crash.
+      </>
+    ),
+    files: statusOverview(),
+    boot: STATUS_BOOT_ACTIONS,
+  },
 ];
 
 export function Guide({ tab, onTab, onBack }: { tab: GuideTab; onTab: (t: GuideTab) => void; onBack: () => void }) {
@@ -260,10 +274,40 @@ export function Guide({ tab, onTab, onBack }: { tab: GuideTab; onTab: (t: GuideT
               </section>
             ))}
             <section className="part">
+              <h3>Status and logs</h3>
+              <p>
+                The updater can't send files back, so the mod includes a small status agent (<code>vrxmod_agent</code>). The app uploads a short request
+                to <code>/tmp/vrxmod_req</code> (RAM). The agent sees it, deletes it, and writes the answer straight to the same serial port: the live
+                state and the logs. The Caddx updater itself is not changed. A VRX without the agent never answers, and the app then reports that the
+                mod isn't installed.
+              </p>
+              <p>
+                Logs are in <code>/tmp/vrxmod</code> in RAM and start fresh at every power-on: the boot hook, the agent (processes starting and
+                exiting), the webcam, its encoder, the RTSP launcher and the DHCP server. Each is kept under 96 KB. Kept in flash:{" "}
+                <code>vrxmod_events.log</code> (one line per boot, installs and webcam crashes, under 16 KB) and the safeguard flag. Use Save all logs in
+                the Status tab to keep a copy, for example to report a problem.
+              </p>
+            </section>
+            <section className="part">
+              <h3>Webcam crash safeguard</h3>
+              <p>
+                The VRX's USB is one device with several functions: network, serial and, with the mod, the webcam. Once the webcam is part of it, the
+                Artosyn webcam driver keeps all of USB connected only while the webcam streamer runs. If the streamer exits, USB disappears, serial
+                included, until the next power-cycle. The goggles themselves keep working.
+              </p>
+              <p>
+                If that happens, the webcam start script writes <code>vrxmod_uvc_fault.txt</code>. At every later power-on the boot hook skips the
+                webcam: Webcam + RTSP runs as RTSP only, and Webcam only runs as Off. The serial port therefore stays reachable. The app shows the crash
+                (exit code, boot number, the last log lines) on connect, and <b>Re-enable webcam</b> tries the webcam again at the next power-on. Patching
+                again also re-enables it. Stopping the streamer by a signal, as a reboot does, doesn't count as a crash.
+              </p>
+            </section>
+            <section className="part">
               <h3>Nothing else changes</h3>
               <p>
                 The bootloader, kernel, system partition, <code>/factory</code> and every Caddx program stay stock, and no firmware is flashed. Everything
-                the app writes is in <code>/usrdata/fpv</code> or on the SD card, and a stock Caddx firmware update also removes the mod.
+                the app and the mod write to flash is in <code>/usrdata/fpv</code> in the VRX's internal flash; the SD card is not used. Logs and status
+                requests are in <code>/tmp</code> (RAM). A stock Caddx firmware update also removes the mod.
               </p>
             </section>
           </div>

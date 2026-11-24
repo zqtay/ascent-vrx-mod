@@ -226,7 +226,9 @@ static void *worker(void *arg)
 {
     (void)arg;
     sleep(10); /* let ar_ldy_gnd finish its own MPI / video initialisation */
-    logf_ = fopen("/tmp/vrx_jpeg.log", "a");
+    /* the web-app install's log folder (created by the boot hook), else the manual install's file */
+    logf_ = fopen("/tmp/vrxmod/h264.log", "a");
+    if (!logf_) logf_ = fopen("/tmp/vrx_jpeg.log", "a");
     lg("vrx (H.264 tap) starting");
     if (resolve() < 0 || open_shm() < 0) { lg("init failed, giving up"); return NULL; }
 

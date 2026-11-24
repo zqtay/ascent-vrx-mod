@@ -11,8 +11,11 @@ import { UsbModePanel } from "./UsbModePanel";
 import { RunView, type RunState } from "./RunView";
 import { LogView, type LogLine } from "./LogView";
 import { Guide, type GuideTab } from "./Guide";
+import { StatusPanel, type AgentState } from "./StatusPanel";
+import { NoAgentError, queryAgent, type AgentCommand } from "../core/agent";
 
-type Tab = "patch" | "restore" | "mode";
+type Tab = "patch" | "restore" | "mode" | "status";
+const NO_AGENT: AgentState = { reply: null, error: null, noAgent: false, loading: false };
 const SETTLE_SECONDS = 60;
 
 export default function App() {
@@ -38,7 +41,9 @@ export default function App() {
   };
   const [run, setRun] = useState<RunState | null>(null);
   const [log, setLog] = useState<LogLine[]>([]);
+  const [agent, setAgent] = useState<AgentState>(NO_AGENT);
   const clientRef = useRef<OtraClient | null>(null);
+  const transportRef = useRef<WebSerialTransport | null>(null);
 
   const addLog = useCallback((text: string, level: LogLine["level"] = "info") => {
     setLog((l) => [...l, { t: new Date(), text, level }]);
@@ -50,9 +55,33 @@ export default function App() {
   const disconnect = useCallback(async () => {
     await transport?.close();
     clientRef.current = null;
+    transportRef.current = null;
     setTransport(null);
     setInfo(null);
+    setAgent(NO_AGENT);
   }, [transport]);
+
+  /** Asks the mod's agent on the VRX for its status (and logs, for "dump"). */
+  const query = useCallback(
+    async (cmd: AgentCommand) => {
+      const c = clientRef.current;
+      const t = transportRef.current;
+      if (!c || !t) return;
+      setAgent((a) => ({ ...a, loading: true, error: null }));
+      try {
+        const reply = await queryAgent(c, t, cmd);
+        setAgent({ reply, error: null, noAgent: false, loading: false });
+        const s = reply.status;
+        addLog(`Status: mod installed, boot ${s.boot ?? "?"}, USB mode ${s.usb_mode ?? "?"}${s.usb_mode_run !== s.usb_mode ? ` (running as ${s.usb_mode_run})` : ""}.`);
+        if (reply.fault?.state === "disabled") addLog("The webcam crash safeguard has disabled the webcam. See the Status tab.", "warn");
+      } catch (e) {
+        const noAgent = e instanceof NoAgentError;
+        setAgent({ reply: null, error: (e as Error).message, noAgent, loading: false });
+        addLog(`Status: ${(e as Error).message}`, noAgent ? "info" : "error");
+      }
+    },
+    [addLog],
+  );
 
   const connect = async () => {
     try {
@@ -60,8 +89,10 @@ export default function App() {
       t.onDisconnect = () => {
         addLog("Serial port disconnected (VRX unplugged or rebooted).", "warn");
         clientRef.current = null;
+        transportRef.current = null;
         setTransport(null);
         setInfo(null);
+        setAgent(NO_AGENT);
       };
       const c = new OtraClient(t, (m) => addLog(m));
       let i: DeviceInfo;
@@ -72,10 +103,13 @@ export default function App() {
         throw new Error(`No reply from the VRX updater on this port (${(e as Error).message}). Pick the VRX's serial port, and make sure the VRX has finished booting.`);
       }
       clientRef.current = c;
+      transportRef.current = t;
       setTransport(t);
       setInfo(i);
+      setAgent(NO_AGENT);
       addLog(`Connected: ${i.words.join(" | ")}`);
       if (i.version !== SUPPORTED_VERSION) addLog(`This VRX runs firmware ${i.version ?? "?"}; only ${SUPPORTED_VERSION} is supported. Writing is disabled.`, "error");
+      else await query("status"); // shows a webcam crash right away
     } catch (e) {
       if ((e as Error).name === "NotFoundError") return; // picker cancelled
       addLog((e as Error).message, "error");
@@ -114,6 +148,7 @@ export default function App() {
       }
       setRun((r) => r && { ...r, current: steps.length, bytes: total, phase: "settling", settleLeft: SETTLE_SECONDS });
       addLog(`${title}: all files written and confirmed. Wait ${SETTLE_SECONDS} s, then power-cycle the VRX.`);
+      if (agent.reply) await query("status"); // e.g. shows the safeguard flag as cleared
     } catch (e) {
       setRun((r) => r && { ...r, phase: "failed", error: (e as Error).message });
       addLog(`${title} failed: ${(e as Error).message}`, "error");
@@ -141,7 +176,10 @@ export default function App() {
     return () => window.removeEventListener("beforeunload", h);
   }, [busy]);
 
-  const canWrite = !!transport && versionOk && !busy && run?.phase !== "settling";
+  // one conversation with the VRX at a time: no upload while a status read runs, and the reverse
+  const canWrite = !!transport && versionOk && !busy && !agent.loading && run?.phase !== "settling";
+  const canQuery = !!transport && versionOk && !busy && !agent.loading;
+  const webcamFault = agent.reply?.fault?.state === "disabled";
   // why writing is disabled, shown next to the action button (nothing while an upload runs)
   const blocked = !transport ? "Connect the VRX first." : !versionOk ? `Needs a VRX with firmware ${SUPPORTED_VERSION}.` : null;
 
@@ -168,8 +206,19 @@ export default function App() {
         <div className="main-col">
           <div className="setup">
             <ConnectCard transport={transport} info={info} versionOk={versionOk} busy={busy} onConnect={connect} onDisconnect={disconnect} onHelp={howConnect} />
-            <FirmwareCard notNeeded={tab === "mode"} firmware={firmware} error={fwError} loading={fwLoading} busy={busy} onPick={pickFirmware} />
+            <FirmwareCard notNeeded={tab === "mode" || tab === "status"} firmware={firmware} error={fwError} loading={fwLoading} busy={busy} onPick={pickFirmware} />
           </div>
+
+          {webcamFault && tab !== "status" && (
+            <div className="notice row">
+              <span>
+                <b>Webcam disabled after a crash.</b> The VRX skips it at power-on so USB stays reachable.
+              </span>
+              <button className="link" onClick={() => setTab("status")} disabled={busy}>
+                Details → Status
+              </button>
+            </div>
+          )}
 
           <nav className="tabs" role="tablist">
             {(
@@ -177,10 +226,12 @@ export default function App() {
                 ["patch", "Patch"],
                 ["restore", "Restore"],
                 ["mode", "USB mode"],
+                ["status", "Status"],
               ] as [Tab, string][]
             ).map(([id, label]) => (
               <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? "tab active" : "tab"} onClick={() => setTab(id)} disabled={busy}>
                 {label}
+                {id === "status" && webcamFault && <span className="tab-dot" aria-label="webcam disabled" />}
               </button>
             ))}
           </nav>
@@ -188,7 +239,19 @@ export default function App() {
           <main className="panel">
             {tab === "patch" && <PatchPanel firmware={firmware} canWrite={canWrite} blocked={blocked} onRun={execute} onHow={howPatch} />}
             {tab === "restore" && <RestorePanel firmware={firmware} canWrite={canWrite} blocked={blocked} onRun={execute} onHow={howPatch} />}
-            {tab === "mode" && <UsbModePanel canWrite={canWrite} blocked={blocked} onRun={execute} onHow={howPatch} />}
+            {tab === "mode" && <UsbModePanel current={agent.reply?.status} canWrite={canWrite} blocked={blocked} onRun={execute} onHow={howPatch} />}
+            {tab === "status" && (
+              <StatusPanel
+                agent={agent}
+                connected={!!transport}
+                canQuery={canQuery}
+                canWrite={canWrite}
+                blocked={blocked}
+                onQuery={query}
+                onRun={execute}
+                onHow={howPatch}
+              />
+            )}
           </main>
         </div>
 
@@ -199,7 +262,9 @@ export default function App() {
       </div>
 
       <footer className="foot">
-        <p>Runs offline. Writes only to <code>/usrdata/fpv</code> and the SD card; never flashes firmware.</p>
+        <p>
+          Runs offline. Writes only to <code>/usrdata/fpv</code> in the VRX's internal flash (status requests go to RAM); never flashes firmware.
+        </p>
         <p className="disclaimer">
           <b>Disclaimer:</b> unofficial project, not affiliated with or endorsed by Caddx or Artosyn. Modifying your VRX may void its warranty and could
           leave it unable to boot or show video. Use it entirely at your own risk. This software is provided “as is”, without warranty of any kind, and

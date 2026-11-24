@@ -89,6 +89,26 @@ That is how the root shell was installed (see [shell-access.md](shell-access.md)
 8. **The payload is read with a single blocking `read(fd, buf, len)`** right after the header (the handler only sets `O_NONBLOCK` around the header read, then restores the flags). A tty `read()` returns as soon as *some* data is there. If the payload arrives in pieces and the device starts reading before the last piece, it gets a short read. The CRC check over header + payload then fails, and the device writes nothing. It replies with the byte counter **unchanged** and status 1 at `+0x0c`. The rest of the payload stays in its input and is read (and rejected) as headers. Two consequences:
    - **Web Serial:** `port.open()` defaults to `bufferSize: 255`, which makes Chrome/Edge split a 512-byte chunk into several OS writes. That caused `0x74` failures from the web app on 2026-11-24 ("device reports 7680, expected 8192"). The web app opens the port with `bufferSize: 4096`.
    - **Recovery:** a chunk reported with the counter unchanged was not written and can be resent after a short pause (about 1 s), once the leftover bytes have drained. Anything ambiguous (no reply) is recovered by restarting the file: `0x72`, then `0x73`, which truncates the file. The web app does both. `otra_client.py` stops with an error instead.
+9. **Every upload leaves its file open in the updater until power-off.** `0x73` calls `fopen` without closing the previous file, and the session reset at `0x435ff4` (`0x72`) only `memset`s the session struct, which includes the `FILE*` at `0x4fa978+0x10`. The only `fclose` is on the `0x75` path, which is never sent. Each uploaded file therefore costs the updater one file descriptor until the next power-off: a patch costs about 11, and a status read costs 1. That is far below the usual limit of 1024 per process, but don't poll the status in a loop.
+
+## Reading back: the mod's status agent
+
+None of the updater's commands returns file contents. `0x3c` returns fixed strings, and `0x78` returns the parsed `/factory/fpv_bb_freq.json`. A patched VRX (web-app install) answers anyway, through its own agent, [`vrxmod_agent`](../tools/vrxmod_agent/vrxmod_agent.c). The boot hook starts it at every boot. The updater itself is not modified or restarted.
+
+1. The host uploads `/tmp/vrxmod_req` (RAM) with the normal `0x72`/`0x73`/`0x74` sequence. The content is `vrxmod-req 1 <hex nonce>\n<status|dump>\nend\n`.
+2. The agent polls for the file every 200 ms. Once the file is complete, it waits 300 ms (so the updater's `0x74` reply goes out first) and deletes the request.
+3. It writes the answer straight to `/dev/ttyGS0`. The format is ASCII only, so tty output processing can't change it: `\r\nVMRSP1 <nonce> <length> <crc32 hex>\r\n`, then the payload in base64 with a CRLF every 76 characters, then `\r\nVMEND <nonce>\r\n`. The host sends nothing until the reply has arrived, so the updater stays idle meanwhile.
+4. Payload: `@file <name> <bytes sent> <file size>\n<bytes>\n` per file (at most the newest 64 KB of each), or `@missing <name>\n`. The first file is `status`, with `key=value` lines:
+   - from the boot hook's `/tmp/vrxmod/state`: boot number, USB mode setting and the mode running this boot, safeguard state, `LD_PRELOAD`;
+   - process IDs of `ar_ldy_gnd`, `vrxmod_uvc_stream`, `vrxmod_dhcpd`, `telnetd` and `ar_fpv_upgrade`;
+   - RTSP listening and client count (port 554, from `/proc/net/tcp`);
+   - whether the webcam is in the USB gadget, free memory and load.
+
+   `status` adds `vrxmod_uvc_fault.txt` and `vrxmod_usb_mode.txt`. `dump` also adds `vrxmod_events.log` and every log in `/tmp/vrxmod`.
+
+The agent reads only that fixed list of files and runs no commands. It also cuts the RAM logs back to their newest 48 KB once they pass 96 KB, and logs process starts and exits to `agent.log`. A VRX without the agent never answers. The web app gives up after 4 s and reports that the mod isn't installed.
+
+Not yet tested on a device (virtualization is off on the development PC, so no Linux/arm64 emulation was available). The wire format is covered by the web app's tests against a simulated agent.
 
 ## Usage
 

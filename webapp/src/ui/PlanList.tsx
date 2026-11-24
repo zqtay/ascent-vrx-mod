@@ -6,8 +6,8 @@ const sizeOf = (f: FileChange) => ("data" in f ? (f as WriteStep).data.length : 
 const GROUPS: { kind: FileChange["kind"]; title: string; short: string }[] = [
   { kind: "modified", title: "Modified (existing files replaced)", short: "modified" },
   { kind: "added", title: "New files", short: "new" },
-  { kind: "sd", title: "SD card", short: "on the SD card" },
   { kind: "temp", title: "Temporary (gone after the next power-on)", short: "temporary" },
+  { kind: "runtime", title: "Created by the mod while it runs", short: "created later" },
 ];
 
 /** Files grouped by kind of change, with what each one is. */
@@ -74,9 +74,10 @@ export function BootList({ boot }: { boot: BootActions }) {
 }
 
 /** Collapsed summary of what an action writes, shown next to its button. */
-export function PlanList({ steps, onHow }: { steps: WriteStep[]; onHow: () => void }) {
+export function PlanList({ steps, later = [], onHow }: { steps: WriteStep[]; later?: FileChange[]; onHow: () => void }) {
   const total = steps.reduce((n, s) => n + s.data.length, 0);
-  const counts = GROUPS.map((g) => [steps.filter((s) => s.kind === g.kind).length, g.short] as const)
+  const all: FileChange[] = [...steps, ...later];
+  const counts = GROUPS.map((g) => [all.filter((s) => s.kind === g.kind).length, g.short] as const)
     .filter(([n]) => n > 0)
     .map(([n, label]) => `${n} ${label}`)
     .join(", ");
@@ -89,7 +90,7 @@ export function PlanList({ steps, onHow }: { steps: WriteStep[]; onHow: () => vo
         </span>
       </summary>
       <div className="plan-body">
-        <FileGroups files={steps} />
+        <FileGroups files={all} />
         <p className="small">
           <button className="link" onClick={onHow}>
             What happens at power-on, and what stays untouched → How it works

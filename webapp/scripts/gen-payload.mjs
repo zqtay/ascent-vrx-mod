@@ -10,31 +10,16 @@ const here = dirname(fileURLToPath(import.meta.url));
 const tools = resolve(here, "../../tools");
 const out = resolve(here, "../src/core/payload.gen.ts");
 
-function replaceOnce(text, from, to, file) {
-  const n = text.split(from).length - 1;
-  if (n !== 1) throw new Error(`${file}: expected exactly one "${from}", found ${n}`);
-  return text.replace(from, to);
-}
-
 /** name on the VRX (in /usrdata/fpv), source file, optional text transform */
 const FILES = [
   { name: "vrxmod_rtsp.so", src: "rtsp_start/librtsp_start.so", what: "RTSP launcher" },
   { name: "vrxmod_h264.so", src: "uvc/libvrx_jpeg.so", what: "Webcam encoder" },
   { name: "vrxmod_dhcpd", src: "vrx_dhcpd/vrx_dhcpd", what: "DHCP server" },
+  { name: "vrxmod_agent", src: "vrxmod_agent/vrxmod_agent", what: "Status agent (answers the Status tab)" },
   { name: "vrxmod_uvc_stream", src: "uvc/uvc_stream", what: "Webcam streamer" },
   { name: "vrxmod_uvc_gadget.sh", src: "uvc/uvc_gadget_on.sh", what: "Webcam USB setup" },
-  {
-    name: "vrxmod_uvc_start.sh",
-    src: "uvc/uvc_start.sh",
-    what: "Webcam start script",
-    transform: (t, f) =>
-      replaceOnce(
-        replaceOnce(t, '"$D/uvc_gadget_on.sh"', '"$D/vrxmod_uvc_gadget.sh"', f),
-        '"$D/uvc_stream"',
-        '"$D/vrxmod_uvc_stream"',
-        f,
-      ),
-  },
+  // the web-app version of the start script: vrxmod_* names, logs in /tmp/vrxmod, crash safeguard
+  { name: "vrxmod_uvc_start.sh", src: "uvc/vrxmod_uvc_start.sh", what: "Webcam start script + crash safeguard" },
 ];
 
 const entries = FILES.map((f) => {

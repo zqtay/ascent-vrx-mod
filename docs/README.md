@@ -15,8 +15,9 @@ Notes from reverse engineering the Caddx Ascent ground unit (VRX) firmware `Asce
 | DVR recording and streaming at the same time | ✅ Via the UVC webcam route (own encoder channel 12). RTSP still stops the DVR |
 | Stream on a phone via RTSP/RNDIS | ❌ The test phone has no RNDIS host support (DHCP server on the VRX works, but the phone never sends traffic) |
 | **Stream on a phone via USB webcam (UVC)** | ✅ **Live FPV video (H.264 1280×720 @ 30 fps) on the Android phone**; the DVR keeps recording while streaming; **starts automatically at boot** |
-| USB output selection | ✅ `usb_mode.txt` on the SD card: `both` (default) / `uvc` / `rtsp` / `off` |
+| USB output selection | ✅ Web app USB mode tab (`both` default / `uvc` / `rtsp` / `off`), stored in internal flash (`/usrdata/fpv/vrxmod_usb_mode.txt`). The older manual install used `usb_mode.txt` on the SD card |
 | Web app: patch / restore / USB mode | 🧪 Built and tested off-device ([webapp/](../webapp/README.md)); on-device test pending |
+| Webcam crash safeguard, logs, status in the web app | 🧪 Built, tested off-device: a crashed webcam streamer disables the webcam at the next boots so serial stays reachable; `vrxmod_agent` answers the app's Status tab over the serial port ([protocol](upgrade-serial-protocol.md#reading-back-the-mods-status-agent)) |
 | Load measurements | ✅ Worst case (DVR + webcam) ~48% CPU, display kept 60 fps, see [performance.md](performance.md) |
 
 ## Documents
@@ -44,7 +45,7 @@ To modify a VRX, use the [web app](../webapp/README.md). It needs only Chrome or
 3. **IP address:** the VRX's DHCP server (`vrx_dhcpd`) gives the PC an address in `192.168.3.20`–`.29`, so no static IP is needed. If the adapter gets no `192.168.3.x` address, set a static IP of `192.168.3.10`, mask `255.255.255.0`.
 4. **Stream on the PC:** in VLC, open `rtsp://192.168.3.102/live.ch01`. The air unit must be powered and linked. (Windows camera apps can't show the H.264 webcam; use RTSP on a PC.)
 5. **Shell** (only if telnet is installed): `telnet 192.168.3.102` (PuTTY: connection type Telnet; press Enter if the screen stays black).
-6. **USB output:** choose it with `usb_mode.txt` in the root of the SD card (`both` / `uvc` / `rtsp` / `off`), or with the web app's USB mode tab, then power-cycle. If USB ever misbehaves: set `rtsp` with a card reader and power-cycle.
+6. **USB output:** choose it in the web app's USB mode tab (`both` / `uvc` / `rtsp` / `off`), then power-cycle. It's stored in internal flash; the SD card is not used. If the webcam ever misbehaves: set *RTSP only* and power-cycle. If the webcam streamer crashes, the crash safeguard skips the webcam from the next power-on so the serial port stays reachable; the app's Status tab shows it and can re-enable the webcam.
 
 ## Safety summary
 

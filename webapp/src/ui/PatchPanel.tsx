@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type { LoadedFirmware } from "../core/stock";
-import { patchPlan, type UsbMode, type WriteStep } from "../core/recipes";
+import { patchPlan, RUNTIME_FILES, type UsbMode, type WriteStep } from "../core/recipes";
 import { PlanList } from "./PlanList";
 import { ModeCards } from "./ModeCards";
 
@@ -43,7 +43,7 @@ export function PatchPanel({ firmware, canWrite, blocked, onRun, onHow }: Props)
 
       {plan ? (
         <>
-          <PlanList steps={plan} onHow={onHow} />
+          <PlanList steps={plan} later={RUNTIME_FILES} onHow={onHow} />
           <label className="check">
             <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} />
             <span>I understand this modifies the VRX's boot scripts (Restore undoes it), and I do this at my own risk.</span>

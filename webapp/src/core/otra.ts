@@ -14,6 +14,8 @@ export interface Transport {
   write(data: Uint8Array): Promise<void>;
   /** Resolves with exactly n bytes, or rejects after timeoutMs. */
   read(n: number, timeoutMs: number): Promise<Uint8Array>;
+  /** Resolves with every byte received so far, waiting up to timeoutMs for at least one (empty on timeout). */
+  readAvailable(timeoutMs: number): Promise<Uint8Array>;
   /** Drops any bytes received so far. */
   discard(): void;
 }
@@ -130,7 +132,7 @@ export class OtraClient {
    * A chunk the VRX reports as not written is resent; any other upload error restarts the file,
    * which is safe because opening it again truncates it.
    */
-  async putFile(path: string, data: Uint8Array, onProgress?: (done: number, total: number) => void): Promise<void> {
+  async putFile(path: string, data: Uint8Array, onProgress?: (done: number, total: number) => void, opts: { quiet?: boolean } = {}): Promise<void> {
     const p = new TextEncoder().encode(path);
     if (!path.startsWith("/") || p.length >= 256) throw new Error(`bad remote path ${path}`);
     if (data.length === 0) throw new Error("refusing to write an empty file");
@@ -138,6 +140,7 @@ export class OtraClient {
     for (let attempt = 1; ; attempt++) {
       try {
         await this.putFileOnce(path, p, data, onProgress);
+        if (!opts.quiet) this.log(`wrote ${path} (${data.length} bytes, confirmed by the VRX)`);
         return;
       } catch (e) {
         const msg = (e as Error).message;
@@ -168,7 +171,7 @@ export class OtraClient {
     try {
       o = await this.request(CMD_OPEN, open);
     } catch {
-      throw new RetryableError(`The VRX could not open ${path} for writing (no reply). Does the folder exist? For the SD card: is a card inserted?`);
+      throw new RetryableError(`The VRX could not open ${path} for writing (no reply). Does the folder exist?`);
     }
     if (!hasOK(o.payload)) throw new Error(`The VRX refused to open ${path}.`);
 
@@ -198,6 +201,5 @@ export class OtraClient {
       }
       onProgress?.(want, data.length);
     }
-    this.log(`wrote ${path} (${data.length} bytes, confirmed by the VRX)`);
   }
 }

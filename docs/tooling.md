@@ -57,7 +57,9 @@ Security habit: run Python on extracted firmware with `-I` (isolated mode), and 
 |---|---|
 | `payloads/fpv_sync_mp_cfg.sh` (+ `.orig`) | Boot script with the telnetd line (and the stock original) |
 | `payloads/fpv_gnd_run.sh` (+ `.orig`) | Boot script with the RTSP preload hook (and the stock original) |
-| `rtsp_start/rtsp_start.c`, `librtsp_start.so` | RTSP launcher source and the built library |
+| `rtsp_start/rtsp_start.c`, `librtsp_start.so` | RTSP launcher source and the built library (logs to `/tmp/vrxmod/rtsp.log`, else stderr) |
+| `vrxmod_agent/vrxmod_agent.c`, `vrxmod_agent` | Status agent of the web-app install: answers status/log requests over the serial port, trims the RAM logs. Build: `python -m ziglang cc -target aarch64-linux-gnu.2.25 -O2 -s -o vrxmod_agent vrxmod_agent.c` |
+| `uvc/vrxmod_uvc_start.sh` | Webcam start script of the web-app install, with the crash safeguard (`uvc_start.sh` is the manual install's) |
 
 ### Analysis helpers (`tools/analysis/`)
 

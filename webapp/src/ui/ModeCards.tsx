@@ -11,7 +11,7 @@ interface Props<K extends boolean> {
   withKeep?: K;
 }
 
-const KEEP = { mode: "" as const, title: "Keep current", detail: "Leaves usb_mode.txt as it is. Without it: Webcam + RTSP." };
+const KEEP = { mode: "" as const, title: "Keep current", detail: "Leaves the current USB mode as it is (default: Webcam + RTSP)." };
 
 export function ModeCards<K extends boolean = false>({ name, value, onChange, withKeep }: Props<K>) {
   const options = withKeep ? [KEEP, ...USB_MODES] : USB_MODES;

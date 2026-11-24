@@ -78,7 +78,15 @@ Note: on Windows, only one program can open the COM port. A browser-based (Web S
 
 Boot sequence: `fpv_gnd_run.sh` reads `usb_mode.txt` (RTSP preload only for `both`/`rtsp`), starts `ar_ldy_gnd`, then runs `uvc_start.sh` in the background. For `both`/`uvc` it waits for the producer's ring `/dev/shm/vrx_h264` (max 60 s), binds the UVC gadget and runs `uvc_stream` (no watchdog: it waits for a host indefinitely).
 
-**Failure policy:** if `uvc_stream` ever exits, `uvc_start.sh` only logs it. The goggles are unaffected, and USB stays down until the next power cycle (quirk 2). **Recovery if USB misbehaves:** put `rtsp` in `usb_mode.txt` with a card reader and power-cycle.
+**Failure policy (manual install):** if `uvc_stream` ever exits, `uvc_start.sh` only logs it. The goggles are unaffected, and USB stays down until the next power cycle (quirk 2). **Recovery if USB misbehaves:** put `rtsp` in `usb_mode.txt` with a card reader and power-cycle.
+
+**Crash safeguard (web-app install):** [`vrxmod_uvc_start.sh`](../tools/uvc/vrxmod_uvc_start.sh) handles a streamer exit differently:
+- It writes `/usrdata/fpv/vrxmod_uvc_fault.txt`: first line `disabled`, then `boot=`, `rc=`, `uptime=` and the last lines of the webcam and encoder logs. It also adds a line to `vrxmod_events.log`.
+- While the flag says `disabled`, the boot hook skips the webcam: `both` runs as `rtsp` and `uvc` as `off`, and the encoder library isn't preloaded. Serial therefore stays reachable from the next power-on, without the SD card.
+- The web app shows the crash on connect. Its **Re-enable webcam** button overwrites the flag with `cleared`, which the hook deletes at the next power-on. Installing a new patch also clears the flag.
+- A stop by `SIGTERM`, `SIGHUP` or `SIGINT` (exit codes 143, 129, 130; for example a reboot, or `kill` over telnet) is not treated as a crash.
+
+The logs are in `/tmp/vrxmod/uvc.log` and `h264.log`. The web app's Status tab reads them through `vrxmod_agent` (see [upgrade-serial-protocol.md](upgrade-serial-protocol.md#reading-back-the-mods-status-agent)).
 
 Bench harness (development only, not started automatically): files on the SD card in `/usrdata/record/uvc/` (`uvc_run.sh` with the 20 s watchdog `-w` and reboot-on-fail, test frames, logs).
 

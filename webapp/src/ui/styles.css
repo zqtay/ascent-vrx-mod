@@ -713,3 +713,60 @@ button.link:hover:not(:disabled) {
 .disclaimer {
 
 }
+
+/* Status tab */
+.tab-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: var(--bad);
+  vertical-align: middle;
+}
+.fault {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--bad);
+  border-left-width: 4px;
+  border-radius: 8px;
+  background: var(--surface);
+}
+.fault p {
+  margin: 0;
+}
+.status-facts dd {
+  font-weight: 400;
+}
+.logs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.logs select {
+  flex: 1 1 260px;
+  min-width: 0;
+  font: inherit;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+}
+.logtext {
+  margin: 0;
+  max-height: 420px;
+  overflow: auto;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  font: 12px/1.45 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.notice.row {
+  justify-content: space-between;
+}

@@ -108,6 +108,23 @@ export class WebSerialTransport implements Transport {
     return this.take(n);
   }
 
+  async readAvailable(timeoutMs: number): Promise<Uint8Array> {
+    if (!this.buffered) {
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(() => {
+          this.waiter = null;
+          resolve();
+        }, timeoutMs);
+        this.waiter = () => {
+          clearTimeout(timer);
+          this.waiter = null;
+          resolve();
+        };
+      });
+    }
+    return this.take(this.buffered);
+  }
+
   discard(): void {
     this.chunks = [];
     this.buffered = 0;

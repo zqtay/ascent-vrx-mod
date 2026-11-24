@@ -1,0 +1,203 @@
+import { useState } from "react";
+import type { AgentReply } from "../core/agent";
+import { AGENT_REQUEST, RAM_LOGS, reenableWebcamStep, USB_MODES, type WriteStep } from "../core/recipes";
+
+export interface AgentState {
+  reply: AgentReply | null;
+  /** last query failed: the message, and whether it was simply "no agent" */
+  error: string | null;
+  noAgent: boolean;
+  loading: boolean;
+}
+
+interface Props {
+  agent: AgentState;
+  connected: boolean;
+  /** a query or an upload may run now */
+  canQuery: boolean;
+  canWrite: boolean;
+  blocked: string | null;
+  onQuery: (cmd: "status" | "dump") => void;
+  onRun: (title: string, steps: WriteStep[], doneNote: string) => void;
+  onHow: () => void;
+}
+
+/** Log files in the order shown, with a short description. */
+const LOGS: [string, string][] = [
+  ["status", "Live state, as the agent sees it now"],
+  ["boot.log", "Boot hook: install, USB mode, safeguard"],
+  ["agent.log", "Agent: processes starting and exiting"],
+  ["uvc.log", "Webcam start script and streamer"],
+  ["h264.log", "Webcam encoder inside ar_ldy_gnd"],
+  ["rtsp.log", "RTSP launcher"],
+  ["dhcpd.log", "DHCP server"],
+  ["vrxmod_events.log", "Event log in flash: every boot, installs, crashes"],
+  ["vrxmod_uvc_fault.txt", "Webcam safeguard flag"],
+  ["vrxmod_usb_mode.txt", "USB mode setting"],
+];
+
+const modeTitle = (m: string | undefined) => USB_MODES.find((x) => x.mode === m)?.title ?? m ?? "?";
+const running = (pid: string | undefined) => (pid && pid !== "0" ? <span className="good">running</span> : <span className="muted">not running</span>);
+
+function uptimeText(s: string | undefined) {
+  const v = Number(s);
+  if (!s || Number.isNaN(v)) return "?";
+  const m = Math.floor(v / 60);
+  return m < 1 ? `${Math.round(v)} s` : m < 120 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+}
+
+export function StatusPanel({ agent, connected, canQuery, canWrite, blocked, onQuery, onRun, onHow }: Props) {
+  const [log, setLog] = useState("boot.log");
+  const { reply } = agent;
+  const s = reply?.status ?? {};
+  const fault = reply?.fault ?? null;
+  const hasLogs = !!reply && reply.files.has("boot.log");
+  const file = reply?.files.get(log);
+
+  const save = () => {
+    if (!reply) return;
+    const parts = LOGS.map(([name]) => {
+      const f = reply.files.get(name);
+      return `===== ${name}${f?.truncated ? ` (newest ${f.text.length} of ${f.size} bytes)` : ""} =====\n${f ? f.text : "(not present)"}\n`;
+    });
+    const blob = new Blob([`Ascent VRX USB Mod logs, read ${reply.at.toISOString()}\n\n`, ...parts], { type: "text/plain" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `vrxmod-logs-${reply.at.toISOString().slice(0, 19).replace(/[:T]/g, "-")}.txt`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+
+  return (
+    <div className="stack">
+      <p className="muted">
+        What the mod on the VRX is doing, and its logs. Read-only: the request goes to <code>{AGENT_REQUEST}</code> in RAM, and the mod
+        answers over the same serial port.
+      </p>
+
+      <div>
+        <button className="primary" disabled={!canQuery} onClick={() => onQuery("dump")}>
+          {agent.loading ? "Reading…" : hasLogs ? "Refresh" : "Read status and logs"}
+        </button>
+        {!connected && blocked && <span className="muted small hint">{blocked}</span>}
+        {reply && <span className="muted small hint">Read at {reply.at.toLocaleTimeString()}</span>}
+      </div>
+
+      {agent.error && <p className={agent.noAgent ? "notice" : "banner"}>{agent.error}</p>}
+
+      {fault?.state === "disabled" && (
+        <div className="fault">
+          <b>Webcam disabled by the crash safeguard</b>
+          <p>
+            The webcam streamer exited{fault.rc ? ` (exit code ${fault.rc})` : ""}
+            {fault.boot ? ` on boot ${fault.boot}` : ""}
+            {fault.uptime ? `, ${uptimeText(fault.uptime)} after power-on` : ""}. That takes all of USB down until a power-cycle, so the VRX now skips the
+            webcam at power-on and the serial port stays reachable. {s.usb_mode === "both" ? "Webcam + RTSP runs as RTSP only." : ""}
+          </p>
+          <p className="small muted">
+            Save the logs first if you want to report it. Re-enabling tries the webcam again at the next power-on; if it crashes again, the safeguard
+            disables it again. Patching again also re-enables it.
+          </p>
+          <div>
+            <button
+              className="primary"
+              disabled={!canWrite}
+              onClick={() => onRun("Re-enable webcam", [reenableWebcamStep()], "Power-cycle the VRX to start the webcam again.")}
+            >
+              Re-enable webcam
+            </button>
+            {!canWrite && blocked && <span className="muted small hint">{blocked}</span>}
+          </div>
+          {fault.details && (
+            <details className="plan">
+              <summary>Details saved at the crash</summary>
+              <pre className="logtext">{fault.details}</pre>
+            </details>
+          )}
+        </div>
+      )}
+      {fault?.state === "cleared" && <p className="notice">Webcam re-enabled: it starts again at the next power-on.</p>}
+
+      {reply && (
+        <dl className="facts status-facts">
+          <dt>Mod</dt>
+          <dd>
+            Installed · boot {s.boot ?? "?"} · up {uptimeText(s.uptime)}
+          </dd>
+          <dt>USB mode</dt>
+          <dd>
+            {modeTitle(s.usb_mode)}
+            {s.usb_mode_run && s.usb_mode_run !== s.usb_mode && <span className="bad"> · running as {modeTitle(s.usb_mode_run)} (safeguard)</span>}
+          </dd>
+          <dt>Webcam</dt>
+          <dd>
+            {s.usb_mode_run === "both" || s.usb_mode_run === "uvc" ? (
+              <>
+                streamer {running(s.proc_uvc_stream)}
+                {s.webcam_in_usb === "1" ? " · in the USB device" : ""}
+              </>
+            ) : (
+              <span className="muted">off</span>
+            )}
+          </dd>
+          <dt>RTSP</dt>
+          <dd>
+            {s.rtsp_listening === "1" ? (
+              <>
+                <span className="good">listening</span> · {s.rtsp_clients ?? 0} viewer{s.rtsp_clients === "1" ? "" : "s"}
+              </>
+            ) : s.usb_mode_run === "both" || s.usb_mode_run === "rtsp" ? (
+              <span className="muted">not listening yet</span>
+            ) : (
+              <span className="muted">off</span>
+            )}
+          </dd>
+          <dt>Video app</dt>
+          <dd>ar_ldy_gnd {running(s.proc_ar_ldy_gnd)}</dd>
+          <dt>DHCP · Telnet</dt>
+          <dd>
+            {running(s.proc_dhcpd)} · {running(s.proc_telnetd)}
+          </dd>
+          {s.mem_available_kb && (
+            <>
+              <dt>System</dt>
+              <dd>
+                {Math.round(Number(s.mem_available_kb) / 1024)} MB free · load {s.loadavg ?? "?"}
+              </dd>
+            </>
+          )}
+        </dl>
+      )}
+
+      {hasLogs && reply && (
+        <section className="logs">
+          <div className="row">
+            <select value={log} onChange={(e) => setLog(e.target.value)} aria-label="Log file">
+              {LOGS.map(([name, what]) => (
+                <option key={name} value={name}>
+                  {name} — {what}
+                  {reply.files.get(name) === null ? " (none)" : ""}
+                </option>
+              ))}
+            </select>
+            <button onClick={save}>Save all logs</button>
+          </div>
+          <pre className="logtext">
+            {file === null || file === undefined ? "(not present on the VRX)" : file.text || "(empty)"}
+          </pre>
+          {file?.truncated && (
+            <p className="small muted">
+              Newest {Math.round(file.text.length / 1024)} KB of {Math.round(file.size / 1024)} KB.
+            </p>
+          )}
+          <p className="small muted">
+            Logs in <code>{RAM_LOGS}</code> are in RAM and start fresh at every power-on; the event log and the safeguard flag are kept in flash.{" "}
+            <button className="link" onClick={onHow}>
+              More → How it works
+            </button>
+          </p>
+        </section>
+      )}
+    </div>
+  );
+}

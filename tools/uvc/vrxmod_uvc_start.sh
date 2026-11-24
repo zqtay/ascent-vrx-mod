@@ -1,0 +1,58 @@
+#!/bin/sh
+# Webcam (UVC) start of the web-app install (/usrdata/fpv/vrxmod_uvc_start.sh; the manual install
+# uses uvc_start.sh). Started in the background by the boot hook in fpv_gnd_run.sh, only when the
+# USB mode is both/uvc and the webcam is not disabled by the crash safeguard.
+#
+# Crash safeguard: once the webcam is part of the USB gadget, all of USB (serial and network too)
+# works only while vrxmod_uvc_stream keeps the video node open (Artosyn f_uvc quirk). If it exits,
+# USB stays down until the next power-cycle. This script then writes vrxmod_uvc_fault.txt (first
+# line "disabled", then details). The boot hook skips the webcam while that file says "disabled",
+# so the next boot has serial for the app, which shows the fault and can re-enable the webcam.
+# Patching again also re-enables it.
+VM=/usrdata/fpv
+VL=/tmp/vrxmod
+L=$VL/uvc.log
+mkdir -p $VL
+exec >>"$L" 2>&1
+up() { cut -d' ' -f1 /proc/uptime; }
+log() { echo "[$(up)] uvc_start: $*"; }
+BOOT=$(sed -n 's/^boot=//p' $VL/state 2>/dev/null)
+STOP=0
+trap 'STOP=1' TERM INT HUP
+
+# wait (max 60 s) for the webcam producer inside ar_ldy_gnd (vrxmod_h264.so creates the ring)
+i=0
+while [ ! -e /dev/shm/vrx_h264 ] && [ $i -lt 60 ] && [ $STOP = 0 ]; do sleep 1; i=$((i + 1)); done
+[ $STOP = 1 ] && exit 0
+if [ -e /dev/shm/vrx_h264 ]; then log "producer ring found after $i s"; else log "warning: producer ring /dev/shm/vrx_h264 not found after 60 s, starting anyway"; fi
+
+log "adding the webcam to the USB gadget"
+sh "$VM/vrxmod_uvc_gadget.sh"
+log "gadget setup done (rc=$?), starting the streamer"
+"$VM/vrxmod_uvc_stream"
+RC=$?
+
+# stopped on purpose (reboot, or killed over telnet): not a crash
+if [ $STOP = 1 ] || [ $RC -eq 143 ] || [ $RC -eq 129 ] || [ $RC -eq 130 ]; then
+    log "streamer stopped by a signal (rc=$RC), safeguard not triggered"
+    exit 0
+fi
+
+log "streamer exited (rc=$RC): USB stays down until the next power-cycle. Webcam disabled by the safeguard."
+{
+    echo disabled
+    echo "boot=$BOOT"
+    echo "rc=$RC"
+    echo "uptime=$(up)"
+    echo "# The webcam streamer exited, which takes all of USB down until a power-cycle."
+    echo "# The boot hook skips the webcam while the first line is \"disabled\"."
+    echo "# Re-enable it in the Ascent VRX USB Mod app (Status tab), or patch again."
+    echo "# --- last lines of /tmp/vrxmod/uvc.log ---"
+    tail -n 30 "$L"
+    echo "# --- last lines of /tmp/vrxmod/h264.log ---"
+    tail -n 10 $VL/h264.log 2>/dev/null
+} >$VM/vrxmod_uvc_fault.tmp
+# written in full first, then renamed: the hook never sees a half-written flag
+mv -f $VM/vrxmod_uvc_fault.tmp $VM/vrxmod_uvc_fault.txt
+echo "boot $BOOT: webcam streamer exited (rc=$RC) at $(up) s; webcam disabled by the safeguard" >>$VM/vrxmod_events.log
+sync

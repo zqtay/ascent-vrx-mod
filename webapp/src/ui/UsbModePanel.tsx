@@ -1,9 +1,11 @@
 import { useState } from "react";
-import { usbModeStep, type UsbMode, type WriteStep } from "../core/recipes";
+import { usbModeStep, USB_MODES, type UsbMode, type WriteStep } from "../core/recipes";
 import { PlanList } from "./PlanList";
 import { ModeCards } from "./ModeCards";
 
 interface Props {
+  /** status read from the VRX's agent, if any */
+  current?: Record<string, string>;
   canWrite: boolean;
   /** why writing is disabled, if it is for a reason the user can fix */
   blocked: string | null;
@@ -12,14 +14,23 @@ interface Props {
   onHow: () => void;
 }
 
-export function UsbModePanel({ canWrite, blocked, onRun, onHow }: Props) {
+export function UsbModePanel({ current, canWrite, blocked, onRun, onHow }: Props) {
   const [mode, setMode] = useState<UsbMode>("both");
+  const title = (m: string | undefined) => USB_MODES.find((x) => x.mode === m)?.title ?? m;
 
   return (
     <div className="stack">
       <p className="muted">
-        What a patched VRX outputs over USB. Saved as <code>usb_mode.txt</code> on the SD card. No firmware image needed.
+        What a patched VRX outputs over USB. Saved in the VRX's internal flash; no SD card or firmware image needed.
       </p>
+      {current?.usb_mode && (
+        <p className="small">
+          On the VRX now: <b>{title(current.usb_mode)}</b>
+          {current.usb_mode_run && current.usb_mode_run !== current.usb_mode && (
+            <span className="bad"> (running as {title(current.usb_mode_run)}: webcam disabled after a crash, see Status)</span>
+          )}
+        </p>
+      )}
       <ModeCards name="usbmode" value={mode} onChange={setMode} />
       <PlanList steps={[usbModeStep(mode)]} onHow={onHow} />
       <div>
