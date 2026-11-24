@@ -93,7 +93,7 @@ That is how the root shell was installed (see [shell-access.md](shell-access.md)
 
 ## Reading back: the mod's status agent
 
-None of the updater's commands returns file contents. `0x3c` returns fixed strings, and `0x78` returns the parsed `/factory/fpv_bb_freq.json`. A patched VRX (web-app install) answers anyway, through its own agent, [`vrxmod_agent`](../tools/vrxmod_agent/vrxmod_agent.c). The boot hook starts it at every boot. The updater itself is not modified or restarted.
+None of the updater's commands returns file contents. `0x3c` returns fixed strings, and `0x78` returns the parsed `/factory/fpv_bb_freq.json`. A patched VRX (web-app install) answers anyway, through its own agent, [`vrxmod_agent`](../tools/vrxmod_agent/README.md) (`serial.c`). The boot hook starts it at every boot. The updater itself is not modified or restarted.
 
 1. The host uploads `/tmp/vrxmod_req` (RAM) with the normal `0x72`/`0x73`/`0x74` sequence. The content is `vrxmod-req 1 <hex nonce>\n<status|dump>\nend\n`.
 2. The agent notices the file through inotify. Without inotify it checks every 200 ms, and it also looks once a second as a safety net. Once the file is complete, it waits 300 ms (so the updater's `0x74` reply goes out first) and deletes the request.

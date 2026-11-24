@@ -59,7 +59,7 @@ Security habit: run Python on extracted firmware with `-I` (isolated mode), and 
 | `payloads/fpv_sync_mp_cfg.sh` (+ `.orig`) | Boot script with the telnetd line (and the stock original) |
 | `payloads/fpv_gnd_run.sh` (+ `.orig`) | Boot script with the RTSP preload hook (and the stock original) |
 | `rtsp_start/rtsp_start.c`, `librtsp_start.so` | RTSP launcher source and the built library (logs to `/tmp/vrxmod/rtsp.log`, else stderr) |
-| `vrxmod_agent/vrxmod_agent.c`, `vrxmod_agent` | Status agent and network server of the web-app install: answers status/log requests over the serial port, serves the HTTP/WebSocket API on port 8080 ([network-server.md](network-server.md)), trims the RAM logs. Includes `uvc/vrx_shm.h`. Build: `python -m ziglang cc -target aarch64-linux-gnu.2.25 -O2 -s -o vrxmod_agent vrxmod_agent.c` |
+| `vrxmod_agent/` (sources, [README](../tools/vrxmod_agent/README.md)), `vrxmod_agent` | Status agent and network server of the web-app install: answers status/log requests over the serial port, serves the HTTP/WebSocket API on port 8080 ([network-server.md](network-server.md)), trims the RAM logs. Build: `python tools/vrxmod_agent/build.py`. Device check: `python tools/vrxmod_agent/test_on_device.py` |
 | `uvc/vrxmod_uvc_start.sh` | Webcam start script of the web-app install, with the crash safeguard (`uvc_start.sh` is the manual install's) |
 
 ### Analysis helpers (`tools/analysis/`)

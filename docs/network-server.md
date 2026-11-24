@@ -1,6 +1,6 @@
 # Network server (`vrxmod_agent`, port 8080)
 
-The mod's agent ([`tools/vrxmod_agent/vrxmod_agent.c`](../tools/vrxmod_agent/vrxmod_agent.c)) serves HTTP and WebSocket on the USB network link (RNDIS). The address is `http://192.168.3.102:8080`. It is meant to replace telnet: commands, files and a terminal, all behind a token, plus the webcam's H.264 for viewing in the web app. The plan and its reasons are in [next-steps.md](next-steps.md#1-network-server-in-the-mod-decided-2026-11-24).
+The mod's agent ([`tools/vrxmod_agent/`](../tools/vrxmod_agent/README.md): source files, process model, build) serves HTTP and WebSocket on the USB network link (RNDIS). The address is `http://192.168.3.102:8080`. It is meant to replace telnet: commands, files and a terminal, all behind a token, plus the webcam's H.264 for viewing in the web app. The plan and its reasons are in [next-steps.md](next-steps.md#1-network-server-in-the-mod-decided-2026-11-24).
 
 Status: **tested on the VRX** on 2026-11-24, running from `/tmp` without installing (results below). The web app doesn't use it yet.
 

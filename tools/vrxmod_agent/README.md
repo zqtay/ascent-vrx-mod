@@ -1,0 +1,66 @@
+# vrxmod_agent
+
+The helper program of the Ascent VRX USB Mod (web-app install). The boot hook in `fpv_gnd_run.sh` starts it once per boot as root; it runs until power-off. On the VRX it is `/usrdata/fpv/vrxmod_agent`.
+
+## What it does
+
+One program with three jobs:
+
+| Job | What | Needs |
+|---|---|---|
+| **Serial status** | Answers the web app's status/log requests over the USB serial port, through files uploaded with the Caddx updater. Also hands out the network server's token | Nothing (no driver on the PC) |
+| **Network server** | HTTP/WebSocket API on port 8080: status, logs, files, commands, terminal, H.264 video. Token-protected | The USB network link (RNDIS driver on Windows) |
+| **Housekeeping** | Keeps the RAM logs in `/tmp/vrxmod` small; logs when the mod's processes and `ar_ldy_gnd` start or exit | – |
+
+Protocol and API details: [serial status](../../docs/upgrade-serial-protocol.md#reading-back-the-mods-status-agent), [network server](../../docs/network-server.md).
+
+## Process model
+
+```
+vrxmod_agent: main process (small; never does slow work)
+├─ waits (poll) for: a network connection, an inotify event on /tmp/vrxmod_req, the 1 s tick
+├─ serial status:   answers a complete request file on /dev/ttyGS0 (well under 1 s)
+├─ housekeeping:    process watch every 1 s, log trimming every 10 s
+└─ network:         accepts a connection and forks a child for it
+    └─ child process per connection: one HTTP request, or one terminal/video session; exits after
+```
+
+Why the children: a slow command, a long terminal session or a crash only affects that child. The serial status path keeps working. Idle cost measured on the VRX: 0.044% of one core, 1 wake-up per second.
+
+## Files
+
+| File | Contents |
+|---|---|
+| `agent.h` | Declarations shared by all files, grouped by file: read this first |
+| `main.c` | Settings (with `VRXMOD_*` overrides), single-instance lock, main loop |
+| `serial.c` | Serial status: request file, inotify, framed reply on the serial port |
+| `status.c` | What the status reports (processes, RTSP, webcam, memory), the status/dump payload, the process watch |
+| `log.c` | `agent.log`, trimming of the RAM logs |
+| `net.c` | Access token, listening socket, client filter, one child process per connection |
+| `http.h` | Internals of the network server, shared by the `http*.c` files and `ws.c` |
+| `http.c` | HTTP request parsing and replies, token check, routing to the endpoints |
+| `http_files.c` | `GET`/`PUT`/`DELETE /api/file` |
+| `http_exec.c` | `POST /api/exec` |
+| `http_term.c` | `/api/term`: shell on a pseudo-terminal over a WebSocket |
+| `http_video.c` | `/api/video`: H.264 from the webcam encoder's ring buffer over a WebSocket |
+| `ws.c` | WebSocket handshake and frames |
+| `util.c` | Time, growable buffer, file tail, write with deadline, signal reset |
+| `codec.c` | CRC-32, base64, SHA-1 |
+| `../uvc/vrx_shm.h` | Layout of the H.264 ring buffer, shared with the webcam code |
+
+Conventions:
+- Every `.c` file starts with a comment saying what it is for.
+- Public functions are documented where they are declared (`agent.h`, `http.h`); file-local (`static`) functions where they are defined.
+- Buffers grow with `buf_t` (`util.c`); fixed-size `char` arrays are only used for short, bounded strings.
+
+## Build
+
+```
+python tools/vrxmod_agent/build.py
+```
+
+It cross-compiles all `.c` files with Zig (`pip install ziglang`) for AArch64 Linux with glibc 2.25, the VRX's version. The web app bundles the result (`webapp/scripts/gen-payload.mjs`), so rebuild the web app afterwards.
+
+## Test on the VRX without installing
+
+The agent can run as a second copy from RAM, with its own log folder. See [network-server.md](../../docs/network-server.md#running-it-by-hand-testing). Then use [`tools/vrx_http.py`](../vrx_http.py), whose `token`, `status`, `run`, `push`, `pull`, `term` and `video` commands cover every function.
