@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import type { LoadedFirmware } from "../core/stock";
-import { patchPlan, USB_MODES, type UsbMode, type WriteStep } from "../core/recipes";
+import { patchBootActions, patchPlan, type UsbMode, type WriteStep } from "../core/recipes";
 import { PlanList } from "./PlanList";
+import { ModeCards } from "./ModeCards";
 
 interface Props {
   firmware: LoadedFirmware | null;
@@ -21,28 +22,24 @@ export function PatchPanel({ firmware, canWrite, onRun }: Props) {
       <p className="muted">Adds a USB webcam, an RTSP stream and a DHCP server. Re-patching updates an existing install.</p>
 
       <div className="options">
-        <label className="select">
+        <div className="select">
           <b>USB mode</b>
-          <select value={mode} onChange={(e) => setMode(e.target.value as UsbMode | "")}>
-            <option value="">Keep current (default: Webcam + RTSP)</option>
-            {USB_MODES.map((m) => (
-              <option key={m.mode} value={m.mode}>
-                {m.title}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="check">
-          <input type="checkbox" checked={telnet} onChange={(e) => setTelnet(e.target.checked)} />
-          <span>
-            Telnet root shell <span className="muted">(port 23, no password)</span>
-          </span>
-        </label>
+          <ModeCards name="patch-usbmode" value={mode} onChange={setMode} withKeep />
+        </div>
+        <div className="select">
+          <b>Telnet (for development)</b>
+          <label className="check">
+            <input type="checkbox" checked={telnet} onChange={(e) => setTelnet(e.target.checked)} />
+            <span>
+              Enable root shell <span className="muted">(port 23, no password)</span>
+            </span>
+          </label>
+        </div>
       </div>
 
       {plan ? (
         <>
-          <PlanList steps={plan} />
+          <PlanList steps={plan} boot={patchBootActions({ telnet })} />
           <label className="check">
             <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} />
             <span>I understand this modifies the VRX's boot scripts. Restore undoes it.</span>

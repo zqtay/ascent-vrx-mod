@@ -33,7 +33,7 @@ export function RunView({ run, onClose }: { run: RunState; onClose: () => void }
           return (
             <li key={s.path} className={state}>
               <span className="dot" />
-              {s.label}
+              <code>{s.path.split("/").pop()}</code>
             </li>
           );
         })}

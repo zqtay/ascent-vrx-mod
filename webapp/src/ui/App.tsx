@@ -144,7 +144,7 @@ export default function App() {
 
       <div className="setup">
         <ConnectCard transport={transport} info={info} versionOk={versionOk} busy={busy} onConnect={connect} onDisconnect={disconnect} />
-        <FirmwareCard firmware={firmware} error={fwError} loading={fwLoading} busy={busy} onPick={pickFirmware} />
+        <FirmwareCard notNeeded={tab === "mode"} firmware={firmware}error={fwError} loading={fwLoading} busy={busy} onPick={pickFirmware} />
       </div>
 
       <nav className="tabs" role="tablist">

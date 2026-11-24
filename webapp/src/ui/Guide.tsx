@@ -86,8 +86,9 @@ export function Guide() {
           </section>
         ))}
         <p className="muted small">
-          Installing: the VRX's updater can only write files, so the app uploads them under temporary names and a hook in the boot script moves them
-          into place at the next power-on. Restore writes the stock scripts plus a one-time cleanup that deletes everything.
+          Installing: the VRX's updater can only write files, so the app uploads them under temporary names plus a list of their sizes. At the
+          next power-on a hook in the boot script moves them into place, but only if every file arrived complete. Restore writes the stock scripts
+          plus a one-time cleanup that deletes everything.
         </p>
       </div>
     </details>

@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { buildFrame, OtraClient, type Transport } from "../src/core/otra";
 import { loadFirmware } from "../src/core/stock";
 import {
-  PATCH_PRE, PATCH_POST, RESTORE_PRE, patchPlan, restorePlan, patchedGndRun, restoreGndRun, syncCfgWithTelnet, usbModeFile, type StockScripts,
+  PATCH_PRE, PATCH_POST, RESTORE_PRE, HOOK_INSTALL, MANIFEST, manifestFile, patchPlan, restorePlan, patchedGndRun, restoreGndRun, syncCfgWithTelnet, usbModeFile, type StockScripts,
 } from "../src/core/recipes";
 import { PAYLOAD_FILES } from "../src/core/payload.gen";
 import { fromBase64 } from "../src/core/bytes";
@@ -33,6 +33,14 @@ class FakeVrx implements Transport {
   rx: number[] = [];
   files = new Map<string, Uint8Array>();
   seqs: number[] = [];
+  /**
+   * Fault injection by 0x74 call number (1-based):
+   *  reject  = incomplete chunk: nothing written, reply with the counter unchanged (status 1)
+   *  written = chunk written but no reply;  dropped = nothing written, no reply
+   */
+  faults = new Map<number, "reject" | "written" | "dropped">();
+  rejectAll = false;
+  private dataCalls = 0;
   private pend: Uint8Array | null = null;
   private cur = { path: "", size: 0, data: [] as number[] };
   private reply(cmd: number, seq: number, payload: Uint8Array) {
@@ -65,9 +73,23 @@ class FakeVrx implements Transport {
       const pv = new DataView(p.buffer, p.byteOffset);
       this.cur.size = pv.getUint32(0x40, true);
       this.cur.path = Buffer.from(p.subarray(0x48)).toString("latin1").replace(/\0.*$/s, "");
+      this.cur.data = []; // fopen(path, "wb+") truncates
+      this.files.set(this.cur.path, new Uint8Array(0));
       this.reply(cmd, seq, new Uint8Array([...Buffer.from("OK\0")]));
     } else if (cmd === 0x74) {
+      const fault = this.rejectAll ? "reject" : this.faults.get(++this.dataCalls);
+      if (fault === "reject") {
+        const r = new Uint8Array(0x14);
+        const rv = new DataView(r.buffer);
+        rv.setUint32(4, this.cur.data.length, true);
+        rv.setUint32(0x0c, 1, true);
+        this.reply(cmd, seq, r);
+        return;
+      }
+      if (fault === "dropped") return;
       this.cur.data.push(...p);
+      this.files.set(this.cur.path, new Uint8Array(this.cur.data));
+      if (fault === "written") return;
       this.files.set(this.cur.path, new Uint8Array(this.cur.data));
       new DataView(ok.buffer).setUint32(4, this.cur.data.length, true);
       this.reply(cmd, seq, ok);
@@ -82,8 +104,9 @@ class FakeVrx implements Transport {
   }
 }
 
+// TEST_SH=dash runs the shell tests in a minimal POSIX shell, closer to the VRX's busybox ash than bash
 function sh(script: string, cwd: string) {
-  return execFileSync("sh", ["-c", script], { cwd, encoding: "utf8" });
+  return execFileSync(process.env.TEST_SH || "sh", ["-c", script], { cwd, encoding: "utf8" });
 }
 
 console.log("protocol");
@@ -112,6 +135,36 @@ await test("putFile against a fake VRX (multi-chunk, unique seqs)", async () => 
   assert(new Set(vrx.seqs).size === vrx.seqs.length, "sequence numbers repeat");
   const info = await c.info();
   assert(info.version === "18.21.10" && info.model === "Ascent_VRX", `info ${JSON.stringify(info)}`);
+});
+await test("putFile recovers from rejected, unanswered and lost chunks", async () => {
+  const data = new Uint8Array(8704).map((_, i) => (i * 13 + 5) & 0xff); // 17 chunks
+  for (const [label, faults] of [
+    ["chunk 16 rejected once (the failure seen on the VRX)", [[16, "reject"]]],
+    ["same chunk rejected 3 times in a row", [[3, "reject"], [4, "reject"], [5, "reject"]]],
+    ["written but no reply -> file restarted", [[7, "written"]]],
+    ["lost without reply -> file restarted", [[2, "dropped"]]],
+  ] as [string, [number, "reject" | "written" | "dropped"][]][]) {
+    const vrx = new FakeVrx();
+    vrx.faults = new Map(faults);
+    const logs: string[] = [];
+    const c = new OtraClient(vrx, (m) => logs.push(m), { retryDelayMs: 1 });
+    await c.putFile("/usrdata/fpv/x.bin", data);
+    assert(hex(vrx.files.get("/usrdata/fpv/x.bin")!) === hex(data), `${label}: data mismatch`);
+    assert(logs.some((l) => /resending|Restarting/.test(l)), `${label}: retry not logged`);
+    assert(new Set(vrx.seqs).size === vrx.seqs.length, `${label}: sequence numbers repeat`);
+  }
+});
+await test("putFile gives up on a VRX that keeps rejecting", async () => {
+  const vrx = new FakeVrx();
+  vrx.rejectAll = true;
+  const c = new OtraClient(vrx, () => {}, { retryDelayMs: 1 });
+  let msg = "";
+  try {
+    await c.putFile("/usrdata/fpv/x.bin", new Uint8Array(600));
+  } catch (e) {
+    msg = (e as Error).message;
+  }
+  assert(/failed after 3 tries/.test(msg), `unexpected: ${msg || "no error"}`);
 });
 
 console.log("payload");
@@ -169,27 +222,65 @@ if (stock) {
     assert(p.indexOf(PATCH_PRE[0]) < p.indexOf("./ar_ldy_gnd") && p.indexOf("./ar_ldy_gnd") < p.indexOf(PATCH_POST[1]), "hook order");
     assert(text(restoreGndRun(s.gndRun)).split("\n")[1] === RESTORE_PRE[0], "restore prefix position");
   });
-  await test("patch plan: payload first, boot scripts last, staging names", () => {
+  await test("patch plan: payload, then manifest, then boot scripts", () => {
     const plan = patchPlan(s, { telnet: false, usbMode: "uvc" });
     assert(plan.slice(0, 6).every((p) => p.path.startsWith("/usrdata/fpv/vrxmod_new_")), "staging names");
-    assert(plan[6].path === "/usrdata/fpv/fpv_gnd_run.sh" && plan[7].path === "/usrdata/fpv/fpv_sync_mp_cfg.sh", "script order");
-    assert(hex(plan[7].data) === hex(s.syncCfg), "no-telnet must write the stock script");
-    assert(plan[8].path === "/usrdata/record/usb_mode.txt" && text(plan[8].data).trimEnd().endsWith("\nuvc"), "usb mode");
-    assert(patchPlan(s, { telnet: true, usbMode: null }).length === 8, "telnet plan length");
+    assert(plan[6].path === MANIFEST, "manifest after the staged files");
+    const lines = text(plan[6].data).split("\n");
+    assert(lines.length === 8 && lines[6] === "end" && lines[7] === "", "manifest shape");
+    for (let i = 0; i < 6; i++)
+      assert(lines[i] === `${plan[i].path.slice("/usrdata/fpv/vrxmod_new_".length)} ${plan[i].data.length}`, `manifest line ${i}: ${lines[i]}`);
+    assert(plan[7].path === "/usrdata/fpv/fpv_gnd_run.sh" && plan[8].path === "/usrdata/fpv/fpv_sync_mp_cfg.sh", "script order");
+    assert(hex(plan[8].data) === hex(s.syncCfg), "no-telnet must write the stock script");
+    assert(plan[9].path === "/usrdata/record/usb_mode.txt" && text(plan[9].data).trimEnd().endsWith("\nuvc"), "usb mode");
+    assert(patchPlan(s, { telnet: true, usbMode: null }).length === 9, "telnet plan length");
+    // disclosure categories shown in the UI
+    assert(plan.map((p) => p.kind).join() === "added,added,added,added,added,added,temp,modified,modified,sd", plan.map((p) => p.kind).join());
+    assert(plan.slice(0, 6).every((p) => p.installAs === p.path.replace("/vrxmod_new_", "/vrxmod_")), "installAs");
+    assert(restorePlan(s).map((p) => p.kind).join() === "temp,modified,modified", "restore kinds");
   });
-  await test("boot hook: installs staged files, cleans the old install, sets exec bits (simulated)", () => {
-    const fpv = join(tmp, "fpv").replace(/\\/g, "/");
-    mkdirSync(join(tmp, "fpv", "uvc"), { recursive: true });
-    for (const n of ["vrxmod_new_rtsp.so", "vrxmod_new_h264.so", "vrxmod_new_uvc_stream", "vrxmod_new_uvc_start.sh", "vrxmod_rtsp.so", "libvrx_jpeg.so", "vrx_dhcpd", "fpv_gnd_run.sh.orig"])
-      writeFileSync(join(tmp, "fpv", n), n === "vrxmod_rtsp.so" ? "old" : n);
-    writeFileSync(join(tmp, "fpv", "vrxmod_new_dhcpd"), "#!/bin/sh\nexit 0\n");
-    // run only the file-management part of the hook (stop before the daemon / usb_mode lines)
-    const pre = PATCH_PRE.slice(1, 5).join("\n").replace(/\/usrdata\/fpv/g, fpv);
-    sh(`VM=${fpv}\n${pre}`, tmp);
-    const left = readdirSync(join(tmp, "fpv")).sort();
-    assert(JSON.stringify(left) === JSON.stringify(["vrxmod_dhcpd", "vrxmod_h264.so", "vrxmod_rtsp.so", "vrxmod_uvc_start.sh", "vrxmod_uvc_stream"]), left.join());
-    assert(readFileSync(join(tmp, "fpv", "vrxmod_rtsp.so"), "latin1") === "vrxmod_new_rtsp.so", "staged file did not replace the old one");
-    if (process.platform !== "win32") assert((statSync(join(tmp, "fpv", "vrxmod_dhcpd")).mode & 0o111) !== 0, "dhcpd not executable");
+
+  // Runs the hook's file-management part in a simulated /usrdata/fpv.
+  const runHook = (name: string, files: Record<string, string>) => {
+    const dir = join(tmp, name);
+    mkdirSync(join(dir, "uvc"), { recursive: true });
+    for (const [n, c] of Object.entries(files)) writeFileSync(join(dir, n), c);
+    sh(`VM=${dir.replace(/\\/g, "/")}\n${HOOK_INSTALL.join("\n")}`, tmp);
+    return { dir, left: readdirSync(dir).sort().join(), read: (n: string) => readFileSync(join(dir, n), "latin1") };
+  };
+  const newFiles: Record<string, string> = { "rtsp.so": "new rtsp", "h264.so": "new h264 lib", dhcpd: "#!/bin/sh\nexit 0\n", uvc_stream: "new streamer" };
+  const staged = Object.fromEntries(Object.entries(newFiles).map(([n, c]) => [`vrxmod_new_${n}`, c]));
+  const fullList = text(manifestFile(Object.entries(newFiles).map(([name, c]) => ({ name, size: c.length }))));
+  const installed = { "vrxmod_rtsp.so": "old rtsp", "vrxmod_h264.so": "old h264", vrxmod_dhcpd: "old dhcpd", vrxmod_uvc_stream: "old streamer" };
+  const installedNames = Object.keys(installed).sort().join();
+
+  await test("boot hook: complete upload is installed, old manual install removed, exec bits set (simulated)", () => {
+    const r = runHook("hook_ok", {
+      ...installed, ...staged, "vrxmod_staged.lst": fullList,
+      "libvrx_jpeg.so": "x", vrx_dhcpd: "x", "librtsp_start.so": "x", "fpv_gnd_run.sh.orig": "x",
+    });
+    assert(r.left === installedNames, r.left);
+    assert(r.read("vrxmod_rtsp.so") === "new rtsp" && r.read("vrxmod_h264.so") === "new h264 lib", "staged files did not replace the old ones");
+    if (process.platform !== "win32") assert((statSync(join(r.dir, "vrxmod_dhcpd")).mode & 0o111) !== 0, "dhcpd not executable");
+  });
+  await test("boot hook: incomplete upload keeps the installed version (simulated)", () => {
+    const { vrxmod_new_uvc_stream: _, ...missingOne } = staged;
+    const cases: [string, Record<string, string>][] = [
+      ["no manifest", { ...staged }],
+      ["empty manifest", { ...staged, "vrxmod_staged.lst": "" }],
+      ["manifest cut before end", { ...staged, "vrxmod_staged.lst": fullList.slice(0, fullList.indexOf("end")) }],
+      ["truncated file", { ...staged, "vrxmod_new_h264.so": "new h2", "vrxmod_staged.lst": fullList }],
+      ["missing file", { ...missingOne, "vrxmod_staged.lst": fullList }],
+    ];
+    cases.forEach(([what, files], i) => {
+      const r = runHook(`hook_bad${i}`, { ...installed, ...files });
+      assert(r.left === installedNames, `${what}: ${r.left}`);
+      assert(r.read("vrxmod_rtsp.so") === "old rtsp", `${what}: installed file replaced`);
+    });
+  });
+  await test("boot hook: install part sits in PATCH_PRE before anything starts", () => {
+    const p = PATCH_PRE.join("\n");
+    assert(p.includes(HOOK_INSTALL.join("\n")) && p.indexOf(HOOK_INSTALL[0]) < p.indexOf("vrxmod_dhcpd usb0"), "hook layout");
   });
   await test("restore prefix: puts stock script back and removes everything (simulated)", () => {
     const fpv = join(tmp, "fpv").replace(/\\/g, "/");

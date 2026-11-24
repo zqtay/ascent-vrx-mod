@@ -20,7 +20,9 @@ export class WebSerialTransport implements Transport {
     const port = await navigator.serial.requestPort();
     const t = new WebSerialTransport(port);
     try {
-      await port.open({ baudRate: 115200 });
+      // bufferSize: the default (255) makes Chrome split a 512-byte chunk into several OS writes. The VRX
+      // reads a chunk with one read() that returns after the first piece, so the chunk fails its CRC.
+      await port.open({ baudRate: 115200, bufferSize: 4096 });
     } catch (e) {
       throw new Error(
         `Could not open the serial port: ${(e as Error).message}. Close other programs using it (Caddx PC Tool, serial terminals, other browser tabs) or replug the USB cable.`,

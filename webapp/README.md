@@ -21,7 +21,7 @@ No driver install and no network setup. The app uses only the VRX's USB serial p
 2. Open `dist/index.html` in **Chrome or Edge** on a desktop. Double-clicking the file is enough; no server and no internet needed.
 3. **Connect:** pick the VRX's serial port. First close the Caddx PC Tool and any serial terminal.
 4. **Firmware image** (Patch and Restore only): choose your official `Ascent_G_Gnd_18_21_10.img`. The app takes the two stock boot scripts from it and checks them by SHA-256.
-5. Run Patch, Restore or USB mode. Wait for the 60 s countdown, then power-cycle the VRX.
+5. Run Patch, Restore or USB mode. Before you confirm, each tab shows **What changes on the VRX**: every file it modifies or adds (with size), temporary files, and what the boot hook does at the next and every power-on. Wait for the 60 s countdown, then power-cycle the VRX.
 
 ## After patching
 
@@ -37,13 +37,14 @@ Windows camera apps can't show the H.264 webcam (see [../docs/uvc-webcam.md](../
 
 | Action | Files | Takes effect |
 |---|---|---|
-| Patch | 6 payload files as `/usrdata/fpv/vrxmod_new_*`, then `fpv_gnd_run.sh` (stock + boot hook), then `fpv_sync_mp_cfg.sh` (stock, or stock + telnet), optionally `usb_mode.txt` | Next power-on: the hook renames `vrxmod_new_*` to `vrxmod_*`, sets exec bits and removes the old manual install (`uvc/`, `libvrx_jpeg.so`, …) |
+| Patch | 6 payload files as `/usrdata/fpv/vrxmod_new_*`, then the manifest `vrxmod_staged.lst` (name + size of each), then `fpv_gnd_run.sh` (stock + boot hook), then `fpv_sync_mp_cfg.sh` (stock, or stock + telnet), optionally `usb_mode.txt` | Next power-on: if the manifest is complete and every size matches, the hook renames `vrxmod_new_*` to `vrxmod_*`; otherwise it discards them and keeps the installed version. Then it sets exec bits and removes the old manual install (`uvc/`, `libvrx_jpeg.so`, …) |
 | Restore | `vrxmod_stock_gnd_run.sh` (stock copy), `fpv_gnd_run.sh` (one-time cleanup + stock), `fpv_sync_mp_cfg.sh` (stock) | Next power-on: the cleanup deletes all mod files, then moves the stock copy over itself. From then on the VRX is stock |
 | USB mode | `/usrdata/record/usb_mode.txt` (SD card) | Next power-on |
 
 Why it works this way:
 - The updater can only create or overwrite files. It can't delete, create folders or set permissions, so the boot hook does those at the next power-on.
 - Payloads go to staging names, so a re-patch never overwrites a library or script that's currently running.
+- The manifest is written after the payloads, so an interrupted re-patch never installs a half-written file (the hook installs only a complete, size-checked set).
 - Boot scripts are written last, so an interrupted patch leaves the VRX booting as before.
 
 The app only ever sends `0x3c` (info), `0x72`, `0x73` and `0x74`. The frame builder refuses everything else, so it never sends `0x75` (flash) or `0x03` (reboot).

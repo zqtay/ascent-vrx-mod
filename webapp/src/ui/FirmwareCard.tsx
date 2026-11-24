@@ -8,17 +8,20 @@ interface Props {
   loading: boolean;
   busy: boolean;
   onPick: (f: File) => void;
+  /** The current tab doesn't use the image (USB mode). */
+  notNeeded?: boolean;
 }
 
-export function FirmwareCard({ firmware, error, loading, busy, onPick }: Props) {
+export function FirmwareCard({ firmware, error, loading, busy, onPick, notNeeded }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const [drag, setDrag] = useState(false);
 
   return (
-    <section className="card">
+    <section className={`card ${notNeeded && !firmware ? "dimmed" : ""}`}>
       <div className="card-head">
         <span className={`step ${firmware ? "ok" : ""}`}>2</span>
         <h2>Firmware image</h2>
+        {notNeeded && <span className="badge">Not needed for USB mode</span>}
       </div>
       <p className="muted">
         Your official <code>Ascent_G_Gnd_{SUPPORTED_VERSION.replace(/\./g, "_")}.img</code> from Caddx, for Patch and Restore. It never leaves this computer.

@@ -86,6 +86,9 @@ That is how the root shell was installed (see [shell-access.md](shell-access.md)
 5. If `fopen` fails (e.g. a bad path), the device sends **no reply**, so the client times out.
 6. Git Bash rewrites arguments that look like `/tmp/...` into Windows paths. Use `MSYS_NO_PATHCONV=1`, or run from PowerShell/cmd.
 7. Only one program can open the COM port at a time. Close serial terminals first.
+8. **The payload is read with a single blocking `read(fd, buf, len)`** right after the header (the handler only sets `O_NONBLOCK` around the header read, then restores the flags). A tty `read()` returns as soon as *some* data is there. If the payload arrives in pieces and the device starts reading before the last piece, it gets a short read. The CRC check over header + payload then fails, and the device writes nothing. It replies with the byte counter **unchanged** and status 1 at `+0x0c`. The rest of the payload stays in its input and is read (and rejected) as headers. Two consequences:
+   - **Web Serial:** `port.open()` defaults to `bufferSize: 255`, which makes Chrome/Edge split a 512-byte chunk into several OS writes. That caused `0x74` failures from the web app on 2026-11-24 ("device reports 7680, expected 8192"). The web app opens the port with `bufferSize: 4096`.
+   - **Recovery:** a chunk reported with the counter unchanged was not written and can be resent after a short pause (about 1 s), once the leftover bytes have drained. Anything ambiguous (no reply) is recovered by restarting the file: `0x72`, then `0x73`, which truncates the file. The web app does both. `otra_client.py` stops with an error instead.
 
 ## Usage
 

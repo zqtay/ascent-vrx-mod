@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type { LoadedFirmware } from "../core/stock";
-import { restorePlan, type WriteStep } from "../core/recipes";
+import { RESTORE_BOOT_ACTIONS, restorePlan, type WriteStep } from "../core/recipes";
 import { PlanList } from "./PlanList";
 
 interface Props {
@@ -18,7 +18,7 @@ export function RestorePanel({ firmware, canWrite, onRun }: Props) {
       <p className="muted">Puts the stock boot scripts back. All mod files, including telnet, are removed at the next power-on.</p>
       {plan ? (
         <>
-          <PlanList steps={plan} />
+          <PlanList steps={plan} boot={RESTORE_BOOT_ACTIONS} />
           <label className="check">
             <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} />
             <span>I understand this removes the mod.</span>

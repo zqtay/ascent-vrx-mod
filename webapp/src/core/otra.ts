@@ -25,6 +25,13 @@ const CMD_OPEN = 0x73;
 const CMD_DATA = 0x74;
 const ALLOWED = new Set([CMD_INFO, CMD_SESSION, CMD_OPEN, CMD_DATA]);
 const CHUNK = 512;
+/** Tries per chunk when the VRX reports it as not written (byte counter unchanged). */
+const CHUNK_TRIES = 4;
+/** Tries per file; a new try restarts the file (0x72 + 0x73 reopen with truncation). */
+const FILE_TRIES = 3;
+
+/** A failure after which restarting the file is safe. */
+class RetryableError extends Error {}
 
 export interface Reply { cmd: number; seq: number; crcOk: boolean; payload: Uint8Array }
 
@@ -62,9 +69,19 @@ const hasOK = (p: Uint8Array) => replyText(p).some((w) => w.includes("OK"));
 
 export interface DeviceInfo { words: string[]; version: string | null; model: string | null }
 
+export interface ClientOptions {
+  /**
+   * Pause before resending. A chunk the VRX read only partly leaves its remaining bytes in the
+   * VRX's input, where they are read (and rejected) as headers; the pause lets that drain.
+   */
+  retryDelayMs?: number;
+}
+
 export class OtraClient {
   private seq: number;
-  constructor(private t: Transport, private log: (msg: string) => void = () => {}) {
+  private retryDelayMs: number;
+  constructor(private t: Transport, private log: (msg: string) => void = () => {}, opts: ClientOptions = {}) {
+    this.retryDelayMs = opts.retryDelayMs ?? 800;
     // unique, increasing sequence numbers: a 0x74 chunk whose seq equals the previous one is ignored
     this.seq = 0x10000 + Math.floor(Math.random() * 0xffff) * 0x100;
   }
@@ -108,15 +125,40 @@ export class OtraClient {
     };
   }
 
-  /** Writes one file on the VRX; verifies the device's byte counter after every chunk. */
+  /**
+   * Writes one file on the VRX and verifies the device's byte counter after every chunk.
+   * A chunk the VRX reports as not written is resent; any other upload error restarts the file,
+   * which is safe because opening it again truncates it.
+   */
   async putFile(path: string, data: Uint8Array, onProgress?: (done: number, total: number) => void): Promise<void> {
     const p = new TextEncoder().encode(path);
     if (!path.startsWith("/") || p.length >= 256) throw new Error(`bad remote path ${path}`);
     if (data.length === 0) throw new Error("refusing to write an empty file");
 
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await this.putFileOnce(path, p, data, onProgress);
+        return;
+      } catch (e) {
+        const msg = (e as Error).message;
+        if (!(e instanceof RetryableError)) throw e;
+        if (attempt >= FILE_TRIES) throw new Error(`Write of ${path} failed after ${FILE_TRIES} tries: ${msg}`);
+        this.log(`${path}: ${msg} Restarting this file (try ${attempt + 1} of ${FILE_TRIES}).`);
+        onProgress?.(0, data.length);
+        await sleep(this.retryDelayMs * 2);
+      }
+    }
+  }
+
+  private async putFileOnce(path: string, p: Uint8Array, data: Uint8Array, onProgress?: (done: number, total: number) => void) {
     // 0x72 resets the session and the byte counter; without it the next file is silently truncated
-    const s = await this.request(CMD_SESSION);
-    if (s.cmd !== CMD_SESSION || !hasOK(s.payload)) throw new Error("The VRX did not accept the upload session (0x72).");
+    let s: Reply;
+    try {
+      s = await this.request(CMD_SESSION);
+    } catch (e) {
+      throw new RetryableError(`No reply to the upload session start (${(e as Error).message}).`);
+    }
+    if (s.cmd !== CMD_SESSION || !hasOK(s.payload)) throw new RetryableError("The VRX did not accept the upload session (0x72).");
     await sleep(50);
 
     const open = new Uint8Array(0x148);
@@ -125,19 +167,36 @@ export class OtraClient {
     let o: Reply;
     try {
       o = await this.request(CMD_OPEN, open);
-    } catch (e) {
-      throw new Error(`The VRX could not open ${path} for writing (no reply). Does the folder exist? For the SD card: is a card inserted?`);
+    } catch {
+      throw new RetryableError(`The VRX could not open ${path} for writing (no reply). Does the folder exist? For the SD card: is a card inserted?`);
     }
     if (!hasOK(o.payload)) throw new Error(`The VRX refused to open ${path}.`);
 
     for (let off = 0; off < data.length; off += CHUNK) {
       const part = data.subarray(off, off + CHUNK);
-      await sleep(20);
-      const r = await this.request(CMD_DATA, part);
-      const cur = r.payload.length >= 16 ? new DataView(r.payload.buffer, r.payload.byteOffset).getUint32(4, true) : -1;
-      if (!r.crcOk || r.cmd !== CMD_DATA || !hasOK(r.payload) || cur !== off + part.length)
-        throw new Error(`Write of ${path} failed at byte ${off} (device reports ${cur}, expected ${off + part.length}).`);
-      onProgress?.(off + part.length, data.length);
+      const want = off + part.length;
+      for (let tryNo = 1; ; tryNo++) {
+        await sleep(20);
+        let r: Reply;
+        try {
+          r = await this.request(CMD_DATA, part);
+        } catch (e) {
+          // unknown whether the chunk was written: restart the file
+          throw new RetryableError(`No reply for the chunk at byte ${off} (${(e as Error).message}).`);
+        }
+        const pv = new DataView(r.payload.buffer, r.payload.byteOffset, r.payload.length);
+        const cur = r.payload.length >= 16 ? pv.getUint32(4, true) : -1;
+        const status = r.payload.length >= 16 ? pv.getUint32(0x0c, true) : -1;
+        if (r.crcOk && r.cmd === CMD_DATA && hasOK(r.payload) && cur === want) break;
+        // counter unchanged: the VRX rejected this chunk (it arrived incomplete) and wrote nothing
+        if (r.crcOk && r.cmd === CMD_DATA && cur === off && tryNo < CHUNK_TRIES) {
+          this.log(`${path}: chunk at byte ${off} not written (status ${status}), resending.`);
+          await sleep(this.retryDelayMs);
+          continue;
+        }
+        throw new RetryableError(`Chunk at byte ${off}: device reports ${cur}, expected ${want} (status ${status}).`);
+      }
+      onProgress?.(want, data.length);
     }
     this.log(`wrote ${path} (${data.length} bytes, confirmed by the VRX)`);
   }

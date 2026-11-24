@@ -1,5 +1,7 @@
 import { useState } from "react";
-import { SD_USB_MODE, USB_MODES, usbModeFile, type UsbMode, type WriteStep } from "../core/recipes";
+import { usbModeStep, type UsbMode, type WriteStep } from "../core/recipes";
+import { PlanList } from "./PlanList";
+import { ModeCards } from "./ModeCards";
 
 interface Props {
   canWrite: boolean;
@@ -14,20 +16,13 @@ export function UsbModePanel({ canWrite, onRun }: Props) {
       <p className="muted">
         What a patched VRX outputs over USB. Saved as <code>usb_mode.txt</code> on the SD card. No firmware image needed.
       </p>
-      <div className="modes" role="radiogroup">
-        {USB_MODES.map((m) => (
-          <label key={m.mode} className={`mode ${mode === m.mode ? "selected" : ""}`}>
-            <input type="radio" name="usbmode" value={m.mode} checked={mode === m.mode} onChange={() => setMode(m.mode)} />
-            <span className="mode-title">{m.title}</span>
-            <span className="mode-detail">{m.detail}</span>
-          </label>
-        ))}
-      </div>
+      <ModeCards name="usbmode" value={mode} onChange={setMode} />
+      <PlanList steps={[usbModeStep(mode)]} />
       <div>
         <button
           className="primary"
           disabled={!canWrite}
-          onClick={() => onRun(`USB mode: ${mode}`, [{ label: `USB mode: ${mode}`, path: SD_USB_MODE, data: usbModeFile(mode) }], "Power-cycle the VRX to switch. See “How it works” below to watch the video.")}
+          onClick={() => onRun(`USB mode: ${mode}`, [usbModeStep(mode)], "Power-cycle the VRX to switch. See “How it works” below to watch the video.")}
         >
           Save USB mode
         </button>

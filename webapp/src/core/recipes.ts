@@ -2,10 +2,13 @@
 //
 // The updater can only create/overwrite files (no delete, no mkdir, no chmod), and a new file is
 // not executable. So:
-//  * our files are uploaded flat into /usrdata/fpv as vrxmod_new_<name> (staging names);
+//  * our files are uploaded flat into /usrdata/fpv as vrxmod_new_<name> (staging names), then a
+//    manifest (vrxmod_staged.lst: "<name> <size>" per file, then "end");
 //  * the boot hook in fpv_gnd_run.sh renames them into place (vrxmod_<name>) at the next boot,
 //    before anything uses them, and sets the exec bits. A re-patch therefore never overwrites a
 //    library or script that is currently running;
+//  * the hook installs only if the manifest is complete and every staged file has its listed size.
+//    Otherwise (upload interrupted) it deletes the staged files and keeps the installed version;
 //  * restore writes a one-time cleanup version of fpv_gnd_run.sh that deletes our files at the
 //    next boot and then replaces itself with the stock script.
 //
@@ -43,7 +46,50 @@ export const USB_MODES: { mode: UsbMode; title: string; detail: string }[] = [
   { mode: "off", title: "Off", detail: "No video over USB." },
 ];
 
-export interface WriteStep { label: string; path: string; data: Uint8Array }
+/**
+ * One file upload. `kind` is for disclosure in the UI:
+ *  modified = replaces an existing stock file; added = new file (installed at `installAs` at the
+ *  next boot when staged); sd = file on the SD card; temp = removed at the next boot.
+ */
+export interface WriteStep {
+  label: string;
+  path: string;
+  data: Uint8Array;
+  kind: "modified" | "added" | "sd" | "temp";
+  installAs?: string;
+}
+
+/** What the boot hook does after an upload, for disclosure in the UI. */
+export interface BootActions { nextBoot: string[]; everyBoot: string[] }
+
+const OLD_INSTALL = "uvc/, libvrx_jpeg.so, librtsp_start.so, vrx_dhcpd, fpv_gnd_run.sh.orig";
+
+export function patchBootActions(opt: { telnet: boolean }): BootActions {
+  return {
+    nextBoot: [
+      "Checks the manifest. If every file arrived complete, renames the 6 staged files into place; otherwise discards them and keeps the current version.",
+      "Makes vrxmod_dhcpd and vrxmod_uvc_stream executable.",
+      "Deletes the manifest and any leftover staged files.",
+      `Deletes an older manual install of this mod if present (${OLD_INSTALL}).`,
+    ],
+    everyBoot: [
+      "Starts the DHCP server on the USB network.",
+      "Reads usb_mode.txt from the SD card (default: Webcam + RTSP).",
+      "Loads the RTSP and/or webcam library into the Caddx video app (ar_ldy_gnd), depending on the USB mode.",
+      "Starts the webcam streamer (Webcam modes only).",
+      ...(opt.telnet ? ["Starts the telnet shell on port 23."] : []),
+    ],
+  };
+}
+
+export const RESTORE_BOOT_ACTIONS: BootActions = {
+  nextBoot: [
+    "Moves the stock copy over fpv_gnd_run.sh, so the cleanup runs only once.",
+    `Deletes every /usrdata/fpv/vrxmod_* file and any older manual install (${OLD_INSTALL}).`,
+    "usb_mode.txt stays on the SD card (stock firmware ignores it).",
+  ],
+  everyBoot: ["Nothing: both boot scripts are stock again."],
+};
 
 /** Files we may leave on the VRX: current names, staging names, and the old manual install. */
 const CLEANUP_CMDS = [
@@ -51,12 +97,39 @@ const CLEANUP_CMDS = [
   "rm -rf $VM/uvc",
 ];
 
+export const MANIFEST = `${FPV}/vrxmod_staged.lst`;
+
+/** Manifest written after the staged files: one "<name> <size>" line per file, then "end". */
+export function manifestFile(files: { name: string; size: number }[]): Uint8Array {
+  return textToBytes([...files.map((f) => `${f.name} ${f.size}`), "end", ""].join("\n"));
+}
+
+/** File-management part of the boot hook (tested on its own). */
+export const HOOK_INSTALL = [
+  "rm -f $VM/librtsp_start.so $VM/libvrx_jpeg.so $VM/vrx_dhcpd $VM/fpv_gnd_run.sh.orig; rm -rf $VM/uvc  # old manual install",
+  "# install files uploaded by the app, but only if the upload finished: the manifest is written last",
+  "vrxmod_staged_ok() {",
+  "    grep -qx end $VM/vrxmod_staged.lst 2>/dev/null || return 1",
+  "    while read VM_N VM_S; do",
+  '        [ "$VM_N" = end ] && return 0',
+  '        [ -f "$VM/vrxmod_new_$VM_N" ] || return 1',
+  '        VM_Z=$(wc -c < "$VM/vrxmod_new_$VM_N")',
+  '        [ $VM_Z -eq "$VM_S" ] 2>/dev/null || return 1',
+  "    done < $VM/vrxmod_staged.lst",
+  "    return 1",
+  "}",
+  "if vrxmod_staged_ok; then",
+  '    for f in $VM/vrxmod_new_*; do [ -f "$f" ] && mv -f "$f" "$VM/vrxmod_${f#$VM/vrxmod_new_}"; done',
+  "    sync",
+  "fi",
+  "rm -f $VM/vrxmod_new_* $VM/vrxmod_staged.lst  # installed, or an incomplete upload",
+  "for f in $VM/vrxmod_dhcpd $VM/vrxmod_uvc_stream; do [ -f $f ] && [ ! -x $f ] && chmod 755 $f; done",
+];
+
 export const PATCH_PRE = [
   "# >>> vrxmod: USB output mod (webcam / RTSP / DHCP). Remove with the Ascent VRX USB Mod app's Restore.",
   "VM=/usrdata/fpv",
-  "rm -f $VM/librtsp_start.so $VM/libvrx_jpeg.so $VM/vrx_dhcpd $VM/fpv_gnd_run.sh.orig; rm -rf $VM/uvc  # old manual install",
-  'for f in $VM/vrxmod_new_*; do [ -f "$f" ] && mv -f "$f" "$VM/vrxmod_${f#$VM/vrxmod_new_}"; done  # files uploaded by the app',
-  "for f in $VM/vrxmod_dhcpd $VM/vrxmod_uvc_stream; do [ -f $f ] && [ ! -x $f ] && chmod 755 $f; done",
+  ...HOOK_INSTALL,
   "[ -x $VM/vrxmod_dhcpd ] && $VM/vrxmod_dhcpd usb0 </dev/null >/tmp/dhcpd.log 2>&1 &",
   "USB_MODE=both",
   "if [ -f /usrdata/record/usb_mode.txt ]; then",
@@ -149,26 +222,46 @@ export async function verifyStock(s: StockScripts): Promise<void> {
 export interface PatchOptions { telnet: boolean; usbMode: UsbMode | null }
 
 export function patchPlan(stock: StockScripts, opt: PatchOptions): WriteStep[] {
-  const steps: WriteStep[] = PAYLOAD_FILES.map((f) => ({
-    label: f.what,
-    path: `${FPV}/vrxmod_new_${f.name.replace(/^vrxmod_/, "")}`,
-    data: fromBase64(f.b64),
+  const staged = PAYLOAD_FILES.map((f) => ({ label: f.what, name: f.name.replace(/^vrxmod_/, ""), data: fromBase64(f.b64) }));
+  const steps: WriteStep[] = staged.map((f) => ({
+    label: f.label,
+    path: `${FPV}/vrxmod_new_${f.name}`,
+    data: f.data,
+    kind: "added",
+    installAs: `${FPV}/vrxmod_${f.name}`,
   }));
-  // boot scripts last: if anything above fails, the VRX still boots the stock way
-  steps.push({ label: "Boot script + hook", path: STOCK.gndRun.vrxPath, data: patchedGndRun(stock.gndRun) });
+  // the manifest after all staged files: the hook installs nothing without a complete one
   steps.push({
-    label: opt.telnet ? "Config script + telnet" : "Config script (stock)",
+    label: "Upload manifest (file names and sizes)",
+    path: MANIFEST,
+    data: manifestFile(staged.map((f) => ({ name: f.name, size: f.data.length }))),
+    kind: "temp",
+  });
+  // boot scripts last: if anything above fails, the VRX still boots as before
+  steps.push({
+    label: "Stock script + boot hook (two marked blocks around the ar_ldy_gnd start line)",
+    path: STOCK.gndRun.vrxPath,
+    data: patchedGndRun(stock.gndRun),
+    kind: "modified",
+  });
+  steps.push({
+    label: opt.telnet ? "Stock script + 3 lines that start telnet" : "Rewritten with the stock content: no change on a stock VRX, removes telnet if present",
     path: STOCK.syncCfg.vrxPath,
     data: opt.telnet ? syncCfgWithTelnet(stock.syncCfg) : stock.syncCfg,
+    kind: "modified",
   });
-  if (opt.usbMode) steps.push({ label: `USB mode: ${opt.usbMode}`, path: SD_USB_MODE, data: usbModeFile(opt.usbMode) });
+  if (opt.usbMode) steps.push(usbModeStep(opt.usbMode));
   return steps;
+}
+
+export function usbModeStep(mode: UsbMode): WriteStep {
+  return { label: `USB mode setting: ${mode}`, path: SD_USB_MODE, data: usbModeFile(mode), kind: "sd" };
 }
 
 export function restorePlan(stock: StockScripts): WriteStep[] {
   return [
-    { label: "Stock boot script", path: `${FPV}/vrxmod_stock_gnd_run.sh`, data: stock.gndRun },
-    { label: "One-time cleanup", path: STOCK.gndRun.vrxPath, data: restoreGndRun(stock.gndRun) },
-    { label: "Config script (stock)", path: STOCK.syncCfg.vrxPath, data: stock.syncCfg },
+    { label: "Stock copy of fpv_gnd_run.sh, moved into place at the next power-on", path: `${FPV}/vrxmod_stock_gnd_run.sh`, data: stock.gndRun, kind: "temp" },
+    { label: "One-time cleanup + stock script", path: STOCK.gndRun.vrxPath, data: restoreGndRun(stock.gndRun), kind: "modified" },
+    { label: "Stock content (removes telnet if present)", path: STOCK.syncCfg.vrxPath, data: stock.syncCfg, kind: "modified" },
   ];
 }
