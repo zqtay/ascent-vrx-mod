@@ -47,16 +47,22 @@ export const USB_MODES: { mode: UsbMode; title: string; detail: string }[] = [
 ];
 
 /**
- * One file upload. `kind` is for disclosure in the UI:
+ * A file an action writes, for disclosure in the UI. `kind`:
  *  modified = replaces an existing stock file; added = new file (installed at `installAs` at the
  *  next boot when staged); sd = file on the SD card; temp = removed at the next boot.
  */
-export interface WriteStep {
+export interface FileChange {
   label: string;
   path: string;
-  data: Uint8Array;
   kind: "modified" | "added" | "sd" | "temp";
   installAs?: string;
+  /** bytes, when known without the firmware image */
+  size?: number;
+}
+
+/** One file upload. */
+export interface WriteStep extends FileChange {
+  data: Uint8Array;
 }
 
 /** What the boot hook does after an upload, for disclosure in the UI. */
@@ -64,7 +70,7 @@ export interface BootActions { nextBoot: string[]; everyBoot: string[] }
 
 const OLD_INSTALL = "uvc/, libvrx_jpeg.so, librtsp_start.so, vrx_dhcpd, fpv_gnd_run.sh.orig";
 
-export function patchBootActions(opt: { telnet: boolean }): BootActions {
+export function patchBootActions(): BootActions {
   return {
     nextBoot: [
       "Checks the manifest. If every file arrived complete, renames the 6 staged files into place; otherwise discards them and keeps the current version.",
@@ -77,7 +83,7 @@ export function patchBootActions(opt: { telnet: boolean }): BootActions {
       "Reads usb_mode.txt from the SD card (default: Webcam + RTSP).",
       "Loads the RTSP and/or webcam library into the Caddx video app (ar_ldy_gnd), depending on the USB mode.",
       "Starts the webcam streamer (Webcam modes only).",
-      ...(opt.telnet ? ["Starts the telnet shell on port 23."] : []),
+      "Starts the telnet shell on port 23 (only if Telnet was ticked).",
     ],
   };
 }
@@ -89,6 +95,14 @@ export const RESTORE_BOOT_ACTIONS: BootActions = {
     "usb_mode.txt stays on the SD card (stock firmware ignores it).",
   ],
   everyBoot: ["Nothing: both boot scripts are stock again."],
+};
+
+export const USB_MODE_BOOT_ACTIONS: BootActions = {
+  nextBoot: [],
+  everyBoot: [
+    "The boot hook of a patched VRX reads usb_mode.txt and starts the webcam and/or RTSP accordingly (no file: Webcam + RTSP).",
+    "Stock firmware ignores the file.",
+  ],
 };
 
 /** Files we may leave on the VRX: current names, staging names, and the old manual install. */
@@ -221,7 +235,8 @@ export async function verifyStock(s: StockScripts): Promise<void> {
 
 export interface PatchOptions { telnet: boolean; usbMode: UsbMode | null }
 
-export function patchPlan(stock: StockScripts, opt: PatchOptions): WriteStep[] {
+/** Our payload as staged uploads plus the manifest (needs no firmware image). */
+function stagedSteps(): WriteStep[] {
   const staged = PAYLOAD_FILES.map((f) => ({ label: f.what, name: f.name.replace(/^vrxmod_/, ""), data: fromBase64(f.b64) }));
   const steps: WriteStep[] = staged.map((f) => ({
     label: f.label,
@@ -237,15 +252,19 @@ export function patchPlan(stock: StockScripts, opt: PatchOptions): WriteStep[] {
     data: manifestFile(staged.map((f) => ({ name: f.name, size: f.data.length }))),
     kind: "temp",
   });
+  return steps;
+}
+
+const GND_PATCHED_LABEL = "Stock script + boot hook (two marked blocks around the ar_ldy_gnd start line)";
+const SYNC_TELNET_LABEL = "Stock script + 3 lines that start telnet";
+const SYNC_STOCK_LABEL = "Rewritten with the stock content: no change on a stock VRX, removes telnet if present";
+
+export function patchPlan(stock: StockScripts, opt: PatchOptions): WriteStep[] {
+  const steps = stagedSteps();
   // boot scripts last: if anything above fails, the VRX still boots as before
+  steps.push({ label: GND_PATCHED_LABEL, path: STOCK.gndRun.vrxPath, data: patchedGndRun(stock.gndRun), kind: "modified" });
   steps.push({
-    label: "Stock script + boot hook (two marked blocks around the ar_ldy_gnd start line)",
-    path: STOCK.gndRun.vrxPath,
-    data: patchedGndRun(stock.gndRun),
-    kind: "modified",
-  });
-  steps.push({
-    label: opt.telnet ? "Stock script + 3 lines that start telnet" : "Rewritten with the stock content: no change on a stock VRX, removes telnet if present",
+    label: opt.telnet ? SYNC_TELNET_LABEL : SYNC_STOCK_LABEL,
     path: STOCK.syncCfg.vrxPath,
     data: opt.telnet ? syncCfgWithTelnet(stock.syncCfg) : stock.syncCfg,
     kind: "modified",
@@ -254,14 +273,35 @@ export function patchPlan(stock: StockScripts, opt: PatchOptions): WriteStep[] {
   return steps;
 }
 
+const sized = (s: WriteStep): FileChange => ({ label: s.label, path: s.path, kind: s.kind, installAs: s.installAs, size: s.data.length });
+
+/** Every file Patch can write, for the guide (no firmware image needed; boot script sizes depend on it). */
+export function patchOverview(): FileChange[] {
+  return [
+    ...stagedSteps().map(sized),
+    { label: GND_PATCHED_LABEL, path: STOCK.gndRun.vrxPath, kind: "modified" },
+    { label: `${SYNC_TELNET_LABEL} if Telnet is ticked; otherwise rewritten with the stock content (removes telnet if present)`, path: STOCK.syncCfg.vrxPath, kind: "modified" },
+    { label: "USB mode setting, only if you choose a USB mode", path: SD_USB_MODE, kind: "sd" },
+  ];
+}
+
 export function usbModeStep(mode: UsbMode): WriteStep {
   return { label: `USB mode setting: ${mode}`, path: SD_USB_MODE, data: usbModeFile(mode), kind: "sd" };
 }
 
+const RESTORE_FILES: FileChange[] = [
+  { label: "Stock copy of fpv_gnd_run.sh, moved into place at the next power-on", path: `${FPV}/vrxmod_stock_gnd_run.sh`, kind: "temp" },
+  { label: "One-time cleanup + stock script", path: STOCK.gndRun.vrxPath, kind: "modified" },
+  { label: "Stock content (removes telnet if present)", path: STOCK.syncCfg.vrxPath, kind: "modified" },
+];
+
 export function restorePlan(stock: StockScripts): WriteStep[] {
-  return [
-    { label: "Stock copy of fpv_gnd_run.sh, moved into place at the next power-on", path: `${FPV}/vrxmod_stock_gnd_run.sh`, data: stock.gndRun, kind: "temp" },
-    { label: "One-time cleanup + stock script", path: STOCK.gndRun.vrxPath, data: restoreGndRun(stock.gndRun), kind: "modified" },
-    { label: "Stock content (removes telnet if present)", path: STOCK.syncCfg.vrxPath, data: stock.syncCfg, kind: "modified" },
-  ];
+  const data = [stock.gndRun, restoreGndRun(stock.gndRun), stock.syncCfg];
+  return RESTORE_FILES.map((f, i) => ({ ...f, data: data[i] }));
 }
+
+/** Every file Restore writes, for the guide. */
+export const restoreOverview = (): FileChange[] => RESTORE_FILES;
+
+/** The file USB mode writes, for the guide. */
+export const usbModeOverview = (): FileChange[] => [{ ...sized(usbModeStep("both")), label: "USB mode setting", size: undefined }];

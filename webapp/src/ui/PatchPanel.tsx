@@ -1,16 +1,20 @@
 import { useMemo, useState } from "react";
 import type { LoadedFirmware } from "../core/stock";
-import { patchBootActions, patchPlan, type UsbMode, type WriteStep } from "../core/recipes";
+import { patchPlan, type UsbMode, type WriteStep } from "../core/recipes";
 import { PlanList } from "./PlanList";
 import { ModeCards } from "./ModeCards";
 
 interface Props {
   firmware: LoadedFirmware | null;
   canWrite: boolean;
+  /** why writing is disabled, if it is for a reason the user can fix */
+  blocked: string | null;
   onRun: (title: string, steps: WriteStep[], doneNote: string) => void;
+  /** opens How it works on the VRX patch tab */
+  onHow: () => void;
 }
 
-export function PatchPanel({ firmware, canWrite, onRun }: Props) {
+export function PatchPanel({ firmware, canWrite, blocked, onRun, onHow }: Props) {
   const [telnet, setTelnet] = useState(false);
   const [mode, setMode] = useState<UsbMode | "">("");
   const [ack, setAck] = useState(false);
@@ -39,16 +43,16 @@ export function PatchPanel({ firmware, canWrite, onRun }: Props) {
 
       {plan ? (
         <>
-          <PlanList steps={plan} boot={patchBootActions({ telnet })} />
+          <PlanList steps={plan} onHow={onHow} />
           <label className="check">
             <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} />
-            <span>I understand this modifies the VRX's boot scripts. Restore undoes it.</span>
+            <span>I understand this modifies the VRX's boot scripts (Restore undoes it), and I do this at my own risk.</span>
           </label>
           <div>
-            <button className="primary" disabled={!canWrite || !ack} onClick={() => onRun("Patch", plan, "Power-cycle the VRX to apply. See “How it works” below to watch the video.")}>
+            <button className="primary" disabled={!canWrite || !ack} onClick={() => onRun("Patch", plan, "Power-cycle the VRX to apply. See “How it works” (top right) to watch the video.")}>
               Patch VRX
             </button>
-            {!canWrite && <span className="muted small hint">Connect the VRX first.</span>}
+            {!canWrite && blocked && <span className="muted small hint">{blocked}</span>}
           </div>
         </>
       ) : (

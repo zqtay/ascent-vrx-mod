@@ -12,7 +12,16 @@ export interface RunState {
   note: string;
 }
 
-export function RunView({ run, onClose }: { run: RunState; onClose: () => void }) {
+export function RunView({ run, onClose }: { run: RunState | null; onClose: () => void }) {
+  if (!run)
+    return (
+      <section className="card run idle" aria-live="polite">
+        <div className="card-head">
+          <h2>Progress</h2>
+        </div>
+        <p className="muted small">No upload yet. Progress appears here when you run Patch, Restore or USB mode.</p>
+      </section>
+    );
   const pct = run.total ? Math.round((run.bytes / run.total) * 100) : 0;
   return (
     <section className={`card run ${run.phase}`} aria-live="polite">

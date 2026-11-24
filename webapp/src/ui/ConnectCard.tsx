@@ -9,9 +9,11 @@ interface Props {
   busy: boolean;
   onConnect: () => void;
   onDisconnect: () => void;
+  /** opens How it works on the Connection tab */
+  onHelp: () => void;
 }
 
-export function ConnectCard({ transport, info, versionOk, busy, onConnect, onDisconnect }: Props) {
+export function ConnectCard({ transport, info, versionOk, busy, onConnect, onDisconnect, onHelp }: Props) {
   return (
     <section className="card">
       <div className="card-head">
@@ -21,11 +23,19 @@ export function ConnectCard({ transport, info, versionOk, busy, onConnect, onDis
       {!transport ? (
         <>
           <p className="muted">
-            Plug in the VRX, wait for it to boot, then pick its serial port (“USB Serial Device”). No driver needed. Close the Caddx PC Tool first.
+            Plug in the VRX, wait for it to boot, then pick its serial port: <b>Sirius - CDC Abstract Control Model (ACM) (COMx)</b>.
           </p>
-          <button className="primary" onClick={onConnect} disabled={busy}>
-            Connect…
-          </button>
+          <p className="muted">
+            Close the Caddx PC Tool first.
+          </p>
+          <div className="row">
+            <button className="primary" onClick={onConnect} disabled={busy}>
+              Connect…
+            </button>
+            <button className="link small" onClick={onHelp}>
+              Which port?
+            </button>
+          </div>
         </>
       ) : (
         <>

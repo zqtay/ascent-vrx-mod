@@ -17,14 +17,16 @@ export function FirmwareCard({ firmware, error, loading, busy, onPick, notNeeded
   const [drag, setDrag] = useState(false);
 
   return (
-    <section className={`card ${notNeeded && !firmware ? "dimmed" : ""}`}>
+    <section
+      className={`card ${notNeeded ? "dimmed" : ""}`}
+      title={notNeeded ? "Not needed for USB mode" : ""}
+    >
       <div className="card-head">
         <span className={`step ${firmware ? "ok" : ""}`}>2</span>
         <h2>Firmware image</h2>
-        {notNeeded && <span className="badge">Not needed for USB mode</span>}
       </div>
       <p className="muted">
-        Your official <code>Ascent_G_Gnd_{SUPPORTED_VERSION.replace(/\./g, "_")}.img</code> from Caddx, for Patch and Restore. It never leaves this computer.
+        Official <code>Ascent_G_Gnd_{SUPPORTED_VERSION.replace(/\./g, "_")}.img</code> from Caddx, for Patch and Restore.
       </p>
       <div
         className={`drop ${drag ? "drag" : ""}`}

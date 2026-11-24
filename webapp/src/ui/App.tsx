@@ -10,7 +10,7 @@ import { RestorePanel } from "./RestorePanel";
 import { UsbModePanel } from "./UsbModePanel";
 import { RunView, type RunState } from "./RunView";
 import { LogView, type LogLine } from "./LogView";
-import { Guide } from "./Guide";
+import { Guide, type GuideTab } from "./Guide";
 
 type Tab = "patch" | "restore" | "mode";
 const SETTLE_SECONDS = 60;
@@ -22,6 +22,20 @@ export default function App() {
   const [fwError, setFwError] = useState<string | null>(null);
   const [fwLoading, setFwLoading] = useState(false);
   const [tab, setTab] = useState<Tab>("patch");
+  const [view, setView] = useState<"app" | "guide">("app");
+  const [guideTab, setGuideTab] = useState<GuideTab>("connection");
+  const showView = (v: "app" | "guide") => {
+    setView(v);
+    window.scrollTo(0, 0);
+  };
+  const howConnect = () => {
+    setGuideTab("connection");
+    showView("guide");
+  };
+  const howPatch = () => {
+    setGuideTab("patch");
+    showView("guide");
+  };
   const [run, setRun] = useState<RunState | null>(null);
   const [log, setLog] = useState<LogLine[]>([]);
   const clientRef = useRef<OtraClient | null>(null);
@@ -128,10 +142,15 @@ export default function App() {
   }, [busy]);
 
   const canWrite = !!transport && versionOk && !busy && run?.phase !== "settling";
+  // why writing is disabled, shown next to the action button (nothing while an upload runs)
+  const blocked = !transport ? "Connect the VRX first." : !versionOk ? `Needs a VRX with firmware ${SUPPORTED_VERSION}.` : null;
 
   return (
     <div className="page">
       <header className="masthead">
+        <button className="guide-btn" aria-pressed={view === "guide"} onClick={() => showView(view === "guide" ? "app" : "guide")}>
+          {view === "guide" ? "← Back to the app" : "How it works"}
+        </button>
         <h1>Ascent VRX USB Mod</h1>
         <p className="lede">Live FPV video over USB for the Caddx Ascent VRX (not the Ascent Pro), firmware {SUPPORTED_VERSION}.</p>
       </header>
@@ -142,39 +161,50 @@ export default function App() {
         </div>
       )}
 
-      <div className="setup">
-        <ConnectCard transport={transport} info={info} versionOk={versionOk} busy={busy} onConnect={connect} onDisconnect={disconnect} />
-        <FirmwareCard notNeeded={tab === "mode"} firmware={firmware}error={fwError} loading={fwLoading} busy={busy} onPick={pickFirmware} />
+      {view === "guide" && <Guide tab={guideTab} onTab={setGuideTab} onBack={() => showView("app")} />}
+
+      {/* hidden, not unmounted, while the guide shows: keeps the connection, options and a running upload */}
+      <div className="layout" hidden={view !== "app"}>
+        <div className="main-col">
+          <div className="setup">
+            <ConnectCard transport={transport} info={info} versionOk={versionOk} busy={busy} onConnect={connect} onDisconnect={disconnect} onHelp={howConnect} />
+            <FirmwareCard notNeeded={tab === "mode"} firmware={firmware} error={fwError} loading={fwLoading} busy={busy} onPick={pickFirmware} />
+          </div>
+
+          <nav className="tabs" role="tablist">
+            {(
+              [
+                ["patch", "Patch"],
+                ["restore", "Restore"],
+                ["mode", "USB mode"],
+              ] as [Tab, string][]
+            ).map(([id, label]) => (
+              <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? "tab active" : "tab"} onClick={() => setTab(id)} disabled={busy}>
+                {label}
+              </button>
+            ))}
+          </nav>
+
+          <main className="panel">
+            {tab === "patch" && <PatchPanel firmware={firmware} canWrite={canWrite} blocked={blocked} onRun={execute} onHow={howPatch} />}
+            {tab === "restore" && <RestorePanel firmware={firmware} canWrite={canWrite} blocked={blocked} onRun={execute} onHow={howPatch} />}
+            {tab === "mode" && <UsbModePanel canWrite={canWrite} blocked={blocked} onRun={execute} onHow={howPatch} />}
+          </main>
+        </div>
+
+        <aside className="side-col">
+          <RunView run={run} onClose={() => setRun(null)} />
+          <LogView lines={log} onClear={() => setLog([])} />
+        </aside>
       </div>
 
-      <nav className="tabs" role="tablist">
-        {(
-          [
-            ["patch", "Patch"],
-            ["restore", "Restore"],
-            ["mode", "USB mode"],
-          ] as [Tab, string][]
-        ).map(([id, label]) => (
-          <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? "tab active" : "tab"} onClick={() => setTab(id)} disabled={busy}>
-            {label}
-          </button>
-        ))}
-      </nav>
-
-      <main className="panel">
-        {tab === "patch" && <PatchPanel firmware={firmware} canWrite={canWrite} onRun={execute} />}
-        {tab === "restore" && <RestorePanel firmware={firmware} canWrite={canWrite} onRun={execute} />}
-        {tab === "mode" && <UsbModePanel canWrite={canWrite} onRun={execute} />}
-      </main>
-
-      {run && <RunView run={run} onClose={() => setRun(null)} />}
-
-      <Guide />
-
-      <LogView lines={log} onClear={() => setLog([])} />
-
       <footer className="foot">
-        Runs offline. Writes only to <code>/usrdata/fpv</code> and the SD card; never flashes firmware.
+        <p>Runs offline. Writes only to <code>/usrdata/fpv</code> and the SD card; never flashes firmware.</p>
+        <p className="disclaimer">
+          <b>Disclaimer:</b> unofficial project, not affiliated with or endorsed by Caddx or Artosyn. Modifying your VRX may void its warranty and could
+          leave it unable to boot or show video. Use it entirely at your own risk. This software is provided “as is”, without warranty of any kind, and
+          its authors are not responsible or liable for any damage to your equipment, loss of data, or any other loss arising from its use.
+        </p>
       </footer>
     </div>
   );

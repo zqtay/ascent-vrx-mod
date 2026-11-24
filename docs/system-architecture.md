@@ -88,7 +88,7 @@ AR8030 radio → daemon_sdio → ar_ldy_gnd stream parser (Fxn_bb_rsv_video_stre
 ## USB and network
 
 - USB controller: DWC2 in device mode, configured with Linux configfs (`/etc/usb_gadget_configfs.sh`).
-- Default gadget = **RNDIS** (network) + **ACM serial** (Windows "USB Serial Device"). USB VID/PID `0x1d75:0x0101`.
+- Default gadget = **RNDIS** (network) + **ACM serial** (Windows Device Manager: "USB Serial Device"; browser Web Serial picker: "Sirius - CDC Abstract Control Model (ACM)", from the USB product string). USB VID/PID `0x1d75:0x0101`.
 - `usb0`: IP `192.168.3.102/24`, MAC `00:23:44:88:90:03`, IPv6 disabled, no DHCP server.
 - The gadget script also supports UVC (webcam: MJPEG/H.264/H.265/NV12 up to 1080p/4K), UAC1 audio, mass storage and adbd. The kernel has the UVC gadget function compiled in (`uvc_function_bind`), but there are no NCM/ECM functions.
 - GPIO 9 = USB ID (1 = device), GPIO 10 = USB mux (0 = external debug port, 1 = AR8032).

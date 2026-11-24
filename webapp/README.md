@@ -7,13 +7,15 @@ An offline React app for the Caddx **Ascent VRX** (the base model, not the Ascen
 
 Everything runs in the page. It talks to the VRX over its USB serial port with Web Serial, using the same updater file-upload command the Caddx PC Tool uses (`0x73`, see [../docs/upgrade-serial-protocol.md](../docs/upgrade-serial-protocol.md)).
 
+> **Disclaimer.** This is an unofficial project, not affiliated with or endorsed by Caddx or Artosyn. Modifying your VRX may void its warranty and could leave it unable to boot or show video. **Use it entirely at your own risk.** The software, scripts and information here are provided "as is", without warranty of any kind, and the authors are not responsible or liable for any damage to your equipment, loss of data, or any other loss arising from their use.
+
 ## What you need
 
 - Chrome or Edge on a desktop computer.
 - Your official `Ascent_G_Gnd_18_21_10.img` (for Patch and Restore).
 - A USB cable to the VRX.
 
-No driver install and no network setup. The app uses only the VRX's USB serial port, and Windows installs that driver automatically ("USB Serial Device (COMx)"). The RNDIS driver fix and IP settings in the docs are only for RTSP and telnet from a PC (see [After patching](#after-patching)).
+No driver install and no network setup. The app uses only the VRX's USB serial port, and Windows installs that driver automatically. In the browser's port picker it's **"Sirius - CDC Abstract Control Model (ACM) (COMx)"**; Device Manager calls it "USB Serial Device (COMx)". The RNDIS driver fix and IP settings in the docs are only for RTSP and telnet from a PC (see [After patching](#after-patching)).
 
 ## Use it
 
@@ -21,7 +23,7 @@ No driver install and no network setup. The app uses only the VRX's USB serial p
 2. Open `dist/index.html` in **Chrome or Edge** on a desktop. Double-clicking the file is enough; no server and no internet needed.
 3. **Connect:** pick the VRX's serial port. First close the Caddx PC Tool and any serial terminal.
 4. **Firmware image** (Patch and Restore only): choose your official `Ascent_G_Gnd_18_21_10.img`. The app takes the two stock boot scripts from it and checks them by SHA-256.
-5. Run Patch, Restore or USB mode. Before you confirm, each tab shows **What changes on the VRX**: every file it modifies or adds (with size), temporary files, and what the boot hook does at the next and every power-on. Wait for the 60 s countdown, then power-cycle the VRX.
+5. Run Patch, Restore or USB mode. Before you confirm, each tab has a **What changes on the VRX** line (counts and size) that opens the exact file list for your options. **How it works → VRX patch** has the full file lists of Patch, Restore and USB mode, and what the boot hook does at the next and every power-on. **How it works → Connection** explains the webcam, RTSP, the USB network and telnet, with screenshots. Wait for the 60 s countdown, then power-cycle the VRX.
 
 ## After patching
 
@@ -85,5 +87,6 @@ npm run dev              # dev server (http://localhost:5173, Web Serial works o
 | `src/core/webserial.ts` | Web Serial transport |
 | `src/core/lzo.ts`, `firmware.ts`, `stock.ts` | Reading and verifying the stock scripts from the `.img` |
 | `src/core/recipes.ts` | Boot hook, restore cleanup, write plans, `usb_mode.txt` |
-| `src/ui/` | React UI |
+| `src/ui/` | React UI (`Guide.tsx` is the "How it works" page) |
+| `assets/` | Screenshots shown in "How it works" (VLC, PuTTY); inlined into the single-file build |
 | `test/core.test.ts` | Protocol (byte-identical to the Python client, fake VRX), image parsing, generated scripts (`sh -n`), boot-hook and restore logic simulated in a temp folder |
