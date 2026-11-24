@@ -19,7 +19,7 @@ export function RunView({ run, onClose }: { run: RunState | null; onClose: () =>
         <div className="card-head">
           <h2>Progress</h2>
         </div>
-        <p className="muted small">No upload yet. Progress appears here when you run Patch, Restore or USB mode.</p>
+        <p className="muted small">Uploads to the VRX show their progress here.</p>
       </section>
     );
   const pct = run.total ? Math.round((run.bytes / run.total) * 100) : 0;

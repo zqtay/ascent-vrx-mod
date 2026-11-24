@@ -20,9 +20,7 @@ export function UsbModePanel({ current, canWrite, blocked, onRun, onHow }: Props
 
   return (
     <div className="stack">
-      <p className="muted">
-        What a patched VRX outputs over USB. Saved in the VRX's internal flash; no SD card or firmware image needed.
-      </p>
+      <p className="muted">What a patched VRX outputs over USB.</p>
       {current?.usb_mode && (
         <p className="small">
           On the VRX now: <b>{title(current.usb_mode)}</b>
@@ -37,13 +35,15 @@ export function UsbModePanel({ current, canWrite, blocked, onRun, onHow }: Props
         <button
           className="primary"
           disabled={!canWrite}
-          onClick={() => onRun(`USB mode: ${mode}`, [usbModeStep(mode)], "Power-cycle the VRX to switch. See “How it works” (top right) to watch the video.")}
+          onClick={() => onRun(`USB mode: ${mode}`, [usbModeStep(mode)], "Power-cycle the VRX to switch.")}
         >
           Save USB mode
         </button>
         {!canWrite && blocked && <span className="muted small hint">{blocked}</span>}
       </div>
-      <p className="muted small">If the serial port or USB network keeps disappearing, choose <b>Off</b>: USB then works exactly as stock. A webcam crash is handled automatically (see Status).</p>
+      <p className="muted small">
+        If the serial port or USB network keeps disappearing, choose <b>Off</b>.
+      </p>
     </div>
   );
 }

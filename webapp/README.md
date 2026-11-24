@@ -24,7 +24,7 @@ No driver install and no network setup for Patch, Restore, USB mode and Status: 
 1. Build it once (below), or take an existing `dist/index.html`.
 2. Open `dist/index.html` in **Chrome or Edge** on a desktop. Double-clicking the file is enough; no server and no internet needed.
 3. **Connect:** pick the VRX's serial port. First close the Caddx PC Tool and any serial terminal.
-4. **Firmware image** (Patch and Restore only): choose your official `Ascent_G_Gnd_18_21_10.img`. The app takes the two stock boot scripts from it and checks them by SHA-256.
+4. **Firmware image** (Patch and Restore only): choose your official `Ascent_G_Gnd_18_21_10.img`. The app takes the stock boot script `fpv_gnd_run.sh` from it and checks it by SHA-256.
 5. On connect, the app reads the mod's status. If the webcam crash safeguard has disabled the webcam, a banner says so; the **Status** tab shows the details, the logs (**Save all logs** keeps a copy) and a **Re-enable webcam** button. On a VRX without the mod, Status reports that it isn't installed.
 6. Run Patch, Restore or USB mode. Before you confirm, each tab has a **What changes on the VRX** line (counts and size) that opens the exact file list for your options. **How it works → VRX patch** has the full file lists of Patch, Restore and USB mode, and what the boot hook does at the next and every power-on. **How it works → Connection** explains the webcam, RTSP, the Live tab and the USB network, with screenshots. Wait for the 60 s countdown, then power-cycle the VRX.
 
@@ -42,8 +42,8 @@ Windows camera apps can't show the H.264 webcam (see [../docs/uvc-webcam.md](../
 
 | Action | Files | Takes effect |
 |---|---|---|
-| Patch | 6 payload files as `/usrdata/fpv/vrxmod_new_*`, then the manifest `vrxmod_staged.lst` (name + size of each), then `fpv_gnd_run.sh` (stock + boot hook), then `fpv_sync_mp_cfg.sh` (stock), optionally the USB mode setting `vrxmod_set_usb_mode.txt` | Next power-on: the hook creates `/usrdata/fpv/vrxmod/`, moves an older flat install into it and deletes Caddx's RTSP launcher. If the manifest is complete and every size matches, it moves `vrxmod_new_*` into the folder; otherwise it discards them and keeps the installed version. Then it moves settings in, sets exec bits and removes the old manual install (`uvc/`, `libvrx_jpeg.so`, …) |
-| Restore | `vrxmod_stock_gnd_run.sh` (stock copy), `fpv_gnd_run.sh` (one-time cleanup + stock), `fpv_sync_mp_cfg.sh` (stock) | Next power-on: the cleanup deletes the folder `vrxmod/` and any `vrxmod_*` leftovers, then moves the stock copy over itself. From then on the VRX is stock |
+| Patch | 6 payload files as `/usrdata/fpv/vrxmod_new_*`, then the manifest `vrxmod_staged.lst` (name + size of each), then `fpv_gnd_run.sh` (stock + boot hook), optionally the USB mode setting `vrxmod_set_usb_mode.txt` | Next power-on: the hook creates `/usrdata/fpv/vrxmod/`, moves an older flat install into it and deletes Caddx's RTSP launcher. If the manifest is complete and every size matches, it moves `vrxmod_new_*` into the folder; otherwise it discards them and keeps the installed version. Then it moves settings in, sets exec bits and removes the old manual install (`uvc/`, `libvrx_jpeg.so`, …) |
+| Restore | `vrxmod_stock_gnd_run.sh` (stock copy), `fpv_gnd_run.sh` (one-time cleanup + stock) | Next power-on: the cleanup deletes the folder `vrxmod/` and any `vrxmod_*` leftovers, then moves the stock copy over itself. From then on the VRX is stock |
 | USB mode | `/usrdata/fpv/vrxmod_set_usb_mode.txt` (internal flash) | Next power-on: moved to `vrxmod/usb_mode.txt` and read. Restore deletes it with the folder |
 | Status | `/tmp/vrxmod_req` (RAM): a request that the agent deletes when it answers over the serial port | Right away. Nothing in flash |
 | Re-enable webcam | `/usrdata/fpv/vrxmod_set_uvc_fault.txt` with `cleared` (only shown after a webcam crash) | Next power-on: the hook moves it over the flag, deletes it and starts the webcam again |
@@ -55,7 +55,7 @@ Why it works this way:
 - The updater can only create or overwrite files. It can't delete, create folders or set permissions, so the boot hook does those at the next power-on.
 - Payloads go to staging names, so a re-patch never overwrites a library or script that's currently running.
 - The manifest is written after the payloads, so an interrupted re-patch never installs a half-written file (the hook installs only a complete, size-checked set).
-- Boot scripts are written last, so an interrupted patch leaves the VRX booting as before.
+- The boot script is written after the payload, so an interrupted patch leaves the VRX booting as before. It is the only Caddx file Patch changes.
 
 The app only ever sends `0x3c` (info), `0x72`, `0x73` and `0x74`. The frame builder refuses everything else, so it never sends `0x75` (flash) or `0x03` (reboot).
 

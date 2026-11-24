@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { AgentReply } from "../core/agent";
-import { AGENT_REQUEST, MOD_DIR, RAM_LOGS, reenableWebcamStep, usbModeTitle, type WriteStep } from "../core/recipes";
+import { MOD_DIR, RAM_LOGS, reenableWebcamStep, usbModeTitle, type WriteStep } from "../core/recipes";
 
 export interface AgentState {
   reply: AgentReply | null;
@@ -69,10 +69,7 @@ export function StatusPanel({ agent, connected, canQuery, canWrite, blocked, onQ
 
   return (
     <div className="stack">
-      <p className="muted">
-        What the mod on the VRX is doing, and its logs. Read-only: the request goes to <code>{AGENT_REQUEST}</code> in RAM, and the mod
-        answers over the same serial port.
-      </p>
+      <p className="muted">What the mod on the VRX is doing, and its logs. Reading changes nothing on the VRX.</p>
 
       <div>
         <button className="primary" disabled={!canQuery} onClick={() => onQuery("dump")}>
@@ -143,9 +140,7 @@ export function StatusPanel({ agent, connected, canQuery, canWrite, blocked, onQ
           <dd>
             {s.rtsp_listening === "1" ? (
               <>
-                <span className="good">listening</span>
-                {s.rtsp_server === "caddx" ? " (Caddx's server, from an older patch)" : ""} · {s.rtsp_clients ?? 0} viewer
-                {s.rtsp_clients === "1" ? "" : "s"}
+                <span className="good">listening</span> · {s.rtsp_clients ?? 0} viewer{s.rtsp_clients === "1" ? "" : "s"}
               </>
             ) : (
               <span className="muted">not listening yet</span>
@@ -154,9 +149,8 @@ export function StatusPanel({ agent, connected, canQuery, canWrite, blocked, onQ
           </dd>
           <dt>Network server</dt>
           <dd>
-            {s.http_listening === "1" ? <span className="good">listening</span> : s.http_port ? <span className="muted">not listening yet</span> : <span className="muted">not in this version</span>}
-            {" "}· DHCP {running(s.proc_dhcpd)}
-            {s.proc_telnetd && s.proc_telnetd !== "0" && <span className="muted"> · telnet from an older patch (Patch removes it)</span>}
+            {s.http_listening === "1" ? <span className="good">listening</span> : <span className="muted">not listening yet</span>} · DHCP{" "}
+            {running(s.proc_dhcpd)}
           </dd>
           <dt>Video app</dt>
           <dd>ar_ldy_gnd {running(s.proc_ar_ldy_gnd)}</dd>
@@ -204,7 +198,7 @@ export function StatusPanel({ agent, connected, canQuery, canWrite, blocked, onQ
             </p>
           )}
           <p className="small muted">
-            Logs in <code>{RAM_LOGS}</code> are in RAM and start fresh at every power-on; the event log and the safeguard flag are kept in flash, in <code>{MOD_DIR}</code>.{" "}
+            Logs in <code>{RAM_LOGS}</code> start fresh at every power-on; the event log and the safeguard flag are kept in <code>{MOD_DIR}</code>.{" "}
             <button className="link" onClick={onHow}>
               More → How it works
             </button>

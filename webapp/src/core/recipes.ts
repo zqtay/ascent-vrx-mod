@@ -43,21 +43,19 @@ export const AGENT_REQUEST = "/tmp/vrxmod_req";
 export const VRX_IP = "192.168.3.102";
 export const SUPPORTED_VERSION = "18.21.10";
 
-/** The two stock scripts we modify, as found in firmware 18.21.10. */
+/**
+ * The one Caddx file the mod changes, as found in firmware 18.21.10: the boot script that starts
+ * the video app. Its SHA-256 also confirms that the user's image is this firmware version.
+ */
 export const STOCK = {
   gndRun: {
     imagePath: "fpv/fpv_gnd_run.sh",
     vrxPath: `${FPV}/fpv_gnd_run.sh`,
     sha256: "84775bf56f2a4430e6bc813e41c48709418cf4530c7813e2163a1da772fedfe6",
   },
-  syncCfg: {
-    imagePath: "fpv/fpv_sync_mp_cfg.sh",
-    vrxPath: `${FPV}/fpv_sync_mp_cfg.sh`,
-    sha256: "1d6427d013cb5b6e38c75af5ddbbd6fde001cb84c11f9a81aad322751f7a3755",
-  },
 } as const;
 
-export interface StockScripts { gndRun: Uint8Array; syncCfg: Uint8Array }
+export interface StockScripts { gndRun: Uint8Array }
 
 /**
  * What a patched VRX outputs. The video encoder (h264.so in ar_ldy_gnd) runs in "both" and
@@ -101,12 +99,12 @@ const OLD_INSTALL = "uvc/, libvrx_jpeg.so, librtsp_start.so, vrx_dhcpd, fpv_gnd_
 export function patchBootActions(): BootActions {
   return {
     nextBoot: [
-      `Creates the folder ${MOD_DIR} if needed. Moves an older install (vrxmod_* files directly in ${FPV}) into it, once, and deletes Caddx's RTSP launcher (vrxmod_rtsp.so): the agent serves RTSP now.`,
+      `Creates the folder ${MOD_DIR} if needed.`,
       `Checks the manifest. If every file arrived complete, moves the ${PAYLOAD_FILES.length} uploaded files into the folder; otherwise discards them and keeps the current version.`,
       "Makes agent, dhcpd and uvc_stream executable.",
       "After an install: clears the webcam crash safeguard, so the webcam gets another chance.",
       "Deletes the manifest and any leftover uploads.",
-      `Deletes an older manual install of this mod if present (${OLD_INSTALL}).`,
+      `Deletes leftovers of the manual development install, if present (${OLD_INSTALL}).`,
     ],
     everyBoot: [
       `Writes logs to ${RAM_LOGS} (RAM), plus one line per boot to vrxmod/events.log (internal flash, kept under 16 KB).`,
@@ -122,9 +120,9 @@ export function patchBootActions(): BootActions {
 export const RESTORE_BOOT_ACTIONS: BootActions = {
   nextBoot: [
     "Moves the stock copy over fpv_gnd_run.sh, so the cleanup runs only once.",
-    `Deletes the folder ${MOD_DIR} (including the USB mode setting, the event log and the safeguard flag), any vrxmod_* leftovers in ${FPV}, and any older manual install (${OLD_INSTALL}).`,
+    `Deletes the folder ${MOD_DIR} (including the USB mode setting, the event log and the safeguard flag), any vrxmod_* uploads left in ${FPV}, and leftovers of the manual development install.`,
   ],
-  everyBoot: ["Nothing: both boot scripts are stock again."],
+  everyBoot: ["Nothing: fpv_gnd_run.sh is stock again."],
 };
 
 export const USB_MODE_BOOT_ACTIONS: BootActions = {
@@ -292,7 +290,6 @@ export function usbModeFile(mode: UsbMode): Uint8Array {
       "#   both  - USB webcam (live video in a phone camera app) + network video: RTSP and the app's Live tab (default)",
       "#   rtsp  - network video only: RTSP and the Live tab; no webcam in USB (USB as stock: network + serial)",
       "#   off   - no video output (stock behaviour)",
-      "#   (uvc, webcam only, from older versions, now means both)",
       "#",
       "# Network and serial (Caddx updater, this app) are always available.",
       mode,
@@ -301,13 +298,11 @@ export function usbModeFile(mode: UsbMode): Uint8Array {
   );
 }
 
-/** Verifies the stock scripts extracted from the user's image against the known 18.21.10 hashes. */
+/** Verifies the stock script extracted from the user's image against the known 18.21.10 hash. */
 export async function verifyStock(s: StockScripts): Promise<void> {
-  for (const [key, data] of [["gndRun", s.gndRun], ["syncCfg", s.syncCfg]] as const) {
-    const h = await sha256Hex(data);
-    if (h !== STOCK[key].sha256)
-      throw new Error(`${STOCK[key].imagePath} in this image does not match firmware ${SUPPORTED_VERSION} (SHA-256 ${h.slice(0, 12)}…). Only ${SUPPORTED_VERSION} is supported.`);
-  }
+  const h = await sha256Hex(s.gndRun);
+  if (h !== STOCK.gndRun.sha256)
+    throw new Error(`${STOCK.gndRun.imagePath} in this image does not match firmware ${SUPPORTED_VERSION} (SHA-256 ${h.slice(0, 12)}…). Only ${SUPPORTED_VERSION} is supported.`);
 }
 
 export interface PatchOptions { usbMode: UsbMode | null }
@@ -333,13 +328,12 @@ function stagedSteps(): WriteStep[] {
 }
 
 const GND_PATCHED_LABEL = "Stock script + boot hook (two marked blocks around the ar_ldy_gnd start line)";
-const SYNC_STOCK_LABEL = "Rewritten with the stock content: no change on a stock VRX, removes the telnet shell of older versions";
 
+/** Patch changes one Caddx file, fpv_gnd_run.sh, plus the mod's own files. */
 export function patchPlan(stock: StockScripts, opt: PatchOptions): WriteStep[] {
   const steps = stagedSteps();
-  // boot scripts last: if anything above fails, the VRX still boots as before
+  // the boot script after the payload: if anything above fails, the VRX still boots as before
   steps.push({ label: GND_PATCHED_LABEL, path: STOCK.gndRun.vrxPath, data: patchedGndRun(stock.gndRun), kind: "modified" });
-  steps.push({ label: SYNC_STOCK_LABEL, path: STOCK.syncCfg.vrxPath, data: stock.syncCfg, kind: "modified" });
   if (opt.usbMode) steps.push(usbModeStep(opt.usbMode));
   return steps;
 }
@@ -351,7 +345,6 @@ export function patchOverview(): FileChange[] {
   return [
     ...stagedSteps().map(sized),
     { label: GND_PATCHED_LABEL, path: STOCK.gndRun.vrxPath, kind: "modified" },
-    { label: SYNC_STOCK_LABEL, path: STOCK.syncCfg.vrxPath, kind: "modified" },
     { ...sized(usbModeStep("both")), label: "USB mode setting, only if you choose a USB mode", size: undefined },
     ...RUNTIME_FILES,
   ];
@@ -364,11 +357,10 @@ export function usbModeStep(mode: UsbMode): WriteStep {
 const RESTORE_FILES: FileChange[] = [
   { label: "Stock copy of fpv_gnd_run.sh, moved into place at the next power-on", path: `${FPV}/vrxmod_stock_gnd_run.sh`, kind: "temp" },
   { label: "One-time cleanup + stock script", path: STOCK.gndRun.vrxPath, kind: "modified" },
-  { label: "Stock content (removes the telnet shell of older versions)", path: STOCK.syncCfg.vrxPath, kind: "modified" },
 ];
 
 export function restorePlan(stock: StockScripts): WriteStep[] {
-  const data = [stock.gndRun, restoreGndRun(stock.gndRun), stock.syncCfg];
+  const data = [stock.gndRun, restoreGndRun(stock.gndRun)];
   return RESTORE_FILES.map((f, i) => ({ ...f, data: data[i] }));
 }
 

@@ -40,7 +40,7 @@ Note the unusual 1,152,000-baud UART console, which has a `getty` login (root pa
 1. `/etc/inittab` → `/etc/init.d/rcS` → `mount_fs.sh` → `start.sh`. `start.sh` sources `start_common.sh`, `start_ssh.sh` (dropbear, port 22) and `start_app.sh`, then runs `/usrdata/run.sh &`, then `start_network.sh`.
 2. `/usrdata/run.sh`:
    - waits for the temperature to be OK
-   - runs **`/usrdata/fpv/fpv_sync_mp_cfg.sh`** (← modified: starts telnetd, see [shell-access.md](shell-access.md))
+   - runs **`/usrdata/fpv/fpv_sync_mp_cfg.sh`** (the manual development install added a telnetd line here, see [shell-access.md](shell-access.md); the web app leaves it stock)
    - sets up GPIOs and the backlight PWM
    - starts `servicemanager`
    - configures the USB gadget: `/etc/usb_gadget_configfs.sh rndis+serial ...` → `usb0` = `192.168.3.102`

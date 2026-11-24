@@ -8,7 +8,7 @@ interface Props {
   loading: boolean;
   busy: boolean;
   onPick: (f: File) => void;
-  /** The current tab doesn't use the image (USB mode). */
+  /** The current tab doesn't use the image (USB mode, Status, Live). */
   notNeeded?: boolean;
 }
 
@@ -19,7 +19,7 @@ export function FirmwareCard({ firmware, error, loading, busy, onPick, notNeeded
   return (
     <section
       className={`card ${notNeeded ? "dimmed" : ""}`}
-      title={notNeeded ? "Not needed for USB mode" : ""}
+      title={notNeeded ? "Firmware image not needed" : ""}
     >
       <div className="card-head">
         <span className={`step ${firmware ? "ok" : ""}`}>2</span>

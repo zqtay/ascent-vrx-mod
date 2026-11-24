@@ -19,7 +19,7 @@ export function RestorePanel({ firmware, canWrite, blocked, onRun, onHow }: Prop
 
   return (
     <div className="stack">
-      <p className="muted">Puts the stock boot scripts back. All mod files, including telnet, are removed at the next power-on.</p>
+      <p className="muted">Puts the stock boot script back. The mod's files are removed at the next power-on.</p>
       {plan ? (
         <>
           <PlanList steps={plan} onHow={onHow} />

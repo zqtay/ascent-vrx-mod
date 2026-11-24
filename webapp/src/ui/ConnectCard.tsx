@@ -23,10 +23,7 @@ export function ConnectCard({ transport, info, versionOk, busy, onConnect, onDis
       {!transport ? (
         <>
           <p className="muted">
-            Plug in the VRX, wait for it to boot, then pick its serial port: <b>Sirius - CDC Abstract Control Model (ACM) (COMx)</b>.
-          </p>
-          <p className="muted">
-            Close the Caddx PC Tool first.
+            Plug in the VRX, wait for it to boot, then pick <b>Sirius - CDC Abstract Control Model (ACM) (COMx)</b>. Close the Caddx PC Tool first.
           </p>
           <div className="row">
             <button className="primary" onClick={onConnect} disabled={busy}>

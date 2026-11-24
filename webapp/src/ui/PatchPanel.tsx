@@ -22,7 +22,7 @@ export function PatchPanel({ firmware, canWrite, blocked, onRun, onHow }: Props)
 
   return (
     <div className="stack">
-      <p className="muted">Adds a USB webcam, network video (RTSP for VLC, and the Live tab), a terminal and a DHCP server. Re-patching updates an existing install.</p>
+      <p className="muted">Installs the mod: USB webcam, network video (VLC and the Live tab), a terminal and DHCP. Re-patching updates it.</p>
 
       <div className="options">
         <div className="select">
@@ -36,10 +36,10 @@ export function PatchPanel({ firmware, canWrite, blocked, onRun, onHow }: Props)
           <PlanList steps={plan} later={RUNTIME_FILES} onHow={onHow} />
           <label className="check">
             <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} />
-            <span>I understand this modifies the VRX's boot scripts (Restore undoes it), and I do this at my own risk.</span>
+            <span>I understand this modifies the VRX's boot script (Restore undoes it), and I do this at my own risk.</span>
           </label>
           <div>
-            <button className="primary" disabled={!canWrite || !ack} onClick={() => onRun("Patch", plan, "Power-cycle the VRX to apply. See “How it works” (top right) to watch the video.")}>
+            <button className="primary" disabled={!canWrite || !ack} onClick={() => onRun("Patch", plan, "Power-cycle the VRX to apply.")}>
               Patch VRX
             </button>
             {!canWrite && blocked && <span className="muted small hint">{blocked}</span>}

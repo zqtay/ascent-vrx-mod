@@ -292,7 +292,7 @@ if (img) {
     const fw = await loadFirmware("img", new Uint8Array(readFileSync(img)));
     stock = fw.stock;
     assert(fw.version === "18.21.10", `version ${fw.version}`);
-    console.log(`       (${Date.now() - t0} ms, ${fw.stock.gndRun.length} + ${fw.stock.syncCfg.length} bytes)`);
+    console.log(`       (${Date.now() - t0} ms, ${fw.stock.gndRun.length} bytes)`);
   });
   await test("rejects a corrupted image", async () => {
     const d = new Uint8Array(readFileSync(img));
@@ -308,7 +308,7 @@ if (img) {
 }
 // without an image, fall back to the local copies of the originals (dev only)
 if (!stock && existsSync("../tools/payloads/fpv_gnd_run.sh.orig")) {
-  stock = { gndRun: new Uint8Array(readFileSync("../tools/payloads/fpv_gnd_run.sh.orig")), syncCfg: new Uint8Array(readFileSync("../tools/payloads/fpv_sync_mp_cfg.sh.orig")) };
+  stock = { gndRun: new Uint8Array(readFileSync("../tools/payloads/fpv_gnd_run.sh.orig")) };
 }
 
 console.log("recipes");
@@ -328,7 +328,7 @@ if (stock) {
     assert(p.indexOf(PATCH_PRE[0]) < p.indexOf("./ar_ldy_gnd") && p.indexOf("./ar_ldy_gnd") < p.indexOf(PATCH_POST[1]), "hook order");
     assert(text(restoreGndRun(s.gndRun)).split("\n")[1] === RESTORE_PRE[0], "restore prefix position");
   });
-  await test("patch plan: payload, then manifest, then boot scripts, then the setting", () => {
+  await test("patch plan: payload, then manifest, then the boot script, then the setting", () => {
     const plan = patchPlan(s, { usbMode: "rtsp" });
     const n = PAYLOAD_FILES.length;
     assert(plan.slice(0, n).every((p) => p.path.startsWith("/usrdata/fpv/vrxmod_new_")), "staging names");
@@ -337,17 +337,18 @@ if (stock) {
     assert(lines.length === n + 2 && lines[n] === "end" && lines[n + 1] === "", "manifest shape");
     for (let i = 0; i < n; i++)
       assert(lines[i] === `${plan[i].path.slice("/usrdata/fpv/vrxmod_new_".length)} ${plan[i].data.length}`, `manifest line ${i}: ${lines[i]}`);
-    assert(plan[n + 1].path === "/usrdata/fpv/fpv_gnd_run.sh" && plan[n + 2].path === "/usrdata/fpv/fpv_sync_mp_cfg.sh", "script order");
-    assert(hex(plan[n + 2].data) === hex(s.syncCfg), "fpv_sync_mp_cfg.sh must be written stock (no telnet any more)");
+    assert(plan[n + 1].path === "/usrdata/fpv/fpv_gnd_run.sh", "boot script after the manifest");
+    // the only Caddx file Patch touches is fpv_gnd_run.sh
+    assert(!plan.some((p) => p.path.endsWith("/fpv_sync_mp_cfg.sh")), "Patch must not write fpv_sync_mp_cfg.sh");
     // the folder may not exist yet: the setting is uploaded next to it and moved in at boot
-    assert(plan[n + 3].path === "/usrdata/fpv/vrxmod_set_usb_mode.txt" && plan[n + 3].installAs === USB_MODE_FILE, plan[n + 3].path);
-    assert(text(plan[n + 3].data).trimEnd().endsWith("\nrtsp"), "usb mode value");
-    assert(patchPlan(s, { usbMode: null }).length === n + 3, "plan without a mode");
+    assert(plan[n + 2].path === "/usrdata/fpv/vrxmod_set_usb_mode.txt" && plan[n + 2].installAs === USB_MODE_FILE, plan[n + 2].path);
+    assert(text(plan[n + 2].data).trimEnd().endsWith("\nrtsp"), "usb mode value");
+    assert(patchPlan(s, { usbMode: null }).length === n + 2, "plan without a mode");
     // disclosure categories shown in the UI
-    assert(plan.map((p) => p.kind).join() === [...Array(n).fill("added"), "temp", "modified", "modified", "added"].join(), plan.map((p) => p.kind).join());
+    assert(plan.map((p) => p.kind).join() === [...Array(n).fill("added"), "temp", "modified", "added"].join(), plan.map((p) => p.kind).join());
     assert(plan.slice(0, n).every((p) => p.installAs === `${MOD_DIR}/${p.path.slice("/usrdata/fpv/vrxmod_new_".length)}`), "installAs");
     assert(reenableWebcamStep().path === "/usrdata/fpv/vrxmod_set_uvc_fault.txt" && reenableWebcamStep().installAs === UVC_FAULT_FILE, "re-enable path");
-    assert(restorePlan(s).map((p) => p.kind).join() === "temp,modified,modified", "restore kinds");
+    assert(restorePlan(s).map((p) => p.kind).join() === "temp,modified", "restore kinds");
   });
 
   // The boot hook runs in a simulated /usrdata/fpv inside the test folder (VD = <dir>/vrxmod).
@@ -520,7 +521,9 @@ if (stock) {
   });
   await test("restore plan order", () => {
     const r = restorePlan(s);
-    assert(r.map((x) => x.path).join() === "/usrdata/fpv/vrxmod_stock_gnd_run.sh,/usrdata/fpv/fpv_gnd_run.sh,/usrdata/fpv/fpv_sync_mp_cfg.sh", "order");
+    assert(r.map((x) => x.path).join() === "/usrdata/fpv/vrxmod_stock_gnd_run.sh,/usrdata/fpv/fpv_gnd_run.sh", "order");
+    // the only Caddx file the app ever writes is fpv_gnd_run.sh
+    assert(!r.some((x) => x.path.endsWith("/fpv_sync_mp_cfg.sh")), "Restore must not write fpv_sync_mp_cfg.sh");
   });
   await test("usb_mode.txt parses with the hook's own pipeline", () => {
     for (const m of ["both", "rtsp", "off"] as const) {

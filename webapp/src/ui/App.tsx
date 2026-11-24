@@ -277,7 +277,7 @@ export default function App() {
 
       <footer className="foot">
         <p>
-          Runs offline. Writes only to <code>/usrdata/fpv</code> in the VRX's internal flash (status requests go to RAM); never flashes firmware. The Live tab talks to the mod over the USB network.
+          Runs offline. Writes only to <code>/usrdata/fpv</code> in the VRX's internal flash, and never flashes firmware.
         </p>
         <p className="disclaimer">
           <b>Disclaimer:</b> unofficial project, not affiliated with or endorsed by Caddx or Artosyn. Modifying your VRX may void its warranty and could

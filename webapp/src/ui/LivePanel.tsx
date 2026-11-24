@@ -72,7 +72,7 @@ export function LivePanel({ status, connected, onRefresh, canRefresh, onHowNetwo
     return (
       <div className="stack">
         <p className="muted">Live video and a terminal, over the VRX's USB network.</p>
-        <p className="notice">Connect the VRX first. The app reads the network access key from the mod over the serial port.</p>
+        <p className="notice">Connect the VRX first: the app reads the access key over the serial port.</p>
       </div>
     );
   if (!access)
@@ -97,8 +97,8 @@ export function LivePanel({ status, connected, onRefresh, canRefresh, onHowNetwo
       {reach === "unreachable" && (
         <div className="notice">
           <p>
-            <b>The PC can't reach the VRX over its USB network.</b> Windows needs the network driver for the VRX once; the mod's DHCP server then
-            gives the PC an address. If Chrome or Edge asks to allow access to devices on your local network, allow it.
+            <b>The PC can't reach the VRX over its USB network.</b> Install the network driver once. If the browser asks to allow access to
+            devices on your local network, allow it.
           </p>
           <div className="row">
             <button onClick={check}>Check again</button>
@@ -144,7 +144,7 @@ export function LivePanel({ status, connected, onRefresh, canRefresh, onHowNetwo
             {videoOn && stats?.message && <p className="small bad">{stats.message}</p>}
             <canvas ref={canvas} className="video" hidden={!videoOn} />
             <p className="small muted">
-              The goggle picture without the OSD, 1280×720 at about 30 fps, decoded as it arrives (no player buffer). The DVR keeps recording.
+              The goggle picture without the OSD, about 30 fps, with almost no delay. The DVR keeps recording.
             </p>
             {videoMode && (
               <p className="small">
@@ -180,8 +180,7 @@ export function LivePanel({ status, connected, onRefresh, canRefresh, onHowNetwo
             </div>
             {termOn && <TerminalView url={wsUrl(access, "/api/term")} onClosed={termClosed} />}
             <p className="small muted">
-              A root shell on the VRX, for development and debugging. It replaces telnet and needs the access key, so other programs and web pages
-              can't open it. Careful: commands run as root.
+              A root shell on the VRX, for development and debugging. Commands run as root: be careful.
             </p>
           </section>
         </>

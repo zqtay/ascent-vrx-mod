@@ -6,14 +6,13 @@ There are two ways the mod gets onto a VRX:
 
 ## Web app install
 
-All changes are in **internal flash**, in the `/usrdata` partition (UBIFS on `ubi7_0`, the `usr_data0` partition). The SD card is not used. The mod lives in its own folder, **`/usrdata/fpv/vrxmod/`**. The only stock files it changes are the two boot scripts next to it. On a stock VRX, Patch overwrites 2 existing files and adds 6 new ones (plus a small manifest that is deleted at the first boot), about 160 KB in total.
+All changes are in **internal flash**, in the `/usrdata` partition (UBIFS on `ubi7_0`, the `usr_data0` partition). The SD card is not used. The mod lives in its own folder, **`/usrdata/fpv/vrxmod/`**. The only stock file Patch changes is the boot script `fpv_gnd_run.sh` next to it. On a stock VRX, Patch overwrites that 1 file and adds 6 new ones (plus a small manifest that is deleted at the first boot), about 160 KB in total.
 
 ### Existing files overwritten
 
 | Path on VRX | Change |
 |---|---|
 | `/usrdata/fpv/fpv_gnd_run.sh` | Stock content (taken from the user's `.img`) plus the boot hook: one block before the `ar_ldy_gnd` line and one after it, both marked `# >>> vrxmod` … `# <<< vrxmod`. The hook creates the folder, moves uploads in, writes its logs, starts the agent and the DHCP server, reads the USB mode setting and the webcam crash safeguard, preloads the video encoder library and starts the webcam |
-| `/usrdata/fpv/fpv_sync_mp_cfg.sh` | Rewritten with the byte-identical stock content, so a stock VRX is unchanged. On a VRX patched by an older version, this removes its telnet shell, replaced by the app's Live terminal |
 
 ### New files
 
@@ -32,7 +31,9 @@ The updater protocol can't create folders, rename or delete files, or set permis
 
 The hook installs the payload only if the manifest ends with `end` and every staged file exists with the size it lists. Otherwise the upload was interrupted: the hook deletes the staged files and the manifest and keeps the installed version, so a re-patch that was cut off never installs a half-written file. Either way, no `vrxmod_new_*` files or manifest remain after the boot. Run Patch again to finish an interrupted one. Settings (`vrxmod_set_*`) are moved in at every boot; they take effect at that boot.
 
-Upload order: the six staged files, then the manifest, then `fpv_gnd_run.sh`, then `fpv_sync_mp_cfg.sh`, then `vrxmod_set_usb_mode.txt`.
+Upload order: the six staged files, then the manifest, then `fpv_gnd_run.sh`, then `vrxmod_set_usb_mode.txt`.
+
+No other Caddx file is written, by Patch or by Restore. (`fpv_sync_mp_cfg.sh` was changed only by the manual development install, to start telnet; see [below](#remove-the-telnet-shell-do-this-last-because-it-removes-your-access) to put it back.)
 
 **Installs by older app versions** kept their files directly in `/usrdata/fpv` as `vrxmod_*`. On its first boot the new hook moves them into the folder (`vrxmod_agent` → `vrxmod/agent`, …, including the setting, the event log and the safeguard flag). It also deletes `vrxmod_rtsp.so`, the launcher of Caddx's RTSP server, because the agent now serves RTSP. The event log records the move, and the boot number continues.
 
@@ -61,7 +62,7 @@ Upload order: the six staged files, then the manifest, then `fpv_gnd_run.sh`, th
 
 | Action | Writes | At the next boot |
 |---|---|---|
-| Restore | `vrxmod_stock_gnd_run.sh` (stock copy), `fpv_gnd_run.sh` (one-time cleanup + stock), `fpv_sync_mp_cfg.sh` (stock) | The cleanup deletes the folder `vrxmod/`, any `vrxmod_*` leftovers in `/usrdata/fpv` (from older versions or interrupted uploads) and the old manual install, then moves the stock copy over `fpv_gnd_run.sh`. Afterwards both scripts are stock and no extra files remain |
+| Restore | `vrxmod_stock_gnd_run.sh` (stock copy), `fpv_gnd_run.sh` (one-time cleanup + stock) | The cleanup deletes the folder `vrxmod/`, any `vrxmod_*` leftovers in `/usrdata/fpv` (from older versions or interrupted uploads) and the old manual install, then moves the stock copy over `fpv_gnd_run.sh`. Afterwards the script is stock and no extra files remain |
 | USB mode | `/usrdata/fpv/vrxmod_set_usb_mode.txt` only | The hook moves it to `vrxmod/usb_mode.txt` and reads it |
 | Status | `/tmp/vrxmod_req` (RAM) only | Nothing: the agent answers right away |
 | Re-enable webcam | `/usrdata/fpv/vrxmod_set_uvc_fault.txt` (`cleared`) | The hook moves it over the flag, deletes it and starts the webcam again |
@@ -154,9 +155,9 @@ Flash the stock Caddx firmware with the official tool or method. The OTA image c
 
 ## Effect of a stock firmware update
 
-A Caddx firmware update most likely **removes all modifications**, because it rewrites `usr_data`. To re-apply them afterwards, check that the new firmware still has:
-- the `0x73` path hole
-- the same `fpv_sync_mp_cfg.sh` hook
-- `main_rtsp` at the same address
+A Caddx firmware update most likely **removes all modifications**, because it rewrites `usr_data`. The web app supports only firmware 18.21.10: it refuses an image whose `fpv_gnd_run.sh` has a different SHA-256, and Patch is disabled when the VRX reports another version. Supporting a new firmware would mean checking that it still has:
+- the `0x73` file upload without a path restriction;
+- an `fpv_gnd_run.sh` that starts `ar_ldy_gnd` the same way (the boot hook goes around that line);
+- the same video API in `ar_ldy_gnd` (`AR_MPI_VO_SendFrame` and the `AR_MPI_VENC_*` encoder calls that `h264.so` uses), and a free encoder channel 12.
 
-The launcher's signature check makes it do nothing on a different build, but the address and expected bytes must be updated for a new firmware version.
+(The manual development install also depended on `fpv_sync_mp_cfg.sh` for telnet and on `main_rtsp`'s address for Caddx's RTSP server; the web app uses neither.)

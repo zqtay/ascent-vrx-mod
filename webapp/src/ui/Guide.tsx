@@ -25,7 +25,7 @@ interface Part {
 const PARTS: Part[] = [
   {
     name: "Connecting this app",
-    tag: "PC · Chrome or Edge · needed for Patch, Restore and USB mode",
+    tag: "PC · Chrome or Edge · needed for everything in this app",
     about: (
       <>
         The app talks to the VRX's updater over its USB serial port (Web Serial), the same port the Caddx PC Tool uses. Windows installs the
@@ -126,7 +126,7 @@ const PARTS: Part[] = [
   {
     id: "usb-network",
     name: "USB network (Windows setup + DHCP)",
-    tag: "PC · used by RTSP and the Live tab; not needed for Patch, Restore, USB mode, Status or the phone webcam",
+    tag: "PC · only for RTSP and the Live tab",
     about: (
       <>
         The VRX is also a USB network adapter (RNDIS) at <code>192.168.3.102</code>. Windows doesn't load a driver for it by itself, so it shows up
@@ -182,13 +182,13 @@ const ACTIONS: { name: string; about: ReactNode; files: FileChange[]; boot: Boot
   },
   {
     name: "Restore",
-    about: <>Puts the stock boot scripts back. The mod files are removed at the next power-on, after which the VRX runs exactly as stock.</>,
+    about: <>Puts the stock boot script back. The mod files are removed at the next power-on, after which the VRX runs exactly as stock.</>,
     files: restoreOverview(),
     boot: RESTORE_BOOT_ACTIONS,
   },
   {
     name: "USB mode",
-    about: <>Writes only the USB mode setting. No firmware image needed.</>,
+    about: <>Writes only the USB mode setting.</>,
     files: usbModeOverview(),
     boot: USB_MODE_BOOT_ACTIONS,
   },
@@ -235,7 +235,7 @@ export function Guide({ tab, onTab, onBack, focus }: { tab: GuideTab; onTab: (t:
 
       {tab === "connection" && (
         <>
-          <p className="muted">How to watch the video and reach the VRX. The USB mode decides whether the webcam is part of the USB device and whether video is encoded at all.</p>
+          <p className="muted">How to connect, and how to watch the video.</p>
           <div className="guide-body">
             {PARTS.map((p) => (
               <section key={p.name} id={p.id ? `guide-${p.id}` : undefined} className="part">
@@ -276,8 +276,8 @@ export function Guide({ tab, onTab, onBack, focus }: { tab: GuideTab; onTab: (t:
                 create folders, delete, rename or set permissions. So Patch uploads files under temporary names next to the mod's folder, plus a list of
                 their sizes, then the boot script. At the next power-on a hook in the boot script creates the folder <code>/usrdata/fpv/vrxmod</code> and
                 moves the files in, but only if every file arrived complete. Settings (USB mode, re-enabling the webcam) are uploaded the same way and
-                moved in at the next power-on. Boot scripts are written last, so an interrupted upload leaves the VRX booting as before. Restore writes
-                the stock scripts plus a one-time cleanup.
+                moved in at the next power-on. The boot script is written after the files, so an interrupted upload leaves the VRX booting as before. Restore writes
+                the stock script plus a one-time cleanup.
               </p>
             </section>
             {ACTIONS.map((a) => (
@@ -326,7 +326,7 @@ export function Guide({ tab, onTab, onBack, focus }: { tab: GuideTab; onTab: (t:
               <p>
                 The bootloader, kernel, system partition, <code>/factory</code> and every Caddx program stay stock, and no firmware is flashed. Everything
                 the app and the mod write to flash is in <code>/usrdata/fpv</code> in the VRX's internal flash: the folder <code>vrxmod</code> and the
-                two boot scripts. The SD card is not used. Logs and status requests are in <code>/tmp</code> (RAM). A stock Caddx firmware update also
+                boot script <code>fpv_gnd_run.sh</code>. The SD card is not used. Logs and status requests are in <code>/tmp</code> (RAM). A stock Caddx firmware update also
                 removes the mod.
               </p>
             </section>
