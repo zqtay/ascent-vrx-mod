@@ -770,3 +770,38 @@ button.link:hover:not(:disabled) {
 .notice.row {
   justify-content: space-between;
 }
+
+/* Live tab: video and terminal */
+.live-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.live-card h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+.live-card .row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+canvas.video {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  background: #000;
+  border-radius: 6px;
+}
+.terminal {
+  height: 380px;
+  padding: 6px;
+  background: #111418;
+  border-radius: 6px;
+  overflow: hidden;
+}

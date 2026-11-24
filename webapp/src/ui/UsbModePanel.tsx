@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { usbModeStep, USB_MODES, type UsbMode, type WriteStep } from "../core/recipes";
+import { usbModeStep, usbModeTitle, type UsbMode, type WriteStep } from "../core/recipes";
 import { PlanList } from "./PlanList";
 import { ModeCards } from "./ModeCards";
 
@@ -16,7 +16,7 @@ interface Props {
 
 export function UsbModePanel({ current, canWrite, blocked, onRun, onHow }: Props) {
   const [mode, setMode] = useState<UsbMode>("both");
-  const title = (m: string | undefined) => USB_MODES.find((x) => x.mode === m)?.title ?? m;
+  const title = usbModeTitle;
 
   return (
     <div className="stack">
@@ -43,7 +43,7 @@ export function UsbModePanel({ current, canWrite, blocked, onRun, onHow }: Props
         </button>
         {!canWrite && blocked && <span className="muted small hint">{blocked}</span>}
       </div>
-      <p className="muted small">If USB ever misbehaves, choose RTSP only.</p>
+      <p className="muted small">If the serial port or USB network keeps disappearing, choose <b>Off</b>: USB then works exactly as stock. A webcam crash is handled automatically (see Status).</p>
     </div>
   );
 }

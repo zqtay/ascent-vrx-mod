@@ -1,6 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
 import vlcPng from "../../assets/vlc.png";
-import puttyPng from "../../assets/putty.png";
 import rndisPng from "../../assets/rndis.png";
 import comportPng from "../../assets/comport.png";
 import {
@@ -10,6 +9,8 @@ import {
 import { BootList, FileGroups } from "./PlanList";
 
 interface Part {
+  /** anchor for links into the guide (element id "guide-<id>") */
+  id?: string;
   name: string;
   tag: string;
   /** what it is and why it's there */
@@ -55,11 +56,12 @@ const PARTS: Part[] = [
   },
   {
     name: "USB webcam (UVC)",
-    tag: "Phone · modes: Webcam + RTSP, Webcam only",
+    tag: "Phone · USB mode: Webcam + network video",
     about: (
       <>
         The VRX shows up as a standard USB camera. Android camera apps bring their own webcam driver, so this works on any phone with USB-C/OTG. A
-        small library inside the Caddx video app sends each frame to a spare hardware H.264 encoder, so the DVR keeps recording.
+        small library inside the Caddx video app sends each frame to a spare hardware H.264 encoder, so the DVR keeps recording. The same encoder
+        feeds RTSP and the Live tab, and it only runs while someone watches.
       </>
     ),
     steps: [
@@ -70,11 +72,11 @@ const PARTS: Part[] = [
   },
   {
     name: "RTSP stream",
-    tag: "PC · modes: Webcam + RTSP, RTSP only",
+    tag: "PC · USB modes: Webcam + network video, Network video only",
     about: (
       <>
-        The Caddx video app already contains an RTSP server that is never switched on; the patch switches it on. It runs over the VRX's USB network
-        link (RNDIS). The DVR pauses while a viewer is connected (Caddx's own behaviour).
+        The mod's agent serves the video as an RTSP stream over the VRX's USB network link (RNDIS): the same H.264 as the webcam, 1280×720 at about
+        30 fps. It runs in its own program, not inside the Caddx video app, and the DVR keeps recording while you watch.
       </>
     ),
     steps: [
@@ -88,6 +90,12 @@ const PARTS: Part[] = [
         Enter <code>rtsp://192.168.3.102/live.ch01</code> → <i>Play</i>.
       </>,
     ],
+    note: (
+      <>
+        VLC buffers a second by default, which adds up to about 2 s of delay. For less, set <i>Show more options</i> → <i>Caching</i> to about 150
+        ms. The Live tab has no buffer at all.
+      </>
+    ),
     shot: {
       src: vlcPng,
       alt: "VLC: Media menu, Open Network Stream, with the network URL rtsp://192.168.3.102/live.ch01 entered",
@@ -95,8 +103,30 @@ const PARTS: Part[] = [
     },
   },
   {
+    name: "Live tab: video and terminal",
+    tag: "PC · Chrome or Edge · needs the USB network",
+    about: (
+      <>
+        The Live tab shows the video right in this app, decoded as it arrives with no player buffer, and opens a root shell on the VRX for
+        development and debugging. Both talk to the mod's agent over the USB network. The agent makes a new access key at every boot, and the app
+        reads it over the serial port, so other programs and web pages on the PC can't use them.
+      </>
+    ),
+    steps: [
+      <>
+        Set up the USB network once (see <i>USB network</i> below).
+      </>,
+      <>Connect this app to the VRX as usual (serial port). It reads the access key from the mod's status.</>,
+      <>
+        Open the <i>Live</i> tab → <i>Start video</i> or <i>Open terminal</i>.
+      </>,
+    ],
+    note: <>If the browser asks to allow access to devices on your local network, allow it: that is the VRX on the USB cable.</>,
+  },
+  {
+    id: "usb-network",
     name: "USB network (Windows setup + DHCP)",
-    tag: "PC · used by RTSP and telnet; not needed for this app or the phone webcam",
+    tag: "PC · used by RTSP and the Live tab; not needed for Patch, Restore, USB mode, Status or the phone webcam",
     about: (
       <>
         The VRX is also a USB network adapter (RNDIS) at <code>192.168.3.102</code>. Windows doesn't load a driver for it by itself, so it shows up
@@ -139,27 +169,6 @@ const PARTS: Part[] = [
       caption: <>Step 7: Microsoft → Remote NDIS Compatible Device (RNDIS is still under Other devices on the left)</>,
     },
   },
-  {
-    name: "Telnet shell",
-    tag: "Optional · Patch option, for development",
-    about: <>A root shell for development and debugging (logs, files, processes). Port 23, no password, reachable only over the USB cable.</>,
-    steps: [
-      <>
-        Patch with <i>Enable root shell</i> ticked, then set up the USB network once (see <i>USB network</i>).
-      </>,
-      <>
-        Run <code>telnet 192.168.3.102</code>, or in PuTTY: host <code>192.168.3.102</code>, port <code>23</code>, connection type <b>Other → Telnet</b>{" "}
-        (not SSH) → <i>Open</i>.
-      </>,
-      <>Press Enter if the window stays black.</>,
-    ],
-    note: <>Leave telnet off unless you need it.</>,
-    shot: {
-      src: puttyPng,
-      alt: "PuTTY session settings: host 192.168.3.102, port 23, connection type Other: Telnet",
-      caption: <>Step 2: PuTTY, connection type Other → Telnet</>,
-    },
-  },
 ];
 
 export type GuideTab = "connection" | "patch";
@@ -167,7 +176,7 @@ export type GuideTab = "connection" | "patch";
 const ACTIONS: { name: string; about: ReactNode; files: FileChange[]; boot: BootActions }[] = [
   {
     name: "Patch",
-    about: <>Installs the mod, or updates it on a VRX that is already patched. The telnet and USB mode options change two of the files.</>,
+    about: <>Installs the mod, or updates it on a VRX that is already patched. Choosing a USB mode adds the setting file.</>,
     files: patchOverview(),
     boot: patchBootActions(),
   },
@@ -196,8 +205,12 @@ const ACTIONS: { name: string; about: ReactNode; files: FileChange[]; boot: Boot
   },
 ];
 
-export function Guide({ tab, onTab, onBack }: { tab: GuideTab; onTab: (t: GuideTab) => void; onBack: () => void }) {
+export function Guide({ tab, onTab, onBack, focus }: { tab: GuideTab; onTab: (t: GuideTab) => void; onBack: () => void; focus?: string | null }) {
   const [zoom, setZoom] = useState<Part["shot"] | null>(null);
+  // opened from a link to one section: scroll to it once the guide is shown
+  useEffect(() => {
+    if (tab === "connection" && focus) document.getElementById(`guide-${focus}`)?.scrollIntoView({ block: "start" });
+  }, [tab, focus]);
   useEffect(() => {
     if (!zoom) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setZoom(null);
@@ -222,10 +235,10 @@ export function Guide({ tab, onTab, onBack }: { tab: GuideTab; onTab: (t: GuideT
 
       {tab === "connection" && (
         <>
-          <p className="muted">How to watch the video and reach the VRX. The USB mode decides whether the webcam, RTSP or both run.</p>
+          <p className="muted">How to watch the video and reach the VRX. The USB mode decides whether the webcam is part of the USB device and whether video is encoded at all.</p>
           <div className="guide-body">
             {PARTS.map((p) => (
-              <section key={p.name} className="part">
+              <section key={p.name} id={p.id ? `guide-${p.id}` : undefined} className="part">
                 <div className="part-head">
                   <h3>{p.name}</h3>
                   <span className="muted small">{p.tag}</span>
@@ -260,9 +273,11 @@ export function Guide({ tab, onTab, onBack }: { tab: GuideTab; onTab: (t: GuideT
               <h3>How the files get onto the VRX</h3>
               <p>
                 The app uses the VRX's updater over the USB serial port, the same file upload the Caddx PC Tool uses. It can only write files: it can't
-                delete, rename or set permissions. So Patch uploads files under temporary names plus a list of their sizes, then the boot script. At the
-                next power-on a hook in the boot script moves the files into place, but only if every file arrived complete. Boot scripts are written
-                last, so an interrupted upload leaves the VRX booting as before. Restore writes the stock scripts plus a one-time cleanup.
+                create folders, delete, rename or set permissions. So Patch uploads files under temporary names next to the mod's folder, plus a list of
+                their sizes, then the boot script. At the next power-on a hook in the boot script creates the folder <code>/usrdata/fpv/vrxmod</code> and
+                moves the files in, but only if every file arrived complete. Settings (USB mode, re-enabling the webcam) are uploaded the same way and
+                moved in at the next power-on. Boot scripts are written last, so an interrupted upload leaves the VRX booting as before. Restore writes
+                the stock scripts plus a one-time cleanup.
               </p>
             </section>
             {ACTIONS.map((a) => (
@@ -276,15 +291,19 @@ export function Guide({ tab, onTab, onBack }: { tab: GuideTab; onTab: (t: GuideT
             <section className="part">
               <h3>Status and logs</h3>
               <p>
-                The updater can't send files back, so the mod includes a small status agent (<code>vrxmod_agent</code>). The app uploads a short request
-                to <code>/tmp/vrxmod_req</code> (RAM). The agent sees it, deletes it, and writes the answer straight to the same serial port: the live
-                state and the logs. The Caddx updater itself is not changed. A VRX without the agent never answers, and the app then reports that the
-                mod isn't installed.
+                The updater can't send files back, so the mod includes a small agent (<code>vrxmod/agent</code>). The app uploads a short request to{" "}
+                <code>/tmp/vrxmod_req</code> (RAM). The agent sees it, deletes it, and writes the answer straight to the same serial port: the live
+                state, the logs, and the access key for its network server. The Caddx updater itself is not changed. A VRX without the agent never
+                answers, and the app then reports that the mod isn't installed.
+              </p>
+              <p>
+                The same agent serves RTSP (port 554) and, for the Live tab, video and a terminal (port 8080) on the USB network. Each viewer or session
+                runs in its own process, so a problem there can't affect the goggles or the serial port.
               </p>
               <p>
                 Logs are in <code>/tmp/vrxmod</code> in RAM and start fresh at every power-on: the boot hook, the agent (processes starting and
-                exiting), the webcam, its encoder, the RTSP launcher and the DHCP server. Each is kept under 96 KB. Kept in flash:{" "}
-                <code>vrxmod_events.log</code> (one line per boot, installs and webcam crashes, under 16 KB) and the safeguard flag. Use Save all logs in
+                exiting, network and RTSP viewers), the webcam, the video encoder and the DHCP server. Each is kept under 96 KB. Kept in flash:{" "}
+                <code>vrxmod/events.log</code> (one line per boot, installs and webcam crashes, under 16 KB) and the safeguard flag. Use Save all logs in
                 the Status tab to keep a copy, for example to report a problem.
               </p>
             </section>
@@ -296,8 +315,8 @@ export function Guide({ tab, onTab, onBack }: { tab: GuideTab; onTab: (t: GuideT
                 included, until the next power-cycle. The goggles themselves keep working.
               </p>
               <p>
-                If that happens, the webcam start script writes <code>vrxmod_uvc_fault.txt</code>. At every later power-on the boot hook skips the
-                webcam: Webcam + RTSP runs as RTSP only, and Webcam only runs as Off. The serial port therefore stays reachable. The app shows the crash
+                If that happens, the webcam start script writes <code>vrxmod/uvc_fault.txt</code>. At every later power-on the boot hook skips the
+                webcam: Webcam + network video runs as Network video only. The serial port therefore stays reachable. The app shows the crash
                 (exit code, boot number, the last log lines) on connect, and <b>Re-enable webcam</b> tries the webcam again at the next power-on. Patching
                 again also re-enables it. Stopping the streamer by a signal, as a reboot does, doesn't count as a crash.
               </p>
@@ -306,8 +325,9 @@ export function Guide({ tab, onTab, onBack }: { tab: GuideTab; onTab: (t: GuideT
               <h3>Nothing else changes</h3>
               <p>
                 The bootloader, kernel, system partition, <code>/factory</code> and every Caddx program stay stock, and no firmware is flashed. Everything
-                the app and the mod write to flash is in <code>/usrdata/fpv</code> in the VRX's internal flash; the SD card is not used. Logs and status
-                requests are in <code>/tmp</code> (RAM). A stock Caddx firmware update also removes the mod.
+                the app and the mod write to flash is in <code>/usrdata/fpv</code> in the VRX's internal flash: the folder <code>vrxmod</code> and the
+                two boot scripts. The SD card is not used. Logs and status requests are in <code>/tmp</code> (RAM). A stock Caddx firmware update also
+                removes the mod.
               </p>
             </section>
           </div>

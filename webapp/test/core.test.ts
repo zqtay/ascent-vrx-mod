@@ -7,12 +7,14 @@ import { join } from "node:path";
 import { buildFrame, OtraClient, type Transport } from "../src/core/otra";
 import { loadFirmware } from "../src/core/stock";
 import {
-  PATCH_PRE, PATCH_POST, RESTORE_PRE, HOOK_LOG, HOOK_INSTALL, HOOK_MODE, MANIFEST, AGENT_REQUEST, manifestFile, patchPlan, restorePlan, patchedGndRun, restoreGndRun,
-  syncCfgWithTelnet, usbModeFile, reenableWebcamStep, type StockScripts,
+  PATCH_PRE, PATCH_POST, RESTORE_PRE, HOOK_DIR, HOOK_LOG, HOOK_INSTALL, HOOK_MODE, MANIFEST, MOD_DIR, USB_MODE_FILE, UVC_FAULT_FILE, AGENT_REQUEST,
+  manifestFile, patchPlan, restorePlan, patchedGndRun, restoreGndRun, usbModeFile, reenableWebcamStep, type StockScripts,
 } from "../src/core/recipes";
 import { PAYLOAD_FILES } from "../src/core/payload.gen";
 import { crc32, fromBase64 } from "../src/core/bytes";
 import { agentRequestFile, extractReply, NoAgentError, parseAgentPayload, parseFault, queryAgent } from "../src/core/agent";
+import { netAccess, rtspUrl, wsUrl } from "../src/core/net";
+import { codecFromKeyframe, parseVideoMessage } from "../src/core/video";
 
 /** An agent reply as vrxmod_agent writes it (optionally with tty ONLCR turning \n into \r\n). */
 function agentWire(nonce: string, payload: Uint8Array, onlcr = false): string {
@@ -225,7 +227,7 @@ await test("queryAgent against a fake VRX with an agent", async () => {
   const asked: string[] = [];
   vrx.agent = (cmd) => {
     asked.push(cmd);
-    return agentPayload({ status: "agent=1\nusb_mode=both\nusb_mode_run=rtsp\n", "vrxmod_uvc_fault.txt": "disabled\nboot=2\nrc=1\n", "vrxmod_usb_mode.txt": "both\n", "boot.log": "l".repeat(5000) });
+    return agentPayload({ status: "agent=1\nusb_mode=both\nusb_mode_run=rtsp\n", "uvc_fault.txt": "disabled\nboot=2\nrc=1\n", "usb_mode.txt": "both\n", "boot.log": "l".repeat(5000) });
   };
   const c = new OtraClient(vrx);
   const r = await queryAgent(c, vrx, "dump");
@@ -247,19 +249,38 @@ await test("queryAgent reports a VRX without the agent", async () => {
   assert(vrx.files.has(AGENT_REQUEST), "request not written to RAM");
 });
 
+console.log("network (Live tab)");
+await test("network access comes from the agent's status", () => {
+  const tok = "0123456789abcdef0123456789abcdef";
+  const a = netAccess({ http_port: "8080", http_token: tok })!;
+  assert(a.base === "http://192.168.3.102:8080" && a.token === tok, JSON.stringify(a));
+  assert(netAccess({ http_port: "8080", http_token: "short" }) === null && netAccess({ http_token: tok }) === null && netAccess(undefined) === null, "bad access accepted");
+  assert(wsUrl(a, "/api/term", { cols: 80 }) === `ws://192.168.3.102:8080/api/term?cols=80&token=${tok}`, wsUrl(a, "/api/term", { cols: 80 }));
+  assert(rtspUrl({ rtsp_port: "554" }) === "rtsp://192.168.3.102/live.ch01" && rtspUrl({ rtsp_port: "8554" }) === "rtsp://192.168.3.102:8554/live.ch01", "rtsp url");
+});
+await test("video messages: header and codec string", () => {
+  // header (seq 7, 1280x720, key) + Annex B: AUD, SPS (High profile 0x64, level 0x1f), PPS
+  const au = [0, 0, 0, 1, 0x09, 0xf0, 0, 0, 0, 1, 0x67, 0x64, 0x00, 0x1f, 0xac, 0, 0, 1, 0x68, 0xee];
+  const msg = new Uint8Array([7, 0, 0, 0, 0x00, 0x05, 0xd0, 0x02, 1, 0, 0, 0, ...au]);
+  const m = parseVideoMessage(msg.buffer)!;
+  assert(m.seq === 7 && m.width === 1280 && m.height === 720 && m.key && m.data.length === au.length, JSON.stringify({ ...m, data: m.data.length }));
+  assert(codecFromKeyframe(m.data) === "avc1.64001f", String(codecFromKeyframe(m.data)));
+  assert(codecFromKeyframe(new Uint8Array([0, 0, 1, 0x41, 1, 2, 3, 4])) === null, "no SPS");
+});
+
 console.log("payload");
 await test("bundled files are our builds", () => {
   const names = PAYLOAD_FILES.map((f) => f.name).sort();
-  assert(
-    JSON.stringify(names) === JSON.stringify(["vrxmod_agent", "vrxmod_dhcpd", "vrxmod_h264.so", "vrxmod_rtsp.so", "vrxmod_uvc_gadget.sh", "vrxmod_uvc_start.sh", "vrxmod_uvc_stream"]),
-    names.join(),
-  );
+  assert(JSON.stringify(names) === JSON.stringify(["agent", "dhcpd", "h264.so", "uvc_gadget.sh", "uvc_start.sh", "uvc_stream"]), names.join());
   for (const f of PAYLOAD_FILES.filter((f) => !f.name.endsWith(".sh"))) assert(text(fromBase64(f.b64)).startsWith("\x7fELF"), `${f.name} is not ELF`);
-  const start = text(fromBase64(PAYLOAD_FILES.find((f) => f.name === "vrxmod_uvc_start.sh")!.b64));
-  assert(start.includes('"$VM/vrxmod_uvc_gadget.sh"') && start.includes('"$VM/vrxmod_uvc_stream"') && start.includes("vrxmod_uvc_fault.txt"), "start script");
+  const start = text(fromBase64(PAYLOAD_FILES.find((f) => f.name === "uvc_start.sh")!.b64));
+  assert(start.includes("VD=/usrdata/fpv/vrxmod") && start.includes('"$VD/uvc_gadget.sh"') && start.includes('"$VD/uvc_stream"') && start.includes("$VD/uvc_fault.txt"), "start script paths");
   // the USB mode lives in internal flash; nothing the app installs reads the SD card
   assert(!start.includes("/usrdata/record"), "uvc start script reads the SD card");
-  assert(PATCH_PRE.join("\n").includes("$VM/vrxmod_usb_mode.txt") && !PATCH_PRE.join("\n").includes("/usrdata/record"), "boot hook still reads the SD card");
+  const pre = PATCH_PRE.join("\n");
+  assert(pre.includes("$VD/usb_mode.txt") && !pre.includes("/usrdata/record"), "boot hook reads the SD card");
+  // Caddx's RTSP launcher is only ever deleted, never loaded: the agent serves RTSP
+  assert(!/PRE=.*rtsp/.test(pre) && pre.includes("rm -f $VM/vrxmod_rtsp.so"), "RTSP launcher still loaded");
 });
 
 const img = process.env.VRX_IMG;
@@ -298,7 +319,6 @@ if (stock) {
     const files: [string, Uint8Array][] = [
       ["gnd_patched.sh", patchedGndRun(s.gndRun)],
       ["gnd_restore.sh", restoreGndRun(s.gndRun)],
-      ["sync_telnet.sh", syncCfgWithTelnet(s.syncCfg)],
     ];
     for (const [n, d] of files) {
       writeFileSync(join(tmp, n), d);
@@ -308,8 +328,8 @@ if (stock) {
     assert(p.indexOf(PATCH_PRE[0]) < p.indexOf("./ar_ldy_gnd") && p.indexOf("./ar_ldy_gnd") < p.indexOf(PATCH_POST[1]), "hook order");
     assert(text(restoreGndRun(s.gndRun)).split("\n")[1] === RESTORE_PRE[0], "restore prefix position");
   });
-  await test("patch plan: payload, then manifest, then boot scripts", () => {
-    const plan = patchPlan(s, { telnet: false, usbMode: "uvc" });
+  await test("patch plan: payload, then manifest, then boot scripts, then the setting", () => {
+    const plan = patchPlan(s, { usbMode: "rtsp" });
     const n = PAYLOAD_FILES.length;
     assert(plan.slice(0, n).every((p) => p.path.startsWith("/usrdata/fpv/vrxmod_new_")), "staging names");
     assert(plan[n].path === MANIFEST, "manifest after the staged files");
@@ -318,45 +338,60 @@ if (stock) {
     for (let i = 0; i < n; i++)
       assert(lines[i] === `${plan[i].path.slice("/usrdata/fpv/vrxmod_new_".length)} ${plan[i].data.length}`, `manifest line ${i}: ${lines[i]}`);
     assert(plan[n + 1].path === "/usrdata/fpv/fpv_gnd_run.sh" && plan[n + 2].path === "/usrdata/fpv/fpv_sync_mp_cfg.sh", "script order");
-    assert(hex(plan[n + 2].data) === hex(s.syncCfg), "no-telnet must write the stock script");
-    assert(plan[n + 3].path === "/usrdata/fpv/vrxmod_usb_mode.txt" && text(plan[n + 3].data).trimEnd().endsWith("\nuvc"), "usb mode in internal flash");
-    assert(patchPlan(s, { telnet: true, usbMode: null }).length === n + 3, "telnet plan length");
+    assert(hex(plan[n + 2].data) === hex(s.syncCfg), "fpv_sync_mp_cfg.sh must be written stock (no telnet any more)");
+    // the folder may not exist yet: the setting is uploaded next to it and moved in at boot
+    assert(plan[n + 3].path === "/usrdata/fpv/vrxmod_set_usb_mode.txt" && plan[n + 3].installAs === USB_MODE_FILE, plan[n + 3].path);
+    assert(text(plan[n + 3].data).trimEnd().endsWith("\nrtsp"), "usb mode value");
+    assert(patchPlan(s, { usbMode: null }).length === n + 3, "plan without a mode");
     // disclosure categories shown in the UI
     assert(plan.map((p) => p.kind).join() === [...Array(n).fill("added"), "temp", "modified", "modified", "added"].join(), plan.map((p) => p.kind).join());
-    assert(plan.slice(0, n).every((p) => p.installAs === p.path.replace("/vrxmod_new_", "/vrxmod_")), "installAs");
+    assert(plan.slice(0, n).every((p) => p.installAs === `${MOD_DIR}/${p.path.slice("/usrdata/fpv/vrxmod_new_".length)}`), "installAs");
+    assert(reenableWebcamStep().path === "/usrdata/fpv/vrxmod_set_uvc_fault.txt" && reenableWebcamStep().installAs === UVC_FAULT_FILE, "re-enable path");
     assert(restorePlan(s).map((p) => p.kind).join() === "temp,modified,modified", "restore kinds");
   });
 
-  // Runs the hook's file-management part in a simulated /usrdata/fpv.
+  // The boot hook runs in a simulated /usrdata/fpv inside the test folder (VD = <dir>/vrxmod).
   /** Hook lines with the RAM log folder moved into the test directory. */
   const hookLog = (dir: string) => HOOK_LOG.map((l) => l.replace("VL=/tmp/vrxmod", `VL=${dir}/ram`)).join("\n");
-  const runHook = (name: string, files: Record<string, string>) => {
+  const prep = (name: string, flat: Record<string, string>, inDir: Record<string, string> = {}) => {
     const dir = join(tmp, name);
     mkdirSync(join(dir, "uvc"), { recursive: true });
-    for (const [n, c] of Object.entries(files)) writeFileSync(join(dir, n), c);
-    const d = dir.replace(/\\/g, "/");
-    sh(`VM=${d}\n${hookLog(d)}\n${HOOK_INSTALL.join("\n")}`, tmp);
-    // the hook's own files are not part of the comparisons below
-    const left = readdirSync(dir).filter((f) => f !== "ram" && f !== "vrxmod_events.log").sort().join();
-    return { dir, left, read: (n: string) => readFileSync(join(dir, n), "latin1") };
+    mkdirSync(join(dir, "vrxmod"), { recursive: true });
+    for (const [n, c] of Object.entries(flat)) writeFileSync(join(dir, n), c);
+    for (const [n, c] of Object.entries(inDir)) writeFileSync(join(dir, "vrxmod", n), c);
+    return { dir, u: dir.replace(/\\/g, "/") };
   };
-  const newFiles: Record<string, string> = { "rtsp.so": "new rtsp", "h264.so": "new h264 lib", dhcpd: "#!/bin/sh\nexit 0\n", uvc_stream: "new streamer" };
+  const runHook = (name: string, flat: Record<string, string>, inDir: Record<string, string> = {}, extra = "") => {
+    const { dir, u } = prep(name, flat, inDir);
+    sh(`VM=${u}\n${HOOK_DIR.join("\n")}\n${hookLog(u)}\n${HOOK_INSTALL.join("\n")}\n${extra}`, tmp);
+    return {
+      dir,
+      /** files left directly in /usrdata/fpv (besides the folder and the stock scripts) */
+      flat: readdirSync(dir).filter((f) => !["ram", "vrxmod"].includes(f)).sort().join(),
+      /** files in the mod's folder, without the event log */
+      mod: readdirSync(join(dir, "vrxmod")).filter((f) => f !== "events.log").sort().join(),
+      read: (n: string) => readFileSync(join(dir, "vrxmod", n), "latin1"),
+    };
+  };
+  const newFiles: Record<string, string> = { agent: "new agent", "h264.so": "new h264 lib", dhcpd: "#!/bin/sh\nexit 0\n", uvc_stream: "new streamer" };
   const staged = Object.fromEntries(Object.entries(newFiles).map(([n, c]) => [`vrxmod_new_${n}`, c]));
   const fullList = text(manifestFile(Object.entries(newFiles).map(([name, c]) => ({ name, size: c.length }))));
-  const installed = { "vrxmod_rtsp.so": "old rtsp", "vrxmod_h264.so": "old h264", vrxmod_dhcpd: "old dhcpd", vrxmod_uvc_stream: "old streamer" };
+  const installed = { agent: "old agent", "h264.so": "old h264", dhcpd: "old dhcpd", uvc_stream: "old streamer" };
   const installedNames = Object.keys(installed).sort().join();
 
-  await test("boot hook: complete upload is installed, old manual install removed, exec bits set (simulated)", () => {
-    const r = runHook("hook_ok", {
-      ...installed, ...staged, "vrxmod_staged.lst": fullList,
-      "libvrx_jpeg.so": "x", vrx_dhcpd: "x", "librtsp_start.so": "x", "fpv_gnd_run.sh.orig": "x",
-      "vrxmod_uvc_fault.txt": "disabled\nrc=1\n",
-    });
-    assert(r.left === installedNames, r.left); // also: an install resets the safeguard flag
-    assert(r.read("vrxmod_rtsp.so") === "new rtsp" && r.read("vrxmod_h264.so") === "new h264 lib", "staged files did not replace the old ones");
-    assert(/^boot 1: installed the uploaded files/.test(r.read("vrxmod_events.log")), r.read("vrxmod_events.log"));
-    assert(r.read("ram/boot.log").includes("installed the uploaded files"), "boot.log");
-    if (process.platform !== "win32") assert((statSync(join(r.dir, "vrxmod_dhcpd")).mode & 0o111) !== 0, "dhcpd not executable");
+  await test("boot hook: complete upload is installed into the folder, old manual install removed, exec bits set (simulated)", () => {
+    const r = runHook(
+      "hook_ok",
+      { ...staged, "vrxmod_staged.lst": fullList, "libvrx_jpeg.so": "x", vrx_dhcpd: "x", "librtsp_start.so": "x", "fpv_gnd_run.sh.orig": "x" },
+      { ...installed, "uvc_fault.txt": "disabled\nrc=1\n" },
+    );
+    assert(r.flat === "uvc" || r.flat === "", `left in /usrdata/fpv: ${r.flat}`);
+    assert(!existsSync(join(r.dir, "uvc")), "old uvc/ folder not removed");
+    assert(r.mod === installedNames, r.mod); // also: an install resets the safeguard flag
+    assert(r.read("agent") === "new agent" && r.read("h264.so") === "new h264 lib", "staged files did not replace the old ones");
+    assert(/^boot 1: installed the uploaded files/.test(r.read("events.log")), r.read("events.log"));
+    assert(readFileSync(join(r.dir, "ram", "boot.log"), "latin1").includes("installed the uploaded files"), "boot.log");
+    if (process.platform !== "win32") assert((statSync(join(r.dir, "vrxmod", "dhcpd")).mode & 0o111) !== 0, "dhcpd not executable");
   });
   await test("boot hook: incomplete upload keeps the installed version (simulated)", () => {
     const { vrxmod_new_uvc_stream: _, ...missingOne } = staged;
@@ -368,107 +403,127 @@ if (stock) {
       ["missing file", { ...missingOne, "vrxmod_staged.lst": fullList }],
     ];
     cases.forEach(([what, files], i) => {
-      const r = runHook(`hook_bad${i}`, { ...installed, ...files, "vrxmod_uvc_fault.txt": "disabled\n" });
-      assert(r.left === [...Object.keys(installed), "vrxmod_uvc_fault.txt"].sort().join(), `${what}: ${r.left}`);
-      assert(r.read("vrxmod_rtsp.so") === "old rtsp", `${what}: installed file replaced`);
-      assert(r.read("vrxmod_events.log").includes("discarded an incomplete upload"), `${what}: not logged`);
+      const r = runHook(`hook_bad${i}`, files, { ...installed, "uvc_fault.txt": "disabled\n" });
+      assert(r.flat === "", `${what}: left in /usrdata/fpv: ${r.flat}`);
+      assert(r.mod === [...Object.keys(installed), "uvc_fault.txt"].sort().join(), `${what}: ${r.mod}`);
+      assert(r.read("agent") === "old agent", `${what}: installed file replaced`);
+      assert(r.read("events.log").includes("discarded an incomplete upload"), `${what}: not logged`);
     });
+  });
+  await test("boot hook: an install from before the folder is moved in, the RTSP launcher deleted (simulated)", () => {
+    const old = {
+      vrxmod_agent: "old agent", "vrxmod_h264.so": "old h264", "vrxmod_rtsp.so": "caddx rtsp launcher", "vrxmod_uvc_start.sh": "old start",
+      "vrxmod_usb_mode.txt": "uvc\n", "vrxmod_uvc_fault.txt": "disabled\n", "vrxmod_events.log": "boot 6 mode=both run=both webcam_fault=none\n",
+      "vrxmod_stock_gnd_run.sh": "kept: belongs to Restore",
+    };
+    // together with a new upload in the same boot: the upload wins
+    const r = runHook("hook_migrate", { ...old, ...staged, "vrxmod_staged.lst": fullList }, {}, HOOK_MODE.join("\n") + '\necho "$USB_MODE $USB_RUN $VM_FAULT" >$VL/mode');
+    assert(r.flat === "vrxmod_stock_gnd_run.sh", `left in /usrdata/fpv: ${r.flat}`);
+    assert(r.mod === "agent,dhcpd,h264.so,usb_mode.txt,uvc_start.sh,uvc_stream", r.mod); // fault flag: reset by the install
+    assert(r.read("agent") === "new agent" && r.read("uvc_start.sh") === "old start" && r.read("usb_mode.txt") === "uvc\n", "moved files");
+    const ev = r.read("events.log").trim().split("\n");
+    assert(ev[0].startsWith("boot 6 ") && ev[1].startsWith("boot 7: moved an older install"), ev.join(" | ")); // boot number continues
+    assert(readFileSync(join(r.dir, "ram", "mode"), "latin1").trim() === "both both none", "old uvc setting must run as both");
+  });
+  await test("boot hook: settings from the app are moved in at boot (simulated)", () => {
+    const r = runHook(
+      "hook_settings",
+      { "vrxmod_set_usb_mode.txt": text(usbModeFile("off")), "vrxmod_set_uvc_fault.txt": text(reenableWebcamStep().data) },
+      { ...installed, "uvc_fault.txt": "disabled\nrc=139\n", "usb_mode.txt": "both\n" },
+      HOOK_MODE.join("\n") + '\necho "$USB_MODE $USB_RUN $VM_FAULT" >$VL/mode',
+    );
+    assert(r.flat === "", `left in /usrdata/fpv: ${r.flat}`);
+    assert(r.read("usb_mode.txt").trimEnd().endsWith("\noff"), "usb mode not moved in");
+    assert(!existsSync(join(r.dir, "vrxmod", "uvc_fault.txt")), "cleared flag not removed");
+    assert(r.read("events.log").includes("webcam re-enabled by the app"), "re-enable not logged");
+    assert(readFileSync(join(r.dir, "ram", "mode"), "latin1").trim() === "off off none", "mode after the settings");
   });
   await test("boot hook: install part sits in PATCH_PRE before anything starts", () => {
     const p = PATCH_PRE.join("\n");
-    assert(p.includes(HOOK_INSTALL.join("\n")) && p.indexOf(HOOK_INSTALL[0]) < p.indexOf("vrxmod_dhcpd usb0"), "hook layout");
-    assert(p.indexOf("vrxmod_agent </dev/null") < p.indexOf("export LD_PRELOAD"), "agent must start without LD_PRELOAD");
+    assert(p.indexOf(HOOK_DIR[0]) < p.indexOf(HOOK_LOG[0]) && p.indexOf(HOOK_LOG[0]) < p.indexOf(HOOK_INSTALL[0]), "hook layout");
+    assert(p.indexOf(HOOK_INSTALL[0]) < p.indexOf("$VD/dhcpd usb0"), "install before the programs start");
+    assert(p.indexOf("$VD/agent </dev/null") < p.indexOf("export LD_PRELOAD"), "agent must start without LD_PRELOAD");
+    assert(PATCH_POST.join("\n").includes('[ "$USB_RUN" = both ] && [ -f $VD/uvc_start.sh ]'), "webcam only in both");
   });
-  await test("boot hook: webcam safeguard decides what runs (simulated)", () => {
-    const cases: [string, string | null, string | null, string][] = [
+  await test("boot hook: USB mode and webcam safeguard decide what runs (simulated)", () => {
+    const cases: [string, string | null, string][] = [
       // usb_mode file, fault file, expected "USB_MODE USB_RUN VM_FAULT"
-      ["both", null, null, "both both none"],
-      ["both", "disabled\nrc=139\n", null, "both rtsp disabled"],
-      ["uvc", "disabled\n", null, "uvc off disabled"],
-      ["rtsp", "disabled\n", null, "rtsp rtsp disabled"],
-      ["both", "cleared\n# by the app\n", "gone", "both both none"],
-      ["junk", null, null, "both both none"],
+      ["both", null, "both both none"],
+      ["both", "disabled\nrc=139\n", "both rtsp disabled"],
+      ["uvc", null, "both both none"], // older "webcam only"
+      ["uvc", "disabled\n", "both rtsp disabled"],
+      ["rtsp", "disabled\n", "rtsp rtsp disabled"],
+      ["off", null, "off off none"],
+      ["junk", null, "both both none"],
     ];
-    cases.forEach(([mode, fault, after, want], i) => {
-      const d = join(tmp, `mode${i}`);
-      mkdirSync(d, { recursive: true });
-      writeFileSync(join(d, "vrxmod_usb_mode.txt"), mode === "junk" ? "# nothing\n" : usbModeFile(mode as "both"));
-      if (fault) writeFileSync(join(d, "vrxmod_uvc_fault.txt"), fault);
-      const u = d.replace(/\\/g, "/");
-      const out = sh(`VM=${u}\n${hookLog(u)}\n${HOOK_MODE.join("\n")}\necho "$USB_MODE $USB_RUN $VM_FAULT"`, tmp).trim();
+    cases.forEach(([mode, fault, want], i) => {
+      const { u } = prep(`mode${i}`, {}, { "usb_mode.txt": mode === "junk" ? "# nothing\n" : mode === "uvc" ? "uvc\n" : text(usbModeFile(mode as "both")), ...(fault ? { "uvc_fault.txt": fault } : {}) });
+      const out = sh(`VM=${u}\nVD=$VM/vrxmod\n${hookLog(u)}\n${HOOK_MODE.join("\n")}\necho "$USB_MODE $USB_RUN $VM_FAULT"`, tmp).trim();
       assert(out === want, `${mode}/${fault?.split("\n")[0]}: ${out}`);
-      if (after === "gone") {
-        assert(!existsSync(join(d, "vrxmod_uvc_fault.txt")), "cleared flag not removed");
-        assert(readFileSync(join(d, "vrxmod_events.log"), "latin1").includes("webcam re-enabled by the app"), "re-enable not logged");
-      }
-      if (fault?.startsWith("disabled")) assert(existsSync(join(d, "vrxmod_uvc_fault.txt")), "disabled flag must stay");
+      if (fault) assert(existsSync(join(tmp, `mode${i}`, "vrxmod", "uvc_fault.txt")), "disabled flag must stay");
     });
   });
-  await test("boot hook: boot counter, state file and event log trimming (simulated)", () => {
-    const d = join(tmp, "state");
-    mkdirSync(d, { recursive: true });
-    const u = d.replace(/\\/g, "/");
+  await test("boot hook: preload rule, boot counter, state file and event log trimming (simulated)", () => {
+    const { dir, u } = prep("state", {}, { "h264.so": "x", "usb_mode.txt": text(usbModeFile("both")), "uvc_fault.txt": "disabled\n" });
     // the whole PATCH_PRE block, minus the programs (absent here, so not started)
     const pre = PATCH_PRE.join("\n").replace("VM=/usrdata/fpv", `VM=${u}`).replace("VL=/tmp/vrxmod", `VL=${u}/ram`);
-    writeFileSync(join(d, "vrxmod_rtsp.so"), "x");
-    writeFileSync(join(d, "vrxmod_usb_mode.txt"), usbModeFile("both"));
-    writeFileSync(join(d, "vrxmod_uvc_fault.txt"), "disabled\n");
     for (let i = 0; i < 3; i++) sh(pre, tmp);
-    const state = readFileSync(join(d, "ram", "state"), "latin1");
-    assert(state === `boot=3\nusb_mode=both\nusb_mode_run=rtsp\nuvc_fault=disabled\npreload=${u}/vrxmod_rtsp.so\n`, state);
-    const ev = readFileSync(join(d, "vrxmod_events.log"), "latin1").trim().split("\n");
+    const state = readFileSync(join(dir, "ram", "state"), "latin1");
+    assert(state === `boot=3\nusb_mode=both\nusb_mode_run=rtsp\nuvc_fault=disabled\npreload=${u}/vrxmod/h264.so\n`, state);
+    const ev = readFileSync(join(dir, "vrxmod", "events.log"), "latin1").trim().split("\n");
     assert(ev.length === 3 && ev[2] === "boot 3 mode=both run=rtsp webcam_fault=disabled", ev.join(" | "));
-    // over 16 KB: cut to the last 100 lines, and the boot number continues
-    writeFileSync(join(d, "vrxmod_events.log"), Array.from({ length: 400 }, (_, i) => `boot ${i + 1} mode=both run=both webcam_fault=none padding-padding-padding`).join("\n") + "\n");
+    // Off: no video encoder in ar_ldy_gnd
+    writeFileSync(join(dir, "vrxmod", "usb_mode.txt"), usbModeFile("off"));
     sh(pre, tmp);
-    const ev2 = readFileSync(join(d, "vrxmod_events.log"), "latin1").trim().split("\n");
+    assert(readFileSync(join(dir, "ram", "state"), "latin1").includes("usb_mode_run=off\nuvc_fault=disabled\npreload=\n"), "off must preload nothing");
+    // over 16 KB: cut to the last 100 lines, and the boot number continues
+    writeFileSync(join(dir, "vrxmod", "events.log"), Array.from({ length: 400 }, (_, i) => `boot ${i + 1} mode=both run=both webcam_fault=none padding-padding-padding`).join("\n") + "\n");
+    sh(pre, tmp);
+    const ev2 = readFileSync(join(dir, "vrxmod", "events.log"), "latin1").trim().split("\n");
     assert(ev2.length === 101 && ev2[100].startsWith("boot 401 "), `${ev2.length}: ${ev2[100]}`);
   });
   await test("webcam start script: crash sets the safeguard, a stop by signal doesn't (simulated)", () => {
-    const script = text(fromBase64(PAYLOAD_FILES.find((f) => f.name === "vrxmod_uvc_start.sh")!.b64));
+    const script = text(fromBase64(PAYLOAD_FILES.find((f) => f.name === "uvc_start.sh")!.b64));
     for (const [rc, flagged] of [[139, true], [1, true], [143, false]] as const) {
-      const d = join(tmp, `uvc${rc}`);
-      mkdirSync(join(d, "ram"), { recursive: true });
-      const u = d.replace(/\\/g, "/");
-      writeFileSync(join(d, "ring"), "");
-      writeFileSync(join(d, "ram", "state"), "boot=5\n");
-      writeFileSync(join(d, "vrxmod_uvc_gadget.sh"), "echo gadget on\n");
-      writeFileSync(join(d, "vrxmod_uvc_stream"), `#!/bin/sh\necho "uvc_stream: connect"\nexit ${rc}\n`, { mode: 0o755 });
-      const s = script.replace("VM=/usrdata/fpv", `VM=${u}`).replace("VL=/tmp/vrxmod", `VL=${u}/ram`).replaceAll("/dev/shm/vrx_h264", `${u}/ring`);
-      writeFileSync(join(d, "start.sh"), s);
+      const { dir, u } = prep(`uvc${rc}`, {}, { "uvc_gadget.sh": "echo gadget on\n" });
+      mkdirSync(join(dir, "ram"), { recursive: true });
+      writeFileSync(join(dir, "ring"), "");
+      writeFileSync(join(dir, "ram", "state"), "boot=5\n");
+      writeFileSync(join(dir, "vrxmod", "uvc_stream"), `#!/bin/sh\necho "uvc_stream: connect"\nexit ${rc}\n`, { mode: 0o755 });
+      const sc = script.replace("VD=/usrdata/fpv/vrxmod", `VD=${u}/vrxmod`).replace("VL=/tmp/vrxmod", `VL=${u}/ram`).replaceAll("/dev/shm/vrx_h264", `${u}/ring`);
+      writeFileSync(join(dir, "start.sh"), sc);
       sh(`sh ${u}/start.sh`, tmp);
-      const log = readFileSync(join(d, "ram", "uvc.log"), "latin1");
+      const log = readFileSync(join(dir, "ram", "uvc.log"), "latin1");
       assert(log.includes("gadget on") && log.includes("uvc_stream: connect"), `rc ${rc}: log ${log}`);
-      assert(existsSync(join(d, "vrxmod_uvc_fault.txt")) === flagged, `rc ${rc}: flag ${!flagged ? "set" : "missing"}`);
+      assert(existsSync(join(dir, "vrxmod", "uvc_fault.txt")) === flagged, `rc ${rc}: flag ${!flagged ? "set" : "missing"}`);
       if (flagged) {
-        const f = parseFault(readFileSync(join(d, "vrxmod_uvc_fault.txt"), "latin1"))!;
+        const f = parseFault(readFileSync(join(dir, "vrxmod", "uvc_fault.txt"), "latin1"))!;
         assert(f.state === "disabled" && f.rc === String(rc) && f.boot === "5" && f.details.includes("uvc_stream: connect"), JSON.stringify(f));
-        assert(readFileSync(join(d, "vrxmod_events.log"), "latin1").startsWith(`boot 5: webcam streamer exited (rc=${rc})`), "event");
+        assert(readFileSync(join(dir, "vrxmod", "events.log"), "latin1").startsWith(`boot 5: webcam streamer exited (rc=${rc})`), "event");
       }
     }
   });
   await test("restore prefix: puts stock script back and removes everything (simulated)", () => {
-    const fpv = join(tmp, "fpv").replace(/\\/g, "/");
-    mkdirSync(join(tmp, "fpv", "uvc"), { recursive: true });
-    writeFileSync(join(tmp, "fpv", "vrxmod_stock_gnd_run.sh"), s.gndRun);
-    writeFileSync(join(tmp, "fpv", "fpv_gnd_run.sh"), restoreGndRun(s.gndRun));
-    writeFileSync(join(tmp, "fpv", "vrxmod_new_rtsp.so"), "x");
-    writeFileSync(join(tmp, "fpv", "vrxmod_staged.lst"), "rtsp.so 1\nend\n");
-    writeFileSync(join(tmp, "fpv", "vrxmod_usb_mode.txt"), usbModeFile("rtsp"));
-    for (const n of ["vrxmod_agent", "vrxmod_events.log", "vrxmod_uvc_fault.txt"]) writeFileSync(join(tmp, "fpv", n), "x");
-    writeFileSync(join(tmp, "fpv", "ar_ldy_gnd"), "stock binary");
-    const prefix = RESTORE_PRE.slice(1).join("\n").replace(/\/usrdata\/fpv/g, fpv);
-    sh(prefix, tmp);
-    const left = readdirSync(join(tmp, "fpv")).sort();
+    const fpv = join(tmp, "fpv");
+    const u = fpv.replace(/\\/g, "/");
+    mkdirSync(join(fpv, "uvc"), { recursive: true });
+    mkdirSync(join(fpv, "vrxmod"), { recursive: true });
+    writeFileSync(join(fpv, "vrxmod_stock_gnd_run.sh"), s.gndRun);
+    writeFileSync(join(fpv, "fpv_gnd_run.sh"), restoreGndRun(s.gndRun));
+    for (const n of ["vrxmod_new_agent", "vrxmod_staged.lst", "vrxmod_set_usb_mode.txt", "vrxmod_rtsp.so", "vrxmod_agent"]) writeFileSync(join(fpv, n), "x");
+    for (const n of ["agent", "h264.so", "events.log", "uvc_fault.txt", "usb_mode.txt"]) writeFileSync(join(fpv, "vrxmod", n), "x");
+    writeFileSync(join(fpv, "ar_ldy_gnd"), "stock binary");
+    sh(RESTORE_PRE.slice(1).join("\n").replace(/\/usrdata\/fpv/g, u), tmp);
+    const left = readdirSync(fpv).sort();
     assert(JSON.stringify(left) === JSON.stringify(["ar_ldy_gnd", "fpv_gnd_run.sh"]), left.join());
-    assert(hex(new Uint8Array(readFileSync(join(tmp, "fpv", "fpv_gnd_run.sh")))) === hex(s.gndRun), "fpv_gnd_run.sh is not stock");
+    assert(hex(new Uint8Array(readFileSync(join(fpv, "fpv_gnd_run.sh")))) === hex(s.gndRun), "fpv_gnd_run.sh is not stock");
   });
   await test("restore plan order", () => {
     const r = restorePlan(s);
     assert(r.map((x) => x.path).join() === "/usrdata/fpv/vrxmod_stock_gnd_run.sh,/usrdata/fpv/fpv_gnd_run.sh,/usrdata/fpv/fpv_sync_mp_cfg.sh", "order");
   });
   await test("usb_mode.txt parses with the hook's own pipeline", () => {
-    for (const m of ["both", "uvc", "rtsp", "off"] as const) {
+    for (const m of ["both", "rtsp", "off"] as const) {
       writeFileSync(join(tmp, "usb_mode.txt"), usbModeFile(m));
       const out = sh(`grep -v '^#' usb_mode.txt | tr -cd 'a-zA-Z\\n' | tr 'A-Z' 'a-z' | grep -E '^(both|uvc|rtsp|off)$' | head -1`, tmp).trim();
       assert(out === m, `${m} -> ${out}`);

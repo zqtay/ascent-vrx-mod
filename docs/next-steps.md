@@ -23,18 +23,28 @@
 - **RTSP moves into the agent (decided later the same day).** The agent serves RTSP at the same address from the webcam encoder's ring, so Caddx's RTSP server and `vrxmod_rtsp.so` are no longer needed. Nothing new runs inside the video app, and the DVR doesn't pause. ✅ Built and tested on the device ([network-server.md](network-server.md#rtsp)).
 - **Stays on serial** (no driver needed): Patch, Restore, USB mode, status, the staged install, `vrxmod_dhcpd`, the webcam, the crash safeguard and the logs.
 - **Web app changes, alongside the above:**
-  - default USB mode `uvc`;
+  - the USB modes become 3 (decided after RTSP moved into the agent; the earlier idea of `uvc` as the default was dropped);
   - the recovery hint points to **Off**, not RTSP only.
 
 **Order:**
 1. ✅ The VRX side (`vrxmod_agent` version 3 with RTSP, `tools/vrx_http.py`). Tested on the device from `/tmp` without installing, 2026-11-24 ([results](network-server.md#measured-on-the-vrx-2026-11-24)).
-2. The web app:
-   - read `http_token` from the status;
-   - show the terminal (xterm.js) and the video (WebCodecs) when the network link is up;
-   - drop the telnet option;
-   - **stop installing `vrxmod_rtsp.so`** (and have Patch delete it), so port 554 goes to the agent;
-   - **preload `vrxmod_h264.so` in `rtsp` mode too**: the agent's RTSP needs the encoder. `rtsp` then means "the video encoder runs, the webcam is not in the USB gadget";
-   - new defaults and texts as above.
+2. ✅ The web app (2026-11-24):
+   - the Live tab, with video (WebCodecs) and a terminal (xterm.js), using the key from the status;
+   - telnet option removed;
+   - `vrxmod_rtsp.so` no longer installed, and deleted by the hook;
+   - the encoder is preloaded in `rtsp` mode too;
+   - 3 USB modes (`both` = webcam + network video, `rtsp` = network video only, `off`; an old `uvc` counts as `both`);
+   - the mod in its own folder `/usrdata/fpv/vrxmod/`, with older flat installs migrated;
+   - recovery hint → Off.
+
+   Tested: the boot hook in simulation (sh, dash); the UI in Edge, with the Live tab against the agent on the VRX (video 30 fps, first picture after 0.23 s; terminal).
+3. ✅ **On the device (2026-11-24):** patched with the new app over the old flat install, then power-cycled.
+   - **Migration:** the hook moved the old files into `vrxmod/` and installed the upload. It removed the Caddx RTSP launcher and telnet.
+   - **At boot:** the agent, DHCP and the webcam started, with the agent on 8080 and 554.
+   - **Checks:** `test_on_device.py` passed all 30, including RTSP on port 554 (ffmpeg TCP/UDP about 30 fps; VLC on `rtsp://192.168.3.102/live.ch01`).
+
+   Not yet on the device: Restore, and the webcam crash safeguard (it needs a streamer crash, which takes USB down until a power-cycle).
+4. **Measure later:** the load with RTSP served by the agent (with and without the DVR recording), to update [performance.md](performance.md). Keep air-unit-on time short: it overheats.
 
 ## 2. Hardening and cleanup
 

@@ -102,11 +102,11 @@ None of the updater's commands returns file contents. `0x3c` returns fixed strin
    - from the boot hook's `/tmp/vrxmod/state`: boot number, USB mode setting and the mode running this boot, safeguard state, `LD_PRELOAD`;
    - process IDs of `ar_ldy_gnd`, `vrxmod_uvc_stream`, `vrxmod_dhcpd`, `telnetd` and `ar_fpv_upgrade`;
    - RTSP listening and client count (port 554, from `/proc/net/tcp`);
-   - whether the webcam is in the USB gadget, free memory and load;
+   - whether the webcam is in the USB gadget; free memory (`mem_available_kb`); CPU use over the last 10 s (`cpu_busy`, percent of all cores together, with `cpu_window` and `cpu_cores`; agent version 3 and later). The load average (`loadavg`) is reported too, but on the VRX it reads about 2.4 even when idle, because some Artosyn driver threads (NPU, `fusion_server`) always wait inside their drivers, and Linux counts those;
    - the network server: `http_port`, `http_listening` and `http_token` (agent version 2 and later);
    - who serves RTSP: `rtsp_server` (`agent`, `caddx` or `none`) and `rtsp_port` (version 3 and later).
 
-   `status` adds `vrxmod_uvc_fault.txt` and `vrxmod_usb_mode.txt`. `dump` also adds `vrxmod_events.log` and every log in `/tmp/vrxmod`.
+   `status` adds `uvc_fault.txt` and `usb_mode.txt` (from `/usrdata/fpv/vrxmod`). `dump` also adds `events.log` and every log in `/tmp/vrxmod`.
 
 Over serial, the agent reads only that fixed list of files. It also:
 - cuts the RAM logs back to their newest 48 KB once they pass 96 KB;

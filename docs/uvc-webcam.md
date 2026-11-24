@@ -80,13 +80,22 @@ Boot sequence: `fpv_gnd_run.sh` reads `usb_mode.txt` (RTSP preload only for `bot
 
 **Failure policy (manual install):** if `uvc_stream` ever exits, `uvc_start.sh` only logs it. The goggles are unaffected, and USB stays down until the next power cycle (quirk 2). **Recovery if USB misbehaves:** put `rtsp` in `usb_mode.txt` with a card reader and power-cycle.
 
-**Crash safeguard (web-app install):** [`vrxmod_uvc_start.sh`](../tools/uvc/vrxmod_uvc_start.sh) handles a streamer exit differently:
-- It writes `/usrdata/fpv/vrxmod_uvc_fault.txt`: first line `disabled`, then `boot=`, `rc=`, `uptime=` and the last lines of the webcam and encoder logs. It also adds a line to `vrxmod_events.log`.
-- While the flag says `disabled`, the boot hook skips the webcam: `both` runs as `rtsp` and `uvc` as `off`, and the encoder library isn't preloaded. Serial therefore stays reachable from the next power-on, without the SD card.
-- The web app shows the crash on connect. Its **Re-enable webcam** button overwrites the flag with `cleared`, which the hook deletes at the next power-on. Installing a new patch also clears the flag.
+**Web-app install:**
+- **Where it lives:** the webcam files are in `/usrdata/fpv/vrxmod/` (`uvc_stream`, `uvc_gadget.sh`, `uvc_start.sh` from [`vrxmod_uvc_start.sh`](../tools/uvc/vrxmod_uvc_start.sh)).
+- **USB modes:**
+  - `both` (default): webcam in USB plus network video;
+  - `rtsp`: network video only, no webcam in USB;
+  - `off`.
+
+  The encoder library is preloaded in `both` and `rtsp`, because RTSP and the Live tab read the same ring.
+
+**Crash safeguard (web-app install):** the start script handles a streamer exit differently from the manual install:
+- It writes `/usrdata/fpv/vrxmod/uvc_fault.txt`: first line `disabled`, then `boot=`, `rc=`, `uptime=` and the last lines of the webcam and encoder logs. It also adds a line to `vrxmod/events.log`.
+- While the flag says `disabled`, the boot hook skips the webcam: `both` runs as `rtsp`, so network video keeps working. Serial therefore stays reachable from the next power-on, without the SD card.
+- The web app shows the crash on connect. Its **Re-enable webcam** button uploads `cleared`, which the hook moves over the flag and deletes at the next power-on. Installing a new patch also clears the flag.
 - A stop by `SIGTERM`, `SIGHUP` or `SIGINT` (exit codes 143, 129, 130; for example a reboot, or `kill` over telnet) is not treated as a crash.
 
-The logs are in `/tmp/vrxmod/uvc.log` and `h264.log`. The web app's Status tab reads them through `vrxmod_agent` (see [upgrade-serial-protocol.md](upgrade-serial-protocol.md#reading-back-the-mods-status-agent)).
+The logs are in `/tmp/vrxmod/uvc.log` and `h264.log`. The web app's Status tab reads them through the mod's agent (see [upgrade-serial-protocol.md](upgrade-serial-protocol.md#reading-back-the-mods-status-agent)).
 
 Bench harness (development only, not started automatically): files on the SD card in `/usrdata/record/uvc/` (`uvc_run.sh` with the 20 s watchdog `-w` and reboot-on-fail, test frames, logs).
 

@@ -10,16 +10,18 @@ const here = dirname(fileURLToPath(import.meta.url));
 const tools = resolve(here, "../../tools");
 const out = resolve(here, "../src/core/payload.gen.ts");
 
-/** name on the VRX (in /usrdata/fpv), source file, optional text transform */
+/**
+ * name on the VRX (in /usrdata/fpv/vrxmod/), source file, optional text transform.
+ * No RTSP launcher (tools/rtsp_start) any more: the agent serves RTSP itself.
+ */
 const FILES = [
-  { name: "vrxmod_rtsp.so", src: "rtsp_start/librtsp_start.so", what: "RTSP launcher" },
-  { name: "vrxmod_h264.so", src: "uvc/libvrx_jpeg.so", what: "Webcam encoder" },
-  { name: "vrxmod_dhcpd", src: "vrx_dhcpd/vrx_dhcpd", what: "DHCP server" },
-  { name: "vrxmod_agent", src: "vrxmod_agent/vrxmod_agent", what: "Status agent (answers the Status tab)" },
-  { name: "vrxmod_uvc_stream", src: "uvc/uvc_stream", what: "Webcam streamer" },
-  { name: "vrxmod_uvc_gadget.sh", src: "uvc/uvc_gadget_on.sh", what: "Webcam USB setup" },
-  // the web-app version of the start script: vrxmod_* names, logs in /tmp/vrxmod, crash safeguard
-  { name: "vrxmod_uvc_start.sh", src: "uvc/vrxmod_uvc_start.sh", what: "Webcam start script + crash safeguard" },
+  { name: "agent", src: "vrxmod_agent/vrxmod_agent", what: "Agent: status over serial, network server (Live tab, RTSP)" },
+  { name: "h264.so", src: "uvc/libvrx_jpeg.so", what: "Video encoder library (webcam, RTSP, Live video)" },
+  { name: "dhcpd", src: "vrx_dhcpd/vrx_dhcpd", what: "DHCP server for the USB network" },
+  { name: "uvc_stream", src: "uvc/uvc_stream", what: "Webcam streamer" },
+  { name: "uvc_gadget.sh", src: "uvc/uvc_gadget_on.sh", what: "Webcam USB setup" },
+  // the web-app version of the start script: paths in /usrdata/fpv/vrxmod, logs in /tmp/vrxmod, crash safeguard
+  { name: "uvc_start.sh", src: "uvc/vrxmod_uvc_start.sh", what: "Webcam start script + crash safeguard" },
 ];
 
 const entries = FILES.map((f) => {

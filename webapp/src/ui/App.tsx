@@ -12,9 +12,10 @@ import { RunView, type RunState } from "./RunView";
 import { LogView, type LogLine } from "./LogView";
 import { Guide, type GuideTab } from "./Guide";
 import { StatusPanel, type AgentState } from "./StatusPanel";
+import { LivePanel } from "./LivePanel";
 import { NoAgentError, queryAgent, type AgentCommand } from "../core/agent";
 
-type Tab = "patch" | "restore" | "mode" | "status";
+type Tab = "patch" | "restore" | "mode" | "status" | "live";
 const NO_AGENT: AgentState = { reply: null, error: null, noAgent: false, loading: false };
 const SETTLE_SECONDS = 60;
 
@@ -31,12 +32,21 @@ export default function App() {
     setView(v);
     window.scrollTo(0, 0);
   };
+  /** section of the guide to scroll to when it opens (null: the top) */
+  const [guideFocus, setGuideFocus] = useState<string | null>(null);
   const howConnect = () => {
     setGuideTab("connection");
+    setGuideFocus(null);
+    showView("guide");
+  };
+  const howNetwork = () => {
+    setGuideTab("connection");
+    setGuideFocus("usb-network");
     showView("guide");
   };
   const howPatch = () => {
     setGuideTab("patch");
+    setGuideFocus(null);
     showView("guide");
   };
   const [run, setRun] = useState<RunState | null>(null);
@@ -199,14 +209,14 @@ export default function App() {
         </div>
       )}
 
-      {view === "guide" && <Guide tab={guideTab} onTab={setGuideTab} onBack={() => showView("app")} />}
+      {view === "guide" && <Guide tab={guideTab} onTab={setGuideTab} onBack={() => showView("app")} focus={guideFocus} />}
 
       {/* hidden, not unmounted, while the guide shows: keeps the connection, options and a running upload */}
       <div className="layout" hidden={view !== "app"}>
         <div className="main-col">
           <div className="setup">
             <ConnectCard transport={transport} info={info} versionOk={versionOk} busy={busy} onConnect={connect} onDisconnect={disconnect} onHelp={howConnect} />
-            <FirmwareCard notNeeded={tab === "mode" || tab === "status"} firmware={firmware} error={fwError} loading={fwLoading} busy={busy} onPick={pickFirmware} />
+            <FirmwareCard notNeeded={tab === "mode" || tab === "status" || tab === "live"} firmware={firmware} error={fwError} loading={fwLoading} busy={busy} onPick={pickFirmware} />
           </div>
 
           {webcamFault && tab !== "status" && (
@@ -227,6 +237,7 @@ export default function App() {
                 ["restore", "Restore"],
                 ["mode", "USB mode"],
                 ["status", "Status"],
+                ["live", "Live"],
               ] as [Tab, string][]
             ).map(([id, label]) => (
               <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? "tab active" : "tab"} onClick={() => setTab(id)} disabled={busy}>
@@ -252,6 +263,9 @@ export default function App() {
                 onHow={howPatch}
               />
             )}
+            {tab === "live" && (
+              <LivePanel status={agent.reply?.status} connected={!!transport} onRefresh={() => query("status")} canRefresh={canQuery} onHowNetwork={howNetwork} />
+            )}
           </main>
         </div>
 
@@ -263,7 +277,7 @@ export default function App() {
 
       <footer className="foot">
         <p>
-          Runs offline. Writes only to <code>/usrdata/fpv</code> in the VRX's internal flash (status requests go to RAM); never flashes firmware.
+          Runs offline. Writes only to <code>/usrdata/fpv</code> in the VRX's internal flash (status requests go to RAM); never flashes firmware. The Live tab talks to the mod over the USB network.
         </p>
         <p className="disclaimer">
           <b>Disclaimer:</b> unofficial project, not affiliated with or endorsed by Caddx or Artosyn. Modifying your VRX may void its warranty and could

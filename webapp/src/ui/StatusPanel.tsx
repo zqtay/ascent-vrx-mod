@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { AgentReply } from "../core/agent";
-import { AGENT_REQUEST, RAM_LOGS, reenableWebcamStep, USB_MODES, type WriteStep } from "../core/recipes";
+import { AGENT_REQUEST, MOD_DIR, RAM_LOGS, reenableWebcamStep, usbModeTitle, type WriteStep } from "../core/recipes";
 
 export interface AgentState {
   reply: AgentReply | null;
@@ -26,17 +26,16 @@ interface Props {
 const LOGS: [string, string][] = [
   ["status", "Live state, as the agent sees it now"],
   ["boot.log", "Boot hook: install, USB mode, safeguard"],
-  ["agent.log", "Agent: processes starting and exiting"],
+  ["agent.log", "Agent: processes, network server, RTSP viewers"],
   ["uvc.log", "Webcam start script and streamer"],
-  ["h264.log", "Webcam encoder inside ar_ldy_gnd"],
-  ["rtsp.log", "RTSP launcher"],
+  ["h264.log", "Video encoder inside ar_ldy_gnd"],
   ["dhcpd.log", "DHCP server"],
-  ["vrxmod_events.log", "Event log in flash: every boot, installs, crashes"],
-  ["vrxmod_uvc_fault.txt", "Webcam safeguard flag"],
-  ["vrxmod_usb_mode.txt", "USB mode setting"],
+  ["events.log", "Event log in flash: every boot, installs, crashes"],
+  ["uvc_fault.txt", "Webcam safeguard flag"],
+  ["usb_mode.txt", "USB mode setting"],
 ];
 
-const modeTitle = (m: string | undefined) => USB_MODES.find((x) => x.mode === m)?.title ?? m ?? "?";
+const modeTitle = usbModeTitle;
 const running = (pid: string | undefined) => (pid && pid !== "0" ? <span className="good">running</span> : <span className="muted">not running</span>);
 
 function uptimeText(s: string | undefined) {
@@ -92,7 +91,7 @@ export function StatusPanel({ agent, connected, canQuery, canWrite, blocked, onQ
             The webcam streamer exited{fault.rc ? ` (exit code ${fault.rc})` : ""}
             {fault.boot ? ` on boot ${fault.boot}` : ""}
             {fault.uptime ? `, ${uptimeText(fault.uptime)} after power-on` : ""}. That takes all of USB down until a power-cycle, so the VRX now skips the
-            webcam at power-on and the serial port stays reachable. {s.usb_mode === "both" ? "Webcam + RTSP runs as RTSP only." : ""}
+            webcam at power-on and the serial port stays reachable. Webcam + network video runs as Network video only.
           </p>
           <p className="small muted">
             Save the logs first if you want to report it. Re-enabling tries the webcam again at the next power-on; if it crashes again, the safeguard
@@ -131,7 +130,7 @@ export function StatusPanel({ agent, connected, canQuery, canWrite, blocked, onQ
           </dd>
           <dt>Webcam</dt>
           <dd>
-            {s.usb_mode_run === "both" || s.usb_mode_run === "uvc" ? (
+            {s.usb_mode_run === "both" ? (
               <>
                 streamer {running(s.proc_uvc_stream)}
                 {s.webcam_in_usb === "1" ? " · in the USB device" : ""}
@@ -144,25 +143,39 @@ export function StatusPanel({ agent, connected, canQuery, canWrite, blocked, onQ
           <dd>
             {s.rtsp_listening === "1" ? (
               <>
-                <span className="good">listening</span> · {s.rtsp_clients ?? 0} viewer{s.rtsp_clients === "1" ? "" : "s"}
+                <span className="good">listening</span>
+                {s.rtsp_server === "caddx" ? " (Caddx's server, from an older patch)" : ""} · {s.rtsp_clients ?? 0} viewer
+                {s.rtsp_clients === "1" ? "" : "s"}
               </>
-            ) : s.usb_mode_run === "both" || s.usb_mode_run === "rtsp" ? (
-              <span className="muted">not listening yet</span>
             ) : (
-              <span className="muted">off</span>
+              <span className="muted">not listening yet</span>
             )}
+            {s.usb_mode_run === "off" && <span className="muted"> · no video in USB mode Off</span>}
+          </dd>
+          <dt>Network server</dt>
+          <dd>
+            {s.http_listening === "1" ? <span className="good">listening</span> : s.http_port ? <span className="muted">not listening yet</span> : <span className="muted">not in this version</span>}
+            {" "}· DHCP {running(s.proc_dhcpd)}
+            {s.proc_telnetd && s.proc_telnetd !== "0" && <span className="muted"> · telnet from an older patch (Patch removes it)</span>}
           </dd>
           <dt>Video app</dt>
           <dd>ar_ldy_gnd {running(s.proc_ar_ldy_gnd)}</dd>
-          <dt>DHCP · Telnet</dt>
-          <dd>
-            {running(s.proc_dhcpd)} · {running(s.proc_telnetd)}
-          </dd>
           {s.mem_available_kb && (
             <>
               <dt>System</dt>
               <dd>
-                {Math.round(Number(s.mem_available_kb) / 1024)} MB free · load {s.loadavg ?? "?"}
+                {Math.round(Number(s.mem_available_kb) / 1024)} MB free ·{" "}
+                {s.cpu_busy !== undefined ? (
+                  // real CPU use; the load average reads ~2.4 even when idle (driver threads that wait)
+                  <>
+                    CPU {s.cpu_busy}%{" "}
+                    <span className="muted">
+                      (last {s.cpu_window ?? 10} s, {s.cpu_cores ?? 2} cores together)
+                    </span>
+                  </>
+                ) : (
+                  <>load {s.loadavg ?? "?"}</>
+                )}
               </dd>
             </>
           )}
@@ -191,7 +204,7 @@ export function StatusPanel({ agent, connected, canQuery, canWrite, blocked, onQ
             </p>
           )}
           <p className="small muted">
-            Logs in <code>{RAM_LOGS}</code> are in RAM and start fresh at every power-on; the event log and the safeguard flag are kept in flash.{" "}
+            Logs in <code>{RAM_LOGS}</code> are in RAM and start fresh at every power-on; the event log and the safeguard flag are kept in flash, in <code>{MOD_DIR}</code>.{" "}
             <button className="link" onClick={onHow}>
               More → How it works
             </button>
