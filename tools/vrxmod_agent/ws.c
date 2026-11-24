@@ -96,6 +96,7 @@ int ws_parse(ws_conn *w, ws_handler on, void *ctx)
         for (size_t i = 0; i < len; i++) d[i] ^= key[i & 3];
         if (op == WS_CLOSE) { /* answer with a close (echoing the status code), then end */
             ws_send(w->fd, WS_CLOSE, d, len >= 2 ? 2 : 0);
+            w->close_sent = 1;
             return -1;
         }
         if (op == WS_PING) ws_send(w->fd, WS_PONG, d, (size_t)len);
@@ -117,6 +118,7 @@ int ws_pump(ws_conn *w, ws_handler on, void *ctx)
 
 void ws_finish(ws_conn *w)
 {
-    ws_send(w->fd, WS_CLOSE, "\x03\xe8", 2); /* status 1000: normal closure */
+    /* a second close frame is a protocol error (browsers report "Close received after close") */
+    if (!w->close_sent) ws_send(w->fd, WS_CLOSE, "\x03\xe8", 2); /* status 1000: normal closure */
     free(w);
 }

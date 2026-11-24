@@ -33,8 +33,8 @@ struct proc {
 };
 static struct proc procs[] = {
     {"ar_ldy_gnd", "ar_ldy_gnd", 0},      /* Caddx video app: decoder, display, DVR */
-    {"vrxmod_uvc_stre", "uvc_stream", 0}, /* webcam streamer */
-    {"vrxmod_dhcpd", "dhcpd", 0},         /* DHCP server on the USB network */
+    {"uvc_stream", "uvc_stream", 0},     /* webcam streamer */
+    {"dhcpd", "dhcpd", 0},               /* DHCP server on the USB network */
     {"telnetd", "telnetd", 0},            /* optional telnet shell */
     {"ar_fpv_upgrade", "ar_fpv_upgrade", 0}, /* Caddx updater on the serial port */
 };
@@ -108,7 +108,57 @@ static void rtsp_state(int *listening, int *clients)
     fclose(f);
 }
 
-/* Appends free memory (MemAvailable) and the load averages. */
+/* ---- CPU use ----
+ *
+ * The load average misleads on the VRX: Artosyn's NPU threads and fusion_server wait inside
+ * their drivers all the time, and Linux counts such waiting tasks in the load, so it sits at
+ * about 2.4 even when the CPU is nearly idle. Real use comes from /proc/stat: its first line
+ * counts, for all cores together, the time spent busy and idle since boot (in 10 ms ticks).
+ * The main loop takes a sample every second (cpu_sample); the status reports the busy share
+ * between the newest sample and one CPU_WINDOW seconds older. */
+
+#define CPU_WINDOW 10 /* seconds averaged */
+
+struct cpu_ticks { uint64_t busy, total; };
+static struct cpu_ticks cpu_hist[CPU_WINDOW + 1]; /* ring of the last samples */
+static int cpu_count, cpu_next;                    /* samples stored, where the next one goes */
+
+/* Reads the all-cores line of /proc/stat. Returns 0 or -1. */
+static int read_cpu(struct cpu_ticks *t)
+{
+    unsigned long long v[8] = {0}; /* user nice system idle iowait irq softirq steal */
+    FILE *f = fopen("/proc/stat", "r");
+    if (!f) return -1;
+    int n = fscanf(f, "cpu %llu %llu %llu %llu %llu %llu %llu %llu", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6], &v[7]);
+    fclose(f);
+    if (n < 4) return -1;
+    uint64_t idle = v[3] + v[4]; /* waiting for I/O counts as idle: the CPU could run something else */
+    t->busy = v[0] + v[1] + v[2] + v[5] + v[6] + v[7];
+    t->total = t->busy + idle;
+    return 0;
+}
+
+void cpu_sample(void)
+{
+    if (read_cpu(&cpu_hist[cpu_next]) < 0) return;
+    cpu_next = (cpu_next + 1) % (CPU_WINDOW + 1);
+    if (cpu_count < CPU_WINDOW + 1) cpu_count++;
+}
+
+/* Appends "cpu_busy=<percent of all cores>" and "cpu_window=<seconds>", if two samples exist. */
+static void cpu_use(buf_t *b)
+{
+    if (cpu_count < 2) return;
+    const struct cpu_ticks *newest = &cpu_hist[(cpu_next + CPU_WINDOW) % (CPU_WINDOW + 1)];
+    const struct cpu_ticks *oldest = &cpu_hist[cpu_count <= CPU_WINDOW ? 0 : cpu_next];
+    uint64_t total = newest->total - oldest->total;
+    if (!total) return;
+    unsigned pct = (unsigned)((newest->busy - oldest->busy) * 100 + total / 2) / (unsigned)total;
+    long cores = sysconf(_SC_NPROCESSORS_ONLN);
+    buf_printf(b, "cpu_busy=%u\ncpu_window=%d\ncpu_cores=%ld\n", pct, cpu_count - 1, cores > 0 ? cores : 1);
+}
+
+/* Appends free memory (MemAvailable), CPU use and the load averages. */
 static void meminfo(buf_t *b)
 {
     FILE *f = fopen("/proc/meminfo", "r");
@@ -118,7 +168,8 @@ static void meminfo(buf_t *b)
     while (fgets(line, sizeof(line), f))
         if (sscanf(line, "MemAvailable: %ld", &v) == 1) buf_printf(b, "mem_available_kb=%ld\n", v);
     fclose(f);
-    f = fopen("/proc/loadavg", "r");
+    cpu_use(b);
+    f = fopen("/proc/loadavg", "r"); /* kept for reference; see the note on CPU use above */
     if (f) {
         char a[16], b5[16], c[16];
         if (fscanf(f, "%15s %15s %15s", a, b5, c) == 3) buf_printf(b, "loadavg=%s %s %s\n", a, b5, c);
@@ -180,8 +231,8 @@ void reply_build(const char *cmd, buf_t *out)
     buf_free(&st);
 
     char path[256];
-    static const char *flash[] = {"vrxmod_uvc_fault.txt", "vrxmod_usb_mode.txt", "vrxmod_events.log"};
-    static const char *ram[] = {"boot.log", "agent.log", "uvc.log", "h264.log", "rtsp.log", "dhcpd.log"};
+    static const char *flash[] = {"uvc_fault.txt", "usb_mode.txt", "events.log"}; /* in mod_dir */
+    static const char *ram[] = {"boot.log", "agent.log", "uvc.log", "h264.log", "dhcpd.log"};      /* in ram_dir */
     for (size_t i = 0; i < sizeof(flash) / sizeof(flash[0]); i++) {
         if (!strcmp(cmd, "status") && i == 2) break; /* status: fault flag + mode only */
         snprintf(path, sizeof(path), "%s/%s", cfg.mod_dir, flash[i]);

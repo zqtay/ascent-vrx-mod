@@ -23,7 +23,7 @@
 #include "../uvc/vrx_shm.h"
 
 struct agent_config cfg = {
-    .mod_dir = "/usrdata/fpv",
+    .mod_dir = "/usrdata/fpv/vrxmod",
     .ram_dir = "/tmp/vrxmod",
     .req = "/tmp/vrxmod_req",
     .tty = "/dev/ttyGS0",
@@ -72,6 +72,7 @@ int main(void)
     token_create();
     log_msg("vrxmod_agent %s started (pid %d)", AGENT_VERSION, (int)getpid());
     procs_watch(1, 1);
+    cpu_sample();
     if (serial_watch_init() < 0) log_msg("inotify unavailable: checking for requests every 200 ms");
 
     int64_t last_watch = mono_ms(), last_full = last_watch, last_trim = 0;
@@ -104,6 +105,7 @@ int main(void)
             int full = now - last_full >= 10000; /* full /proc rescan every 10 s */
             if (full) last_full = now;
             procs_watch(full, 0);
+            cpu_sample(); /* for the status's CPU use (last 10 s) */
             check_req = 1; /* safety net: look for a request once a second anyway (one stat) */
         }
         if (check_req) serial_check_request();

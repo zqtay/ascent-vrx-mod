@@ -1,6 +1,6 @@
 # vrxmod_agent
 
-The helper program of the Ascent VRX USB Mod (web-app install). The boot hook in `fpv_gnd_run.sh` starts it once per boot as root; it runs until power-off. On the VRX it is `/usrdata/fpv/vrxmod_agent`.
+The helper program of the Ascent VRX USB Mod (web-app install). The boot hook in `fpv_gnd_run.sh` starts it once per boot as root; it runs until power-off. On the VRX it is `/usrdata/fpv/vrxmod/agent`.
 
 ## What it does
 

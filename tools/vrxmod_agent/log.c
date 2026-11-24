@@ -3,7 +3,7 @@
  *
  * The RAM logs in /tmp/vrxmod are written by several programs of the mod: the boot hook
  * (boot.log), the webcam start script and streamer (uvc.log), the H.264 library in ar_ldy_gnd
- * (h264.log), the RTSP library (rtsp.log), the DHCP server (dhcpd.log) and this agent. /tmp is
+ * (h264.log), the DHCP server (dhcpd.log) and this agent (agent.log, including RTSP). /tmp is
  * RAM, so the agent keeps each of them small. All writers append (O_APPEND), which is what
  * makes trimming in place safe: after the file is cut, they simply continue at the new end.
  */

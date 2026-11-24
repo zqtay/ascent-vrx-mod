@@ -61,7 +61,9 @@ static void init_servers(void)
 /* Port 554 belongs to Caddx's own RTSP server while the older install's launcher
  * (vrxmod_rtsp.so) is preloaded into ar_ldy_gnd. Then the agent leaves the port alone.
  * The boot hook records the preloaded libraries in /tmp/vrxmod/state ("preload="); until that
- * file exists, the launcher being installed counts as loaded (the hook may still load it). */
+ * file exists, the launcher being installed counts as loaded (the hook may still load it). Older
+ * installs kept their files directly in /usrdata/fpv, the folder above mod_dir, so that is where
+ * the launcher would be (the current hook deletes it). */
 static int rtsp_allowed(void)
 {
     if (cfg.rtsp_forced) return 1;
@@ -71,7 +73,7 @@ static int rtsp_allowed(void)
     int caddx;
     if (read_tail(path, 4096, &st) >= 0) caddx = st.p && strstr(st.p, "vrxmod_rtsp.so") != NULL;
     else {
-        snprintf(path, sizeof(path), "%s/vrxmod_rtsp.so", cfg.mod_dir);
+        snprintf(path, sizeof(path), "%s/../vrxmod_rtsp.so", cfg.mod_dir);
         caddx = access(path, F_OK) == 0;
     }
     buf_free(&st);

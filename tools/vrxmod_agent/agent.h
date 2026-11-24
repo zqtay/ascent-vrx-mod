@@ -35,7 +35,7 @@
  * (VRXMOD_VM and VRXMOD_VL are named after the boot hook's shell variables $VM and $VL, which
  * hold the same two folders.) */
 struct agent_config {
-    const char *mod_dir; /* the mod's files in flash            /usrdata/fpv      [VRXMOD_VM]  */
+    const char *mod_dir; /* the mod's files in flash      /usrdata/fpv/vrxmod   [VRXMOD_VM]  */
     const char *ram_dir; /* RAM folder: logs, state, token, lock /tmp/vrxmod      [VRXMOD_VL]  */
     const char *req; /* serial request file (uploaded by app)   /tmp/vrxmod_req   [VRXMOD_REQ] */
     const char *tty; /* serial port the Caddx updater uses      /dev/ttyGS0       [VRXMOD_TTY] */
@@ -119,8 +119,12 @@ void logs_trim(void);
  * first = 1 on the first call: logs "running" instead of "started". */
 void procs_watch(int full, int first);
 
+/* Takes a CPU-time sample from /proc/stat. Call once a second from the main loop: the status
+ * reports the share of time the cores were busy over the last 10 s ("cpu_busy="). */
+void cpu_sample(void);
+
 /* Appends the status as key=value lines (agent version, uptime, boot hook state, process IDs,
- * RTSP, webcam, network server and token, memory). */
+ * RTSP, webcam, network server and token, memory, CPU use). */
 void status_build(buf_t *out);
 
 /* Builds the reply payload for "status" or "dump": a sequence of

@@ -73,6 +73,7 @@ enum { WS_TEXT = 1, WS_BINARY = 2, WS_CLOSE = 8, WS_PING = 9, WS_PONG = 10 }; /*
  * about 256 KB (e.g. a large paste into the terminal). */
 typedef struct {
     int fd;
+    int close_sent;          /* our close frame went out (only one is allowed) */
     size_t n;                /* bytes waiting in b */
     uint8_t b[256 * 1024 + 16];
 } ws_conn;
@@ -96,7 +97,7 @@ int ws_pump(ws_conn *w, ws_handler on, void *ctx);
 /* Sends one unfragmented frame. Returns 0 or -1. */
 int ws_send(int fd, int opcode, const void *data, size_t n);
 
-/* Sends a normal close frame (1000) and frees w. */
+/* Sends a normal close frame (1000), unless the client's close was already answered, and frees w. */
 void ws_finish(ws_conn *w);
 
 #endif
