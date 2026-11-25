@@ -6,7 +6,7 @@ Notes from reverse engineering the Caddx Ascent ground unit (VRX) firmware `Asce
 
 The docs are in two folders:
 - **[stock/](#stock-firmware-stock)**: the Caddx firmware as shipped: its format, architecture, protocols, behaviour and quirks.
-- **[mod/](#the-mod-mod)**: everything about our mod: what it installs, how it works, how it was tested.
+- **[mods/](#the-mod-mods)**: everything about our mod: what it installs, how it works, how it was tested.
 
 ## Current status (2026-11-25)
 
@@ -34,19 +34,19 @@ The docs are in two folders:
 | [usb-gadget.md](stock/usb-gadget.md) | USB gadget setup, the USB controller's endpoint/FIFO limits, the Artosyn UVC driver's quirks |
 | [open-questions.md](stock/open-questions.md) | What isn't known yet (signature, root password, unknown ports, …) |
 
-## The mod (`mod/`)
+## The mod (`mods/`)
 
 | File | Contents |
 |---|---|
-| [device-modifications.md](mod/device-modifications.md) | Every file the web app installs or the mod creates, and how to revert to stock |
-| [agent.md](mod/agent.md) | The agent: serial status, the key-protected HTTP/WebSocket API (Live tab), RTSP, measurements, the `vrx_http.py` client |
-| [webcam.md](mod/webcam.md) | The USB webcam: architecture, files, crash safeguard and its test, host compatibility |
-| [performance.md](mod/performance.md) | CPU, codec, USB and temperature measurements |
-| [phone-streaming.md](mod/phone-streaming.md) | The RTSP-over-RNDIS attempt on an Android phone and the DHCP server |
-| [manual-install.md](mod/manual-install.md) | History: the telnet shell, the RTSP launcher and the hand-installed webcam, before the web app |
-| [next-steps.md](mod/next-steps.md) | Plans, decisions and what's left |
+| [device-modifications.md](mods/device-modifications.md) | Every file the web app installs or the mod creates, and how to revert to stock |
+| [agent.md](mods/agent.md) | The agent: serial status, the key-protected HTTP/WebSocket API (Live tab), RTSP, measurements, the `vrx_http.py` client |
+| [webcam.md](mods/webcam.md) | The USB webcam: architecture, files, crash safeguard and its test, host compatibility |
+| [performance.md](mods/performance.md) | CPU, codec, USB and temperature measurements |
+| [phone-streaming.md](mods/phone-streaming.md) | The RTSP-over-RNDIS attempt on an Android phone and the DHCP server |
+| [manual-install.md](mods/manual-install.md) | History: the telnet shell, the RTSP launcher and the hand-installed webcam, before the web app |
+| [next-steps.md](mods/next-steps.md) | Plans, decisions and what's left |
 
-Shared: [tooling.md](tooling.md): the Python environment, the PC's network setup, and every script in `tools/`.
+Shared: [tooling.md](tooling.md): the Python environment, the PC's network setup, every script in `tools/` (PC side), and the mod's VRX code in [`mods/`](../mods/README.md).
 
 ## Quick start
 
@@ -61,6 +61,6 @@ To modify a VRX, use the [web app](../webapp/README.md). It needs only Chrome or
 ## Safety summary
 
 - Nothing in the boot chain is modified: the bootloader, kernel, root filesystem and signed partitions stay stock.
-- All changes are in the writable `/usrdata` partition in internal flash ([mod/device-modifications.md](mod/device-modifications.md)), and the web app's Restore reverts them.
+- All changes are in the writable `/usrdata` partition in internal flash ([mods/device-modifications.md](mods/device-modifications.md)), and the web app's Restore reverts them.
 - A stock Caddx firmware update rewrites `/usrdata` and removes the mod.
 - The mod's only code inside the Caddx video app is the small encoder library (frame tap); a crash there would stop the goggle video until a power-cycle. Webcam, RTSP and the agent run as separate programs. A long bench test (over 30 minutes) is still to do.

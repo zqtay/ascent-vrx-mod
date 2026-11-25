@@ -1,6 +1,6 @@
 # The agent (`vrxmod/agent`): serial status, network server, RTSP
 
-The mod's helper program, [`tools/vrxmod_agent/`](../../tools/vrxmod_agent/README.md) (source files, process model, build). The boot hook starts it at every boot as `/usrdata/fpv/vrxmod/agent`. It has three ways in:
+The mod's helper program, [`mods/agent/`](../../mods/agent/README.md) (source files, process model, build). The boot hook starts it at every boot as `/usrdata/fpv/vrxmod/agent`. It has three ways in:
 
 | Channel | Address | For |
 |---|---|---|
@@ -82,7 +82,7 @@ flowchart LR
 
 ## RTSP
 
-The agent's RTSP server ([`rtsp.c`](../../tools/vrxmod_agent/rtsp.c)) replaces Caddx's built-in one ([rtsp-server.md](../stock/rtsp-server.md)). Same address (`rtsp://192.168.3.102/live.ch01`; any path works), different source:
+The agent's RTSP server ([`rtsp.c`](../../mods/agent/rtsp.c)) replaces Caddx's built-in one ([rtsp-server.md](../stock/rtsp-server.md)). Same address (`rtsp://192.168.3.102/live.ch01`; any path works), different source:
 
 | | Caddx's server | The agent's server |
 |---|---|---|
@@ -138,7 +138,7 @@ python tools/vrx_http.py video out.h264 10         # 10 s of the encoder's H.264
 
 It needs `pyserial` for the key, and the COM port free at that moment (disconnect the web app first). When the VRX refuses a cached key (after a reboot), it reads a new one over serial. The cache avoids repeating the upload.
 
-To check every function of a running agent: `python tools/vrxmod_agent/test_on_device.py` (30 checks; RTSP needs ffmpeg, e.g. `pip install imageio-ffmpeg`).
+To check every function of a running agent: `python mods/agent/test_on_device.py` (30 checks; RTSP needs ffmpeg, e.g. `pip install imageio-ffmpeg`).
 
 ## Running it by hand (testing)
 

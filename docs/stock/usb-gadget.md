@@ -1,6 +1,6 @@
 # USB gadget, controller limits and the Artosyn UVC driver
 
-The VRX is a USB device (gadget). This page collects how the stock firmware sets it up and the hardware and driver behaviour found while adding a webcam to it ([../mod/webcam.md](../mod/webcam.md)).
+The VRX is a USB device (gadget). This page collects how the stock firmware sets it up and the hardware and driver behaviour found while adding a webcam to it ([../mods/webcam.md](../mods/webcam.md)).
 
 ## Stock configuration
 

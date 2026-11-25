@@ -1,4 +1,4 @@
-// Status and logs from a patched VRX, through the mod's agent (tools/vrxmod_agent).
+// Status and logs from a patched VRX, through the mod's agent (mods/agent).
 //
 // The Caddx updater on the serial port can only write files, so the app uploads a request to
 // /tmp/vrxmod_req (RAM) with it. vrxmod_agent sees the file, deletes it and writes the answer

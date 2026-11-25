@@ -2,7 +2,7 @@
 
 Needs the USB network link (RNDIS, VRX at 192.168.3.102) for everything except `token`.
 The access token changes at every VRX boot; it's read over the USB serial port (the agent's
-status reply, see docs/mod/agent.md) and cached until the VRX refuses it.
+status reply, see docs/mods/agent.md) and cached until the VRX refuses it.
 
 Usage:
   python vrx_http.py token                      read the token over serial (and cache it)

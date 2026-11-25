@@ -75,7 +75,7 @@ So **uploading files to the VRX, including persistent config files in `/factory`
 
 `ar_fpv_upgrade` runs as root. So the official file-upload feature can create or overwrite **any file on a writable filesystem** (`/usrdata`, `/factory`, `/tmp`, the SD card). Uploading a file doesn't trigger flashing; that only happens with `0x75`. This is a trusting design for a USB service port (physical access required), not a memory-corruption bug.
 
-That is how the mod gets onto the VRX: its files are uploaded to `/usrdata` instead of `/tmp/pc/` or `/factory/` (first a telnet shell, [../mod/manual-install.md](../mod/manual-install.md#telnet-shell); today the web app, [../mod/device-modifications.md](../mod/device-modifications.md)).
+That is how the mod gets onto the VRX: its files are uploaded to `/usrdata` instead of `/tmp/pc/` or `/factory/` (first a telnet shell, [../mods/manual-install.md](../mods/manual-install.md#telnet-shell); today the web app, [../mods/device-modifications.md](../mods/device-modifications.md)).
 
 ## Pitfalls (all handled by `otra_client.py`)
 
@@ -93,7 +93,7 @@ That is how the mod gets onto the VRX: its files are uploaded to `/usrdata` inst
 
 ## Reading back
 
-None of the commands returns file contents: `0x3c` returns fixed strings, and `0x78` returns the parsed `/factory/fpv_bb_freq.json`. The mod answers over this port anyway, through its own agent, without changing the updater ([../mod/agent.md](../mod/agent.md#serial-status)).
+None of the commands returns file contents: `0x3c` returns fixed strings, and `0x78` returns the parsed `/factory/fpv_bb_freq.json`. The mod answers over this port anyway, through its own agent, without changing the updater ([../mods/agent.md](../mods/agent.md#serial-status)).
 
 ## Usage
 

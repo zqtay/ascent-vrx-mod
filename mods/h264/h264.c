@@ -1,15 +1,19 @@
 /*
- * libvrx_jpeg.so - LD_PRELOAD helper for ar_ldy_gnd (Caddx Ascent VRX, firmware 18.21.10).
- * (Name kept for the boot hook; since the VRX has no usable JPEG encoder it now produces H.264.)
+ * h264.so - the mod's video encoder: an LD_PRELOAD library for ar_ldy_gnd (Caddx Ascent VRX,
+ * firmware 18.21.10), installed as /usrdata/fpv/vrxmod/h264.so.
  *
- * While a consumer (uvc_stream) asks for frames:
+ * (It started as libvrx_jpeg.so, meant to feed a JPEG encoder for an MJPEG webcam. The VRX has no
+ * usable JPEG encoder, so it produces H.264; the manual install still used the old name.)
+ *
+ * While a reader asks for frames (the webcam streamer uvc_stream, or the agent's RTSP and
+ * Live-video viewers; see vrx_shm.h):
  *   - taps every displayed frame by wrapping AR_MPI_VO_SendFrame (display unchanged),
  *   - hands ~30 fps of them (timeout 0, never blocking the display thread) to a dedicated
  *     hardware H.264 encoder channel (channel 12; DVR/RTSP use channel 0),
  *   - publishes the encoded access units in the shared-memory ring /dev/shm/vrx_h264.
  * Idle (no encoding) when nobody is watching.
  *
- * Build: python -m ziglang cc -target aarch64-linux-gnu.2.25 -shared -fPIC -O2 -o libvrx_jpeg.so vrx_jpeg.c -lpthread -ldl
+ * Build: python mods/h264/build.py   (h264.so and the h264dump debug tool)
  */
 #define _GNU_SOURCE
 #include <dlfcn.h>
@@ -226,9 +230,9 @@ static void *worker(void *arg)
 {
     (void)arg;
     sleep(10); /* let ar_ldy_gnd finish its own MPI / video initialisation */
-    /* the web-app install's log folder (created by the boot hook), else the manual install's file */
+    /* the web-app install's log folder (created by the boot hook), else a file of our own in /tmp */
     logf_ = fopen("/tmp/vrxmod/h264.log", "a");
-    if (!logf_) logf_ = fopen("/tmp/vrx_jpeg.log", "a");
+    if (!logf_) logf_ = fopen("/tmp/vrxmod_h264.log", "a");
     lg("vrx (H.264 tap) starting");
     if (resolve() < 0 || open_shm() < 0) { lg("init failed, giving up"); return NULL; }
 

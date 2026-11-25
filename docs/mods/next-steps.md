@@ -58,7 +58,8 @@
 
 - **Long-duration test** (> 30 min) with DVR + webcam: temperature trend, free memory (~31 MB while recording, `kswapd` active), goggle smoothness. Limited by the air unit overheating on the bench: needs cooling (a fan) first.
 - Remove the MJPEG test-pattern path and test frames once they're no longer needed for diagnosis (currently only offered with the `offer_mjpeg` flag).
-- Rename the source of the encoder library (`tools/uvc/vrx_jpeg.c` → `libvrx_jpeg.so`; it produces H.264). On the VRX it is already installed as `vrxmod/h264.so`.
+- ✅ The mod's VRX code has its own top-level folder [`mods/`](../../mods/README.md) (agent, h264, uvc, dhcpd), separate from the PC tools in `tools/`. The encoder library is `mods/h264/h264.c` → `h264.so` (was `tools/uvc/vrx_jpeg.c`); the manual install's webcam files moved to `tools/legacy/uvc/` (2026-11-25).
+- Optional: ship `uvc_stream` stripped (14 KB instead of 51 KB per Patch).
 - ✅ Tools only the manual install uses moved to `tools/legacy/` (`rtsp_start/`, `vrx_sh.py`, `payloads/`), with `enable_telnet.py` for emergency shell access (2026-11-25).
 - Optional: 60 fps or a lower bitrate in the encoder; show the no-signal state (the stream pauses while the goggles show the 1920×1080 logo: the Live tab then waits, and VLC may time out).
 

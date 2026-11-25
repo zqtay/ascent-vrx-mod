@@ -1,6 +1,6 @@
 # Caddx's built-in RTSP server (dormant, in `ar_ldy_gnd`)
 
-`ar_ldy_gnd` contains a complete RTSP server that the ground firmware never starts. The mod doesn't use it: its agent serves RTSP from its own encoder channel ([../mod/agent.md](../mod/agent.md#rtsp)). The manual development install did start it, with a preloaded launcher ([../mod/manual-install.md](../mod/manual-install.md#rtsp-launcher)).
+`ar_ldy_gnd` contains a complete RTSP server that the ground firmware never starts. The mod doesn't use it: its agent serves RTSP from its own encoder channel ([../mods/agent.md](../mods/agent.md#rtsp)). The manual development install did start it, with a preloaded launcher ([../mods/manual-install.md](../mods/manual-install.md#rtsp-launcher)).
 
 ## The server
 
@@ -46,5 +46,5 @@ Nothing in the firmware calls `main_rtsp`, so starting the server means running 
 | **DVR while streaming** | **Recording stops when a viewer connects** (`fpv_record_stop`). Both use hard-coded encoder channel 0, and reading encoded data consumes it, so they can't share. **Recording does not restart when the viewer disconnects.** It only resumes on the normal triggers (`rec_start_stop`: arm/record button; resolution change) |
 | Goggle stutter | The display gets each frame first, then the same thread calls `AR_MPI_VENC_SendFrame` with a 100 ms timeout. If the stream backs up (stalled viewer, sleeping phone with the connection open), the next frame can be delayed. The DVR has the same design with the SD card as the bottleneck |
 | Crash risk | This server is dead code in the ground build, so Caddx probably never tested it there. A crash in `ar_ldy_gnd` means **no goggle video until a power cycle** |
-| Encoder load | Same as DVR recording, because the stream replaces the recording ([../mod/performance.md](../mod/performance.md)) |
+| Encoder load | Same as DVR recording, because the stream replaces the recording ([../mods/performance.md](../mods/performance.md)) |
 | Viewing | If VLC connects but shows no picture, Windows Firewall is probably dropping the incoming UDP RTP packets: use RTP over TCP (`--rtsp-tcp`) |

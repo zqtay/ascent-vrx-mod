@@ -1,6 +1,6 @@
 # Video output and the hardware encoder
 
-How `ar_ldy_gnd` displays and encodes video, and what its media API allows. The pipeline overview is in [system-architecture.md](system-architecture.md#video-pipeline-inside-ar_ldy_gnd); the mod's use of a second encoder channel is in [../mod/webcam.md](../mod/webcam.md#architecture).
+How `ar_ldy_gnd` displays and encodes video, and what its media API allows. The pipeline overview is in [system-architecture.md](system-architecture.md#video-pipeline-inside-ar_ldy_gnd); the mod's use of a second encoder channel is in [../mods/webcam.md](../mods/webcam.md#architecture).
 
 ## Encoder channels
 

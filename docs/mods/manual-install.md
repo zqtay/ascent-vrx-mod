@@ -37,9 +37,9 @@ It worked in VLC, but the DVR stopped while someone watched, and a crash in that
 ## Webcam
 
 The webcam ([webcam.md](webcam.md)) was first deployed by hand:
-- `libvrx_jpeg.so` in `/usrdata/fpv/`, always preloaded by the boot hook if present; `uvc_stream`, `uvc_gadget_on.sh` and [`uvc_start.sh`](../../tools/uvc/uvc_start.sh) in `/usrdata/fpv/uvc/`; logs in `/tmp/uvc.log`.
-- The USB output was chosen with `usb_mode.txt` in the root of the SD card ([template](../../tools/uvc/usb_mode.txt)): `both`, `uvc`, `rtsp` or `off` (missing or invalid file = `both`). `rtsp` was the recovery setting, changed with a card reader.
+- `libvrx_jpeg.so` (today's `h264.so`) in `/usrdata/fpv/`, always preloaded by the boot hook if present; `uvc_stream`, `uvc_gadget_on.sh` and [`uvc_start.sh`](../../tools/legacy/uvc/uvc_start.sh) in `/usrdata/fpv/uvc/`; logs in `/tmp/uvc.log`.
+- The USB output was chosen with `usb_mode.txt` in the root of the SD card ([template](../../tools/legacy/uvc/usb_mode.txt)): `both`, `uvc`, `rtsp` or `off` (missing or invalid file = `both`). `rtsp` was the recovery setting, changed with a card reader.
 - If `uvc_stream` exited, `uvc_start.sh` only logged it: no safeguard, so USB stayed down until a power-cycle.
-- Bench harness on the SD card (`/usrdata/record/uvc/`): [`uvc_run.sh`](../../tools/uvc/uvc_run.sh) with a 20 s watchdog and reboot-on-fail, test frames, logs. Never started automatically.
+- Bench harness on the SD card (`/usrdata/record/uvc/`): [`uvc_run.sh`](../../tools/legacy/uvc/uvc_run.sh) with a 20 s watchdog and reboot-on-fail, test frames, logs. Never started automatically.
 
 The web-app install moved the setting into internal flash, added the crash safeguard, and put the files in `/usrdata/fpv/vrxmod/` ([device-modifications.md](device-modifications.md)).

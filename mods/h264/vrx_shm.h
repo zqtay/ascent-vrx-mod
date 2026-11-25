@@ -1,5 +1,6 @@
-/* Shared-memory H.264 frame ring between libvrx_jpeg.so (in ar_ldy_gnd) and uvc_stream.
- * H.264 frames depend on each other, so the consumer reads frames in order from a ring
+/* Shared-memory H.264 frame ring: written by h264.so (in ar_ldy_gnd), read by uvc_stream (webcam),
+ * the agent (RTSP, Live video) and h264dump. Readers never remove frames, so any number can read.
+ * H.264 frames depend on each other, so a reader reads frames in order from a ring
  * (not just "the latest"), and resynchronises on a keyframe if it falls behind. */
 #ifndef VRX_SHM_H
 #define VRX_SHM_H

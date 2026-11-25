@@ -34,18 +34,18 @@ The webcam works within the Artosyn UVC driver's quirks: USB is disconnected unt
 
 | File in `/usrdata/fpv/vrxmod/` | Source | What it does |
 |---|---|---|
-| `h264.so` | [`tools/uvc/vrx_jpeg.c`](../../tools/uvc/vrx_jpeg.c) → `libvrx_jpeg.so` (the name is from an early JPEG attempt) | Frame tap, H.264 channel 12, ring publisher. Preloaded into `ar_ldy_gnd` in the USB modes `both` and `rtsp`. Logs to `/tmp/vrxmod/h264.log` |
-| `uvc_stream` | [`tools/uvc/uvc_stream.c`](../../tools/uvc/uvc_stream.c) | UVC gadget streamer: UVC events, PROBE/COMMIT, format 1 = H.264 (live), format 2 = MJPEG test pattern (only offered with an `offer_mjpeg` flag file) |
-| `uvc_gadget.sh` | [`tools/uvc/uvc_gadget_on.sh`](../../tools/uvc/uvc_gadget_on.sh) | Adds `functions/uvc.usb0` (framebased H.264 1280×720 at 60/30) as `f3` next to `rndis` (`f1`) and `acm` (`f2`); composite/IAD class `0xEF/0x02/0x01` |
-| `uvc_start.sh` | [`tools/uvc/vrxmod_uvc_start.sh`](../../tools/uvc/vrxmod_uvc_start.sh) | Started by the boot hook in mode `both`: waits for the ring (max 60 s), adds the webcam to the gadget, runs `uvc_stream`; writes the safeguard flag if the streamer exits. Logs to `/tmp/vrxmod/uvc.log` |
+| `h264.so` | [`mods/h264/h264.c`](../../mods/h264/h264.c) ([README](../../mods/h264/README.md)) | Frame tap, H.264 channel 12, ring publisher. Preloaded into `ar_ldy_gnd` in the USB modes `both` and `rtsp`. Logs to `/tmp/vrxmod/h264.log` |
+| `uvc_stream` | [`mods/uvc/uvc_stream.c`](../../mods/uvc/uvc_stream.c) | UVC gadget streamer: UVC events, PROBE/COMMIT, format 1 = H.264 (live), format 2 = MJPEG test pattern (only offered with an `offer_mjpeg` flag file) |
+| `uvc_gadget.sh` | [`mods/uvc/uvc_gadget_on.sh`](../../mods/uvc/uvc_gadget_on.sh) | Adds `functions/uvc.usb0` (framebased H.264 1280×720 at 60/30) as `f3` next to `rndis` (`f1`) and `acm` (`f2`); composite/IAD class `0xEF/0x02/0x01` |
+| `uvc_start.sh` | [`mods/uvc/vrxmod_uvc_start.sh`](../../mods/uvc/vrxmod_uvc_start.sh) | Started by the boot hook in mode `both`: waits for the ring (max 60 s), adds the webcam to the gadget, runs `uvc_stream`; writes the safeguard flag if the streamer exits. Logs to `/tmp/vrxmod/uvc.log` |
 
-Shared ring layout: [`tools/uvc/vrx_shm.h`](../../tools/uvc/vrx_shm.h). Debug tool: [`h264dump.c`](../../tools/uvc/h264dump.c) dumps N seconds of the ring as Annex B `.h264` (pull it with `vrx_http.py pull` and decode on the PC). Build with Zig (`python -m ziglang cc -target aarch64-linux-gnu.2.25 -O2 …`; the library with `-shared -fPIC … -lpthread -ldl`).
+Shared ring layout: [`mods/h264/vrx_shm.h`](../../mods/h264/vrx_shm.h). Debug tool: [`h264dump.c`](../../mods/h264/h264dump.c) dumps N seconds of the ring as Annex B `.h264` (pull it with `vrx_http.py pull` and decode on the PC). Build: `python mods/h264/build.py` (library and dump tool); the streamer with `python -m ziglang cc -target aarch64-linux-gnu.2.25 -O2 -o uvc_stream uvc_stream.c`.
 
-USB modes ([device-modifications.md](device-modifications.md)): `both` (default) = webcam in USB plus network video; `rtsp` = network video only, no webcam in USB; `off` = no video, USB as stock. Other files in `tools/uvc/` (`uvc_start.sh`, `uvc_run.sh`, `usb_mode.txt`, `testframes/`, `uvc_restart.sh`, `uvc_gadget_off.sh`) belong to the manual install and bench tests ([manual-install.md](manual-install.md#webcam)).
+USB modes ([device-modifications.md](device-modifications.md)): `both` (default) = webcam in USB plus network video; `rtsp` = network video only, no webcam in USB; `off` = no video, USB as stock. The manual install's webcam files (`uvc_start.sh`, `uvc_run.sh`, `usb_mode.txt`, `testframes/` for the MJPEG test pattern, `uvc_restart.sh`, `uvc_gadget_off.sh`) are in `tools/legacy/uvc/` ([manual-install.md](manual-install.md#webcam)).
 
 ## Crash safeguard
 
-If the streamer exits, USB (serial and network too) is gone until a power-cycle. [`vrxmod_uvc_start.sh`](../../tools/uvc/vrxmod_uvc_start.sh) then makes sure the next boot is reachable:
+If the streamer exits, USB (serial and network too) is gone until a power-cycle. [`vrxmod_uvc_start.sh`](../../mods/uvc/vrxmod_uvc_start.sh) then makes sure the next boot is reachable:
 - It writes `/usrdata/fpv/vrxmod/uvc_fault.txt`: first line `disabled`, then `boot=`, `rc=`, `uptime=` and the last lines of the webcam and encoder logs. It also adds a line to `vrxmod/events.log`.
 - While the flag says `disabled`, the boot hook skips the webcam: `both` runs as `rtsp`, so network video keeps working and serial stays reachable.
 - The web app shows the crash on connect. Its **Re-enable webcam** button uploads `cleared`, which the hook moves over the flag and deletes at the next power-on. Installing a new patch also clears the flag.

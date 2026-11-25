@@ -24,7 +24,7 @@
 #include <stdint.h>
 #include <sys/types.h>
 
-#include "../uvc/vrx_shm.h" /* layout of the H.264 ring buffer, shared with the webcam code */
+#include "../h264/vrx_shm.h" /* layout of the H.264 ring buffer written by h264.so */
 
 #define AGENT_VERSION "3" /* reported in the status ("agent=") and by /api/hello. 3: RTSP */
 

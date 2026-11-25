@@ -29,7 +29,7 @@ Note the unusual 1,152,000-baud UART console, which has a `getty` login (root pa
 | Mount | Device | Type | Writable | Notes |
 |---|---|---|---|---|
 | `/` | `ubiblock0_0` | squashfs | ❌ | Root filesystem from `userapp` (17.3 MB, full) |
-| `/usrdata` | `ubi7_0` | UBIFS | ✅ | 15.2 MB, ~6.4 MB free. Holds the FPV apps and their start-up scripts (and the mod, see [../mod/device-modifications.md](../mod/device-modifications.md)) |
+| `/usrdata` | `ubi7_0` | UBIFS | ✅ | 15.2 MB, ~6.4 MB free. Holds the FPV apps and their start-up scripts (and the mod, see [../mods/device-modifications.md](../mods/device-modifications.md)) |
 | `/tmp/fpvdata` | `ubi8_0` | UBIFS | ✅ | `GlassesUI` (from `fpv_data`) |
 | `/factory` | `ubi10_0` | UBIFS | ✅ | Factory config (JSON files) |
 | `/usrdata/record` | `mmcblk2p1` | vfat | ✅ | DVR SD card |
@@ -72,7 +72,7 @@ Run-time resources measured while idle: ~130 MB RAM free; media memory (MMZ) 257
 
 ### CPU load and the load average
 
-The load average misleads on the VRX: it reads about **2.4 even when the CPU is nearly idle**. Artosyn's NPU threads (`npu_high_thread`, `npu_normal_thread`) and `fusion_server` always wait inside their drivers (state `D`), and Linux counts such tasks in the load. Real CPU use comes from `/proc/stat`: about 4% with no video, about 28% while decoding and displaying live video ([../mod/performance.md](../mod/performance.md)). Measured on 2026-11-24: one core kept fully busy raised the load average only from 2.52 to 2.65.
+The load average misleads on the VRX: it reads about **2.4 even when the CPU is nearly idle**. Artosyn's NPU threads (`npu_high_thread`, `npu_normal_thread`) and `fusion_server` always wait inside their drivers (state `D`), and Linux counts such tasks in the load. Real CPU use comes from `/proc/stat`: about 4% with no video, about 28% while decoding and displaying live video ([../mods/performance.md](../mods/performance.md)). Measured on 2026-11-24: one core kept fully busy raised the load average only from 2.52 to 2.65.
 
 ## Video pipeline (inside `ar_ldy_gnd`)
 
@@ -108,7 +108,7 @@ flowchart TD
 | SSH (dropbear, port 22) / UART `getty` | Need the root password. Only the MD5-crypt hash `$1$SIkMVjLY$AH8zRE.jxuQ5NP3lYBDq..` is known; about 30 common/vendor passwords didn't match |
 | Reflashing modified firmware | Blocked by the unresolved image signature ([firmware-image-format.md](firmware-image-format.md#signature-open-question)) |
 
-BusyBox has `telnetd`, `uudecode`, `wget`, `tftp` and `od`, but no `base64`, `nc` or `httpd`. `/etc/profile` sets `PATH=/bin:/sbin:/usr/bin:/usr/sbin:/local/bin/:/local/usr/bin/:/local/usr/sbin:/usrdata/bin:.`. How the mod gets a shell: [../mod/agent.md](../mod/agent.md) (today) and [../mod/manual-install.md](../mod/manual-install.md#telnet-shell) (first, over telnet).
+BusyBox has `telnetd`, `uudecode`, `wget`, `tftp` and `od`, but no `base64`, `nc` or `httpd`. `/etc/profile` sets `PATH=/bin:/sbin:/usr/bin:/usr/sbin:/local/bin/:/local/usr/bin/:/local/usr/sbin:/usrdata/bin:.`. How the mod gets a shell: [../mods/agent.md](../mods/agent.md) (today) and [../mods/manual-install.md](../mods/manual-install.md#telnet-shell) (first, over telnet).
 
 ## Useful GPIOs (from `/usrdata/run.sh`)
 

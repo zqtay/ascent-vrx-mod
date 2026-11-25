@@ -1,8 +1,8 @@
 """Builds vrxmod_agent for the VRX (AArch64 Linux, glibc 2.25) with Zig's C compiler.
 
-Usage (any shell, from anywhere):  python tools/vrxmod_agent/build.py
+Usage (any shell, from anywhere):  python mods/agent/build.py
 Needs the ziglang package in the Python that runs this script (pip install ziglang).
-The result, tools/vrxmod_agent/vrxmod_agent, is what the web app bundles (webapp/scripts/gen-payload.mjs).
+The result, mods/agent/vrxmod_agent, is what the web app bundles (webapp/scripts/gen-payload.mjs).
 """
 import glob
 import os

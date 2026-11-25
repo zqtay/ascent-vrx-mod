@@ -2,7 +2,7 @@
  * h264dump - debug tool: read the live H.264 ring (/dev/shm/vrx_h264) in order, starting at a
  * keyframe, and write N seconds of Annex-B H.264 to a file (playable with ffplay/VLC/OpenCV).
  * Usage: h264dump <out.h264> [seconds]
- * Build: python -m ziglang cc -target aarch64-linux-gnu.2.25 -O2 -o h264dump h264dump.c
+ * Build: python mods/h264/build.py
  */
 #include <fcntl.h>
 #include <stdio.h>

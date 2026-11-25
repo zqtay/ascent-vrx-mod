@@ -22,7 +22,7 @@ The same RNDIS link that works with the PC is used. Android has no way to enter 
 
 ## VRX side: `vrx_dhcpd` (done)
 
-- Source: [`tools/vrx_dhcpd/vrx_dhcpd.c`](../../tools/vrx_dhcpd/vrx_dhcpd.c). Build:
+- Source: [`mods/dhcpd/vrx_dhcpd.c`](../../mods/dhcpd/vrx_dhcpd.c). Build:
   `python -m ziglang cc -target aarch64-linux-gnu.2.25 -O2 -o vrx_dhcpd vrx_dhcpd.c`
 - Behaviour:
   - Bound to `usb0`; waits until the interface exists.
