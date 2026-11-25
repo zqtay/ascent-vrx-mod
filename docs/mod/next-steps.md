@@ -1,4 +1,4 @@
-# Next steps and open questions
+# Next steps
 
 ## 1. Network server in the mod (decided 2026-11-24)
 
@@ -20,14 +20,14 @@
   - a WebSocket terminal (pty);
   - WebSocket H.264 video from the webcam encoder's frame buffer (`/dev/shm/vrx_h264`), decoded in the page with WebCodecs.
 - **Replaces telnet.** Patch drops the telnet option and then modifies only `fpv_gnd_run.sh`. `tools/vrx_http.py` replaces `vrx_sh.py` (now in `tools/legacy/`, with `enable_telnet.py` for emergency access).
-- **RTSP moves into the agent (decided later the same day).** The agent serves RTSP at the same address from the webcam encoder's ring, so Caddx's RTSP server and `vrxmod_rtsp.so` are no longer needed. Nothing new runs inside the video app, and the DVR doesn't pause. ✅ Built and tested on the device ([network-server.md](network-server.md#rtsp)).
+- **RTSP moves into the agent (decided later the same day).** The agent serves RTSP at the same address from the webcam encoder's ring, so Caddx's RTSP server and `vrxmod_rtsp.so` are no longer needed. Nothing new runs inside the video app, and the DVR doesn't pause. ✅ Built and tested on the device ([agent.md](agent.md#rtsp)).
 - **Stays on serial** (no driver needed): Patch, Restore, USB mode, status, the staged install, `vrxmod_dhcpd`, the webcam, the crash safeguard and the logs.
 - **Web app changes, alongside the above:**
   - the USB modes become 3 (decided after RTSP moved into the agent; the earlier idea of `uvc` as the default was dropped);
   - the recovery hint points to **Off**, not RTSP only.
 
 **Order:**
-1. ✅ The VRX side (`vrxmod_agent` version 3 with RTSP, `tools/vrx_http.py`). Tested on the device from `/tmp` without installing, 2026-11-24 ([results](network-server.md#measured-on-the-vrx-2026-11-24)).
+1. ✅ The VRX side (`vrxmod_agent` version 3 with RTSP, `tools/vrx_http.py`). Tested on the device from `/tmp` without installing, 2026-11-24 ([results](agent.md#measured-on-the-vrx)).
 2. ✅ The web app (2026-11-24):
    - the Live tab, with video (WebCodecs) and a terminal (xterm.js), using the key from the status;
    - telnet option removed;
@@ -47,7 +47,7 @@
 4. ✅ **Device tests (2026-11-25):**
    - Restore, then Patch again: works;
    - phone webcam and the Live tab in the user's browser: work;
-   - **webcam crash safeguard, end to end** (procedure and logs in [uvc-webcam.md](uvc-webcam.md#crash-safeguard-tested-on-the-vrx)):
+   - **webcam crash safeguard, end to end** (procedure and logs in [webcam.md](webcam.md#tested-on-the-vrx)):
      - streamer crashed with `kill -SEGV`, and USB (serial and network) dropped 2 s later as expected;
      - after the power-cycle: flag with `rc=139`, the webcam skipped, `both` running as `rtsp`, serial and network back, the app's banner and details shown;
      - Re-enable webcam + power-cycle brought the webcam back.
@@ -62,19 +62,12 @@
 - ✅ Tools only the manual install uses moved to `tools/legacy/` (`rtsp_start/`, `vrx_sh.py`, `payloads/`), with `enable_telnet.py` for emergency shell access (2026-11-25).
 - Optional: 60 fps or a lower bitrate in the encoder; show the no-signal state (the stream pauses while the goggles show the 1920×1080 logo: the Live tab then waits, and VLC may time out).
 
-## 3. Open questions
-
-- **Image signature:** the 288 bytes at `0x180` don't verify against `/etc/artosyn_upgrade_public_rsa2048.pem` with standard padding. The verifier is `do_verify_image` in `ar_fpv_upgrade`/`artosyn_upgrade`. Only matters for building full modified firmware images.
-- **Root password:** the MD5-crypt hash `$1$SIkMVjLY$AH8zRE.jxuQ5NP3lYBDq..` isn't cracked. Not needed (the agent's terminal).
-- **OSD in the stream:** the OSD is a separate framebuffer layer drawn by `GlassesUI`; the stream carries the clean video. Including it would mean compositing `/dev/fb0` before encoding.
-- **Unknown ports:** 2765, 2767, 5809, 6835, 8060 (probably RTSP-over-HTTP), 50000.
-- **Other upgrader commands** (`0x76`–`0x7a`, the `7e 04 01 05 00 7e` frame): not investigated.
-- **Why JPEG is rejected:** `AR_MPI_VENC_CreateChn` returns `0x8008800c` for JPEG/MJPEG while H.264 works. Probably no JPEG engine on this chip/build.
+Open questions about the stock firmware: [../stock/open-questions.md](../stock/open-questions.md).
 
 ## Done (for reference)
 
-- RTSP stream on the PC ([rtsp-streaming.md](rtsp-streaming.md)).
+- RTSP stream on the PC ([rtsp-server.md](../stock/rtsp-server.md)).
 - Phone via RNDIS: not possible with the test phone (no RNDIS host driver) ([phone-streaming.md](phone-streaming.md)).
-- Phone via USB webcam with live H.264 ([uvc-webcam.md](uvc-webcam.md)), auto-started at boot, selectable with `usb_mode.txt` (default `both`).
+- Phone via USB webcam with live H.264 ([webcam.md](webcam.md)), auto-started at boot, selectable with `usb_mode.txt` (default `both`).
 - Caddx updater (serial / COM port) verified working with the webcam enabled (`otra_client.py COM7 info` OK in `both` mode).
 - DVR + streaming at the same time via the webcam route; load measured ([performance.md](performance.md)).

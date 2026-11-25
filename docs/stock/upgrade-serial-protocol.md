@@ -2,7 +2,7 @@
 
 The VRX exposes a USB serial port (CDC-ACM, `/dev/ttyGS0`; on Windows a "USB Serial Device", e.g. COM7). It is **not a shell**. It's owned by `/tmp/ar_fpv_upgrade`, which speaks a binary command protocol. **This is the protocol the official Caddx PC Tool uses** (confirmed from its .NET metadata, see [below](#official-use-caddx-pc-tool)).
 
-Reverse engineered from `usr/bin/ar_fpv_upgrade` (stripped; the handler thread is at `0x438908`, `AR_FPV_UPGRADE_TtycomThreadCreat_V1`). Client: [`tools/otra_client.py`](../tools/otra_client.py).
+Reverse engineered from `usr/bin/ar_fpv_upgrade` (stripped; the handler thread is at `0x438908`, `AR_FPV_UPGRADE_TtycomThreadCreat_V1`). Client: [`tools/otra_client.py`](../../tools/otra_client.py).
 
 ## Frame format
 
@@ -75,7 +75,7 @@ So **uploading files to the VRX, including persistent config files in `/factory`
 
 `ar_fpv_upgrade` runs as root. So the official file-upload feature can create or overwrite **any file on a writable filesystem** (`/usrdata`, `/factory`, `/tmp`, the SD card). Uploading a file doesn't trigger flashing; that only happens with `0x75`. This is a trusting design for a USB service port (physical access required), not a memory-corruption bug.
 
-That is how the root shell was installed (see [shell-access.md](shell-access.md)): one file uploaded to `/usrdata` instead of `/tmp/pc/` or `/factory/`.
+That is how the mod gets onto the VRX: its files are uploaded to `/usrdata` instead of `/tmp/pc/` or `/factory/` (first a telnet shell, [../mod/manual-install.md](../mod/manual-install.md#telnet-shell); today the web app, [../mod/device-modifications.md](../mod/device-modifications.md)).
 
 ## Pitfalls (all handled by `otra_client.py`)
 
@@ -89,33 +89,11 @@ That is how the root shell was installed (see [shell-access.md](shell-access.md)
 8. **The payload is read with a single blocking `read(fd, buf, len)`** right after the header (the handler only sets `O_NONBLOCK` around the header read, then restores the flags). A tty `read()` returns as soon as *some* data is there. If the payload arrives in pieces and the device starts reading before the last piece, it gets a short read. The CRC check over header + payload then fails, and the device writes nothing. It replies with the byte counter **unchanged** and status 1 at `+0x0c`. The rest of the payload stays in its input and is read (and rejected) as headers. Two consequences:
    - **Web Serial:** `port.open()` defaults to `bufferSize: 255`, which makes Chrome/Edge split a 512-byte chunk into several OS writes. That caused `0x74` failures from the web app on 2026-11-24 ("device reports 7680, expected 8192"). The web app opens the port with `bufferSize: 4096`.
    - **Recovery:** a chunk reported with the counter unchanged was not written and can be resent after a short pause (about 1 s), once the leftover bytes have drained. Anything ambiguous (no reply) is recovered by restarting the file: `0x72`, then `0x73`, which truncates the file. The web app does both. `otra_client.py` stops with an error instead.
-9. **Every upload leaves its file open in the updater until power-off.** `0x73` calls `fopen` without closing the previous file, and the session reset at `0x435ff4` (`0x72`) only `memset`s the session struct, which includes the `FILE*` at `0x4fa978+0x10`. The only `fclose` is on the `0x75` path, which is never sent. Each uploaded file therefore costs the updater one file descriptor until the next power-off: a patch costs about 11, and a status read costs 1. That is far below the usual limit of 1024 per process, but don't poll the status in a loop.
+9. **Every upload leaves its file open in the updater until power-off.** `0x73` calls `fopen` without closing the previous file, and the session reset at `0x435ff4` (`0x72`) only `memset`s the session struct, which includes the `FILE*` at `0x4fa978+0x10`. The only `fclose` is on the `0x75` path, which is never sent. Each uploaded file therefore costs the updater one file descriptor until the next power-off: a Patch by the mod's web app costs 8 or 9, and a status read 1. That is far below the usual limit of 1024 per process, but don't poll the status in a loop.
 
-## Reading back: the mod's status agent
+## Reading back
 
-None of the updater's commands returns file contents. `0x3c` returns fixed strings, and `0x78` returns the parsed `/factory/fpv_bb_freq.json`. A patched VRX (web-app install) answers anyway, through its own agent, [`vrxmod_agent`](../tools/vrxmod_agent/README.md) (`serial.c`). The boot hook starts it at every boot. The updater itself is not modified or restarted.
-
-1. The host uploads `/tmp/vrxmod_req` (RAM) with the normal `0x72`/`0x73`/`0x74` sequence. The content is `vrxmod-req 1 <hex nonce>\n<status|dump>\nend\n`.
-2. The agent notices the file through inotify. Without inotify it checks every 200 ms, and it also looks once a second as a safety net. Once the file is complete, it waits 300 ms (so the updater's `0x74` reply goes out first) and deletes the request.
-3. It writes the answer straight to `/dev/ttyGS0`. The format is ASCII only, so tty output processing can't change it: `\r\nVMRSP1 <nonce> <length> <crc32 hex>\r\n`, then the payload in base64 with a CRLF every 76 characters, then `\r\nVMEND <nonce>\r\n`. The host sends nothing until the reply has arrived, so the updater stays idle meanwhile.
-4. Payload: `@file <name> <bytes sent> <file size>\n<bytes>\n` per file (at most the newest 64 KB of each), or `@missing <name>\n`. The first file is `status`, with `key=value` lines:
-   - from the boot hook's `/tmp/vrxmod/state`: boot number, USB mode setting and the mode running this boot, safeguard state, `LD_PRELOAD`;
-   - process IDs of `ar_ldy_gnd`, `vrxmod_uvc_stream`, `vrxmod_dhcpd`, `telnetd` and `ar_fpv_upgrade`;
-   - RTSP listening and client count (port 554, from `/proc/net/tcp`);
-   - whether the webcam is in the USB gadget; free memory (`mem_available_kb`); CPU use over the last 10 s (`cpu_busy`, percent of all cores together, with `cpu_window` and `cpu_cores`; agent version 3 and later). The load average (`loadavg`) is reported too, but on the VRX it reads about 2.4 even when idle, because some Artosyn driver threads (NPU, `fusion_server`) always wait inside their drivers, and Linux counts those;
-   - the network server: `http_port`, `http_listening` and `http_token` (agent version 2 and later);
-   - who serves RTSP: `rtsp_server` (`agent`, `caddx` or `none`) and `rtsp_port` (version 3 and later).
-
-   `status` adds `uvc_fault.txt` and `usb_mode.txt` (from `/usrdata/fpv/vrxmod`). `dump` also adds `events.log` and every log in `/tmp/vrxmod`.
-
-Over serial, the agent reads only that fixed list of files. It also:
-- cuts the RAM logs back to their newest 48 KB once they pass 96 KB;
-- logs process starts and exits to `agent.log`;
-- serves the token-protected network API: [network-server.md](network-server.md).
-
-A VRX without the agent never answers. The web app gives up after 4 s and reports that the mod isn't installed.
-
-Tested on the VRX on 2026-11-24 (agent version 2, started by hand from `/tmp`): a status request takes 0.9 s end to end, and the length and CRC check out. The web app's tests also cover the wire format against a simulated agent.
+None of the commands returns file contents: `0x3c` returns fixed strings, and `0x78` returns the parsed `/factory/fpv_bb_freq.json`. The mod answers over this port anyway, through its own agent, without changing the updater ([../mod/agent.md](../mod/agent.md#serial-status)).
 
 ## Usage
 
@@ -125,4 +103,4 @@ python tools/otra_client.py COM7 put <local_file> <absolute_path_on_vrx>
 ```
 `put` prints `done: N bytes in M chunk(s), device confirmed size` only if the device's byte counter matched after every chunk.
 
-New files are created with mode 0666 & umask, which is **not executable**. Overwriting an existing file keeps its original permissions. That's why the shell was installed by overwriting an existing executable script.
+New files are created with mode 0666 & umask, which is **not executable**. Overwriting an existing file keeps its original permissions. That's why the first shell was installed by overwriting an existing executable script, and why the mod's boot hook sets the exec bits itself.

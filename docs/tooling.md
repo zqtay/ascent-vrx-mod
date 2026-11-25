@@ -46,16 +46,16 @@ Security habit: run Python on extracted firmware with `-I` (isolated mode), and 
 
 | Script | Purpose |
 |---|---|
-| [`otra_client.py`](../tools/otra_client.py) | USB-serial protocol client: `info`, `put <local> <remote>` (see [upgrade-serial-protocol.md](upgrade-serial-protocol.md)) |
-| [`vrx_http.py`](../tools/vrx_http.py) | Client for the mod's network server ([network-server.md](network-server.md)): `token` (read over serial), `status`, `logs`, `run`, `push`, `pull`, `rm`, `term` (interactive shell), `video` (save the webcam encoder's H.264). Needs agent version 2 on the VRX and `pyserial` |
-| [`measure/vrx_snap.sh`](../tools/measure/vrx_snap.sh), [`measure/analyze.py`](../tools/measure/analyze.py) | Read-only load measurement (CPU, per-process CPU, interrupts, temperature, memory), see [performance.md](performance.md) |
-| `uvc/` | USB webcam: producer library, streamer, gadget scripts, `h264dump` debug tool, see [uvc-webcam.md](uvc-webcam.md) |
+| [`otra_client.py`](../tools/otra_client.py) | USB-serial protocol client: `info`, `put <local> <remote>` (see [upgrade-serial-protocol.md](stock/upgrade-serial-protocol.md)) |
+| [`vrx_http.py`](../tools/vrx_http.py) | Client for the mod's network server ([agent.md](mod/agent.md)): `token` (read over serial), `status`, `logs`, `run`, `push`, `pull`, `rm`, `term` (interactive shell), `video` (save the webcam encoder's H.264). Needs agent version 2 on the VRX and `pyserial` |
+| [`measure/vrx_snap.sh`](../tools/measure/vrx_snap.sh), [`measure/analyze.py`](../tools/measure/analyze.py) | Read-only load measurement (CPU, per-process CPU, interrupts, temperature, memory), see [performance.md](mod/performance.md) |
+| `uvc/` | USB webcam: producer library, streamer, gadget scripts, `h264dump` debug tool, see [webcam.md](mod/webcam.md) |
 
 ### Payloads and builds
 
 | Path | Purpose |
 |---|---|
-| `vrxmod_agent/` (sources, [README](../tools/vrxmod_agent/README.md)), `vrxmod_agent` | Status agent and network server of the web-app install: answers status/log requests over the serial port, serves the HTTP/WebSocket API on port 8080 and RTSP on port 554 ([network-server.md](network-server.md)), trims the RAM logs. Build: `python tools/vrxmod_agent/build.py`. Device check: `python tools/vrxmod_agent/test_on_device.py` |
+| `vrxmod_agent/` (sources, [README](../tools/vrxmod_agent/README.md)), `vrxmod_agent` | Status agent and network server of the web-app install: answers status/log requests over the serial port, serves the HTTP/WebSocket API on port 8080 and RTSP on port 554 ([agent.md](mod/agent.md)), trims the RAM logs. Build: `python tools/vrxmod_agent/build.py`. Device check: `python tools/vrxmod_agent/test_on_device.py` |
 | `uvc/vrxmod_uvc_start.sh` | Webcam start script of the web-app install, with the crash safeguard (`uvc_start.sh` is the manual install's) |
 
 ### Legacy: manual install (`tools/legacy/`)

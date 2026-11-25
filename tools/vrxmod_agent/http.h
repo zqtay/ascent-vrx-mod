@@ -3,7 +3,7 @@
  *
  * Everything declared here runs in a connection's child process (see net.c), one request
  * per connection ("Connection: close"): read the request, answer it, exit. The API itself
- * is documented in docs/network-server.md.
+ * is documented in docs/mod/agent.md.
  *
  *   http.c        request parsing, replies, query parameters, token check, routing
  *   http_files.c  GET/PUT/DELETE /api/file

@@ -1,6 +1,6 @@
 // Reads the official Caddx VRX firmware image (Ascent_G_Gnd_*.img) entirely in memory:
 // ASW wrapper -> OTRA header -> partition table + LZO1X chunks -> partition -> UBI -> UBIFS file.
-// Layout: docs/firmware-image-format.md.
+// Layout: docs/stock/firmware-image-format.md.
 
 import { ascii, crc32Update } from "./bytes";
 import { lzo1xDecompress } from "./lzo";

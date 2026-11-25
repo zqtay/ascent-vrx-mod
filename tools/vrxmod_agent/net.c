@@ -11,7 +11,7 @@
  * Access: only clients on the USB network link (192.168.3.0/24) or the VRX itself
  * (127.0.0.0/8) are accepted. The HTTP API also needs the token (checked in http.c); RTSP
  * doesn't, because players such as VLC can't send one (it only gives out the video).
- * Details: docs/network-server.md, "Access".
+ * Details: docs/mod/agent.md, "Access".
  */
 #include "agent.h"
 

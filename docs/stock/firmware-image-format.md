@@ -52,7 +52,7 @@ The 288 bytes at `0x180` did **not** verify against that key with PKCS#1 v1.5 or
 The `extracted/` folder is **not in the git repository**: it's Caddx/Artosyn proprietary firmware. Recreate it from your own copy of the official image:
 
 1. Download the official VRX firmware `Ascent_G_Gnd_18_21_10.img` from Caddx (it's also what the Caddx PC Tool flashes) and put it in the repository root. All offsets and addresses in these docs are for **18.21.10**.
-2. Set up the Python environment as described in [tooling.md](tooling.md#environment-setup-windows).
+2. Set up the Python environment as described in [tooling.md](../tooling.md#environment-setup-windows).
 3. From the repository root, with the venv active (Git Bash; in PowerShell expand the `*.ubifs` names yourself):
 
 ```

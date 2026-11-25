@@ -7,7 +7,7 @@ An offline React app for the Caddx **Ascent VRX** (the base model, not the Ascen
 - show the mod's **Status** and logs, and re-enable the webcam if the crash safeguard has disabled it;
 - show the video and a root terminal in its **Live** tab, over the USB network.
 
-Everything runs in the page. It talks to the VRX over its USB serial port with Web Serial, using the same updater file-upload command the Caddx PC Tool uses (`0x73`, see [../docs/upgrade-serial-protocol.md](../docs/upgrade-serial-protocol.md)).
+Everything runs in the page. It talks to the VRX over its USB serial port with Web Serial, using the same updater file-upload command the Caddx PC Tool uses (`0x73`, see [../docs/stock/upgrade-serial-protocol.md](../docs/stock/upgrade-serial-protocol.md)).
 
 > **Disclaimer.** This is an unofficial project, not affiliated with or endorsed by Caddx or Artosyn. Modifying your VRX may void its warranty and could leave it unable to boot or show video. **Use it entirely at your own risk.** The software, scripts and information here are provided "as is", without warranty of any kind, and the authors are not responsible or liable for any damage to your equipment, loss of data, or any other loss arising from their use.
 
@@ -36,7 +36,7 @@ No driver install and no network setup for Patch, Restore, USB mode and Status: 
 | Windows PC (RTSP in VLC) | Once: install the RNDIS driver. Device Manager → RNDIS → Update driver → Browse my computer → Let me pick → Network adapters → Microsoft → **Remote NDIS Compatible Device**. The patch's DHCP server then gives the PC `192.168.3.20`–`.29`, so no static IP is needed (if the adapter gets no `192.168.3.x` address, set `192.168.3.10` / `255.255.255.0`). Open `rtsp://192.168.3.102/live.ch01` in VLC |
 | This app's Live tab (video, terminal) | Same network link as RTSP. Connect over serial as usual (the app reads the access key from the status), then open **Live**. The terminal replaces the telnet shell of older versions |
 
-Windows camera apps can't show the H.264 webcam (see [../docs/uvc-webcam.md](../docs/uvc-webcam.md)), so use RTSP or the Live tab on a PC. RTSP is served by the mod's agent from the same encoder as the webcam, so the DVR keeps recording while you watch.
+Windows camera apps can't show the H.264 webcam (see [../docs/mod/webcam.md](../docs/mod/webcam.md)), so use RTSP or the Live tab on a PC. RTSP is served by the mod's agent from the same encoder as the webcam, so the DVR keeps recording while you watch.
 
 ## What it writes
 
@@ -49,7 +49,7 @@ Windows camera apps can't show the H.264 webcam (see [../docs/uvc-webcam.md](../
 | Re-enable webcam | `/usrdata/fpv/vrxmod_set_uvc_fault.txt` with `cleared` (only shown after a webcam crash) | Next power-on: the hook moves it over the flag, deletes it and starts the webcam again |
 | Live | Nothing: video and terminal over the USB network, with the access key from the status | – |
 
-While it runs, the mod itself writes `vrxmod/events.log` (internal flash, one line per boot, under 16 KB), the safeguard flag after a webcam crash, and logs and the access key in `/tmp/vrxmod` (RAM). See [../docs/device-modifications.md](../docs/device-modifications.md).
+While it runs, the mod itself writes `vrxmod/events.log` (internal flash, one line per boot, under 16 KB), the safeguard flag after a webcam crash, and logs and the access key in `/tmp/vrxmod` (RAM). See [../docs/mod/device-modifications.md](../docs/mod/device-modifications.md).
 
 Why it works this way:
 - The updater can only create or overwrite files. It can't delete, create folders or set permissions, so the boot hook does those at the next power-on.

@@ -2,7 +2,7 @@
 
 Read-only measurements over 15 s windows with the air unit linked (live 1280×720 @ 60 fps video).
 
-Tools: [`tools/measure/vrx_snap.sh`](../tools/measure/vrx_snap.sh) on the VRX (snapshot pair of `/proc/stat`, `/proc/<pid>/stat`, `/proc/interrupts`, temperature from `/etc/temp_ar9301.sh 1`, meminfo), [`tools/measure/analyze.py`](../tools/measure/analyze.py) on the PC. Viewers: ffmpeg on the PC (`imageio-ffmpeg`) pulling RTSP over TCP, or the UVC webcam via DirectShow (`-f dshow -vcodec h264`).
+Tools: [`tools/measure/vrx_snap.sh`](../../tools/measure/vrx_snap.sh) on the VRX (snapshot pair of `/proc/stat`, `/proc/<pid>/stat`, `/proc/interrupts`, temperature from `/etc/temp_ar9301.sh 1`, meminfo), [`tools/measure/analyze.py`](../../tools/measure/analyze.py) on the PC. Viewers: ffmpeg on the PC (`imageio-ffmpeg`) pulling RTSP over TCP, or the UVC webcam via DirectShow (`-f dshow -vcodec h264`).
 
 ## Results
 

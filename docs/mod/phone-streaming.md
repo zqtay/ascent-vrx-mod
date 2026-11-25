@@ -2,18 +2,27 @@
 
 ## Approach
 
-```
-VRX (USB device: RNDIS + serial)  ── USB-C OTG ──  Android phone (USB host)
-  usb0 192.168.3.102                                 Ethernet interface, DHCP -> 192.168.3.20
-  vrx_dhcpd (port 67)
-  RTSP server (port 554)  ───────────────────────►  VLC: rtsp://192.168.3.102/live.ch01
+```mermaid
+flowchart LR
+    subgraph vrx["VRX (USB device: RNDIS + serial)"]
+        usb0["usb0 192.168.3.102"]
+        dhcpd["vrx_dhcpd (port 67)"]
+        rtsp["RTSP server (port 554)"]
+    end
+    subgraph phone["Android phone (USB host)"]
+        eth["Ethernet interface<br/>DHCP → 192.168.3.20"]
+        vlc["VLC"]
+    end
+    usb0 <-->|"USB-C OTG"| eth
+    dhcpd -.->|"address"| eth
+    rtsp -->|"rtsp://192.168.3.102/live.ch01"| vlc
 ```
 
 The same RNDIS link that works with the PC is used. Android has no way to enter a static IP for USB Ethernet, so a small DHCP server was added to the VRX.
 
 ## VRX side: `vrx_dhcpd` (done)
 
-- Source: [`tools/vrx_dhcpd/vrx_dhcpd.c`](../tools/vrx_dhcpd/vrx_dhcpd.c). Build:
+- Source: [`tools/vrx_dhcpd/vrx_dhcpd.c`](../../tools/vrx_dhcpd/vrx_dhcpd.c). Build:
   `python -m ziglang cc -target aarch64-linux-gnu.2.25 -O2 -o vrx_dhcpd vrx_dhcpd.c`
 - Behaviour:
   - Bound to `usb0`; waits until the interface exists.
@@ -21,7 +30,7 @@ The same RNDIS link that works with the PC is used. Android has no way to enter 
   - Sends netmask `255.255.255.0` and a 24 h lease. **No router and no DNS**, so the phone keeps using Wi-Fi/mobile data for the internet.
   - Handles DISCOVER→OFFER, REQUEST→ACK/NAK, INFORM, RELEASE.
   - Test mode: a request from a source port other than 68 gets a unicast reply, so it can be tested from a PC that already has an IP.
-- Started at boot from `fpv_gnd_run.sh` (only if `/usrdata/fpv/vrx_dhcpd` exists). Logs to `/tmp/dhcpd.log`.
+- Started at boot by the boot hook in `fpv_gnd_run.sh`. Web-app install: `/usrdata/fpv/vrxmod/dhcpd`, log `/tmp/vrxmod/dhcpd.log` (the manual install had `/usrdata/fpv/vrx_dhcpd` and `/tmp/dhcpd.log`).
 - Verified from the PC: DISCOVER → OFFER `192.168.3.20`, REQUEST → ACK. After a reboot, it listens on UDP 67 alongside RTSP on TCP 554.
 
 ## Phone side: test procedure
@@ -53,6 +62,6 @@ Conclusion: the phone never uses the RNDIS link. It most likely lacks an RNDIS h
 
 Logger used: `/tmp/usblog.sh` on the VRX samples `usb0` carrier/operstate/rx/tx every 0.5 s for 10 min.
 
-## Fallback: USB webcam (UVC) mode
+## What replaced it: the USB webcam
 
-Not started. The kernel has the UVC gadget function and `/etc/usb_gadget_configfs.sh` supports `uvc` modes. A new userspace program would have to feed encoder output (MJPEG or H.264) to the UVC gadget device. Android webcam apps use their own userspace UVC driver, so this works regardless of the phone's kernel. It's more work than the RTSP route.
+Android webcam apps bring their own userspace UVC driver, so a USB webcam works regardless of the phone's kernel. The mod's webcam does exactly that and works on this phone: [webcam.md](webcam.md). The DHCP server stays useful for the PC (RTSP and the web app's Live tab).

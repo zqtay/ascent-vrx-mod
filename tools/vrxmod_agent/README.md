@@ -13,7 +13,7 @@ One program with four jobs:
 | **RTSP server** | The video for VLC and other players on port 554 (`rtsp://192.168.3.102/live.ch01`), from the webcam encoder: replaces Caddx's built-in RTSP server | The USB network link |
 | **Housekeeping** | Keeps the RAM logs in `/tmp/vrxmod` small; logs when the mod's processes and `ar_ldy_gnd` start or exit | – |
 
-Protocol and API details: [serial status](../../docs/upgrade-serial-protocol.md#reading-back-the-mods-status-agent), [network servers](../../docs/network-server.md).
+Protocol and API details: [serial status](../../docs/mod/agent.md#serial-status), [network servers](../../docs/mod/agent.md).
 
 ## Process model
 
@@ -69,7 +69,7 @@ It cross-compiles all `.c` files with Zig (`pip install ziglang`) for AArch64 Li
 
 ## Test on the VRX without installing
 
-The agent can run as a second copy from RAM, with its own log folder. See [network-server.md](../../docs/network-server.md#running-it-by-hand-testing). Then run:
+The agent can run as a second copy from RAM, with its own log folder. See [agent.md](../../docs/mod/agent.md#running-it-by-hand-testing). Then run:
 
 ```
 python tools/vrxmod_agent/test_on_device.py

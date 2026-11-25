@@ -18,7 +18,7 @@
  *
  * The app sends nothing while it waits, so the updater stays idle meanwhile. The nonce lets
  * the app ignore a late answer to an earlier request.
- * Full protocol notes: docs/upgrade-serial-protocol.md, "Reading back".
+ * Full protocol notes: docs/mod/agent.md, "Serial status".
  */
 #include "agent.h"
 

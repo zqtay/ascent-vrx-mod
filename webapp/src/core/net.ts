@@ -1,5 +1,5 @@
 // The agent's network server on the USB network link (http://192.168.3.102:8080), used by the Live
-// tab: video (WebSocket /api/video) and terminal (WebSocket /api/term). API: docs/network-server.md.
+// tab: video (WebSocket /api/video) and terminal (WebSocket /api/term). API: docs/mod/agent.md.
 //
 // Access needs the token the agent makes at every boot. The app gets it from the status it reads
 // over the serial port (http_token=), so only someone with the USB cable and the serial port gets in.
