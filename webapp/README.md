@@ -64,7 +64,7 @@ On the VRX, after patching:
 | File | Source |
 |---|---|
 | `mods/agent` | `mods/agent/mods_agent` (status, network server, RTSP) |
-| `mods/h264.so` | `mods/h264/mods_h264.so` (video encoder) |
+| `mods/vo_tap.so` | `mods/vo_tap/mods_vo_tap.so` (frame tap + video encoder) |
 | `mods/dhcpd` | `mods/dhcpd/mods_dhcpd` |
 | `mods/uvc_stream` | `mods/uvc/mods_uvc_stream` |
 | `mods/uvc_gadget.sh` | `mods/uvc/mods_uvc_gadget.sh` |

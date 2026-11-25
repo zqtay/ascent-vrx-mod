@@ -1,9 +1,9 @@
-"""Builds the mod's video encoder library (mods_h264.so) and its debug tool (mods_h264dump) for the VRX
+"""Builds the mod's frame tap library (mods_vo_tap.so) for the VRX
 (AArch64 Linux, glibc 2.25) with Zig's C compiler.
 
-Usage (any shell, from anywhere):  python mods/h264/build.py
+Usage (any shell, from anywhere):  python mods/vo_tap/build.py
 Needs the ziglang package in the Python that runs this script (pip install ziglang).
-mods_h264.so is what the web app installs as /usrdata/fpv/mods/h264.so (webapp/scripts/gen-payload.mjs).
+mods_vo_tap.so is what the web app installs as /usrdata/fpv/mods/vo_tap.so (webapp/scripts/gen-payload.mjs).
 """
 import os
 import subprocess
@@ -13,8 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CC = [sys.executable, "-m", "ziglang", "cc", "-target", "aarch64-linux-gnu.2.25", "-O2", "-Wall"]
 TARGETS = [
     # (output, extra flags, sources, libraries)
-    ("mods_h264.so", ["-shared", "-fPIC"], ["h264.c"], ["-lpthread", "-ldl"]),
-    ("mods_h264dump", [], ["h264dump.c"], []),
+    ("mods_vo_tap.so", ["-shared", "-fPIC"], ["vo_tap.c"], ["-lpthread", "-ldl"]),
 ]
 for out, flags, srcs, libs in TARGETS:
     cmd = CC + flags + ["-o", os.path.join(HERE, out)] + [os.path.join(HERE, s) for s in srcs] + libs

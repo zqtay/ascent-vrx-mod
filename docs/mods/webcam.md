@@ -9,8 +9,8 @@ Status: works on the Android phone (H.264 1280×720 at 30 fps, the DVR keeps rec
 ```mermaid
 flowchart LR
     subgraph app["ar_ldy_gnd (Caddx video app)"]
-        loop["display loop"] -->|"AR_MPI_VO_SendFrame"| tap["h264.so wrapper<br/>(LD_PRELOAD)"]
-        tap -->|"real VO_SendFrame first"| goggles["display → goggles"]
+        loop["display loop"] -->|"AR_MPI_VO_SendFrame"| tap["vo_tap.so<br/>(frame tap)"]
+        tap -->|"same call first"| goggles["display → goggles"]
         tap -->|"every 2nd frame (≈30 fps), timeout 0,<br/>only while someone watches"| enc["hardware H.264 encoder<br/>channel 12, 6 Mbit/s, GOP 30"]
     end
     enc --> ring[("ring buffer /dev/shm/vrx_h264<br/>8 slots, keyframe flags")]
@@ -22,11 +22,10 @@ flowchart LR
     ring --> agent -->|"RTSP, Live tab"| pc["VLC, web app"]
 ```
 
-- **Display untouched:** the wrapper calls the real `AR_MPI_VO_SendFrame` first; the encoder hand-off never waits (timeout 0).
+- **Video source:** the frame tap `vo_tap.so`, preloaded into `ar_ldy_gnd`, takes over its display call, passes every frame on to the display first, and encodes a copy on channel 12 into the ring. How it works, its cost and its risks: [frame-tap.md](frame-tap.md).
 - **No DVR conflict:** channel 12, while the DVR uses channel 0 ([../stock/video-encoder.md](../stock/video-encoder.md#encoder-channels)). The DVR keeps recording while the webcam streams.
 - **Idle when unused:** the producer only encodes while a reader sends a heartbeat. `uvc_stream` does so only while the host actually collects frames (`DQBUF` within 2 s), because in bulk mode the host never signals "stream off" ([../stock/usb-gadget.md](../stock/usb-gadget.md#artosyn-f_uvc-quirks)). The agent's viewers send their own heartbeat ([agent.md](agent.md#video-source)).
 - **In-order H.264:** readers take the ring in order, start on a keyframe (asking the encoder for an IDR), and resync on a keyframe if they fall behind or the host pauses.
-- **Size:** the channel is created once at 1280×720 (the live video size) and never re-created. Other source sizes (the 1920×1080 no-signal logo) are not encoded.
 
 The webcam works within the Artosyn UVC driver's quirks: USB is disconnected until the video node is opened, and gone until a reboot once it's closed ([../stock/usb-gadget.md](../stock/usb-gadget.md#artosyn-f_uvc-quirks)). That is why the streamer must never exit, and why the crash safeguard exists.
 
@@ -34,12 +33,12 @@ The webcam works within the Artosyn UVC driver's quirks: USB is disconnected unt
 
 | File in `/usrdata/fpv/mods/` | Source | What it does |
 |---|---|---|
-| `h264.so` | [`mods/h264/h264.c`](../../mods/h264/h264.c) ([README](../../mods/h264/README.md)) | Frame tap, H.264 channel 12, ring publisher. Preloaded into `ar_ldy_gnd` in the USB modes `both` and `rtsp`. Logs to `/tmp/mods/h264.log` |
+| `vo_tap.so` | [`mods/vo_tap/vo_tap.c`](../../mods/vo_tap/vo_tap.c) ([README](../../mods/vo_tap/README.md)) | Frame tap, H.264 channel 12, ring publisher ([frame-tap.md](frame-tap.md)). Preloaded into `ar_ldy_gnd` in the USB modes `both` and `rtsp`. Logs to `/tmp/mods/vo_tap.log` |
 | `uvc_stream` | [`mods/uvc/uvc_stream.c`](../../mods/uvc/uvc_stream.c) → `mods_uvc_stream` | UVC gadget streamer: UVC events, PROBE/COMMIT, format 1 = H.264 (live), format 2 = MJPEG test pattern (only offered with an `offer_mjpeg` flag file) |
 | `uvc_gadget.sh` | [`mods/uvc/mods_uvc_gadget.sh`](../../mods/uvc/mods_uvc_gadget.sh) | Adds `functions/uvc.usb0` (framebased H.264 1280×720 at 60/30) as `f3` next to `rndis` (`f1`) and `acm` (`f2`); composite/IAD class `0xEF/0x02/0x01` |
 | `uvc_start.sh` | [`mods/uvc/mods_uvc_start.sh`](../../mods/uvc/mods_uvc_start.sh) | Started by the boot hook in mode `both`: waits for the ring (max 60 s), adds the webcam to the gadget, runs `uvc_stream`; writes the safeguard flag if the streamer exits. Logs to `/tmp/mods/uvc.log` |
 
-Shared ring layout: [`mods/h264/vrx_shm.h`](../../mods/h264/vrx_shm.h). Debug tool: [`h264dump.c`](../../mods/h264/h264dump.c) dumps N seconds of the ring as Annex B `.h264` (pull it with `vrx_http.py pull` and decode on the PC). Build: `python mods/h264/build.py` (library and dump tool); the streamer with `python -m ziglang cc -target aarch64-linux-gnu.2.25 -O2 -o mods_uvc_stream uvc_stream.c`.
+Shared ring layout: [`mods/vo_tap/vrx_shm.h`](../../mods/vo_tap/vrx_shm.h). To save the stream on the PC: `python tools/vrx_http.py video out.h264` (reads the ring through the agent). The older on-device tool [`h264dump`](../../tools/legacy/h264dump/h264dump.c) does the same without the agent. Build: `python mods/vo_tap/build.py` (the frame tap); the streamer with `python -m ziglang cc -target aarch64-linux-gnu.2.25 -O2 -o mods_uvc_stream uvc_stream.c`.
 
 USB modes ([device-modifications.md](device-modifications.md)): `both` (default) = webcam in USB plus network video; `rtsp` = network video only, no webcam in USB; `off` = no video, USB as stock. The manual install's webcam files (`uvc_start.sh`, `uvc_run.sh`, `usb_mode.txt`, `testframes/` for the MJPEG test pattern, `uvc_restart.sh`, `uvc_gadget_off.sh`) are in `tools/legacy/uvc/` ([manual-install.md](manual-install.md#webcam)).
 

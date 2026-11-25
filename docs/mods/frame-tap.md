@@ -1,0 +1,92 @@
+# The frame tap (`vo_tap.so`): how the mod gets the video
+
+All of the mod's video (the USB webcam, RTSP and the web app's Live tab) comes from one small library, `vo_tap.so` ([`mods/vo_tap/`](../../mods/vo_tap/README.md)). It is the only part of the mod that runs inside Caddx's video app `ar_ldy_gnd`. It takes over the app's display call, passes every frame on to the display unchanged, and sends a copy of every second frame to a spare hardware encoder channel. The encoded H.264 goes into a ring buffer in RAM, where the webcam streamer and the agent read it.
+
+It is loaded in the USB modes `both` and `rtsp`. In `off`, and after Restore, `ar_ldy_gnd` runs exactly as stock.
+
+## Stock path and modded path
+
+How the stock firmware shows the video ([../stock/system-architecture.md](../stock/system-architecture.md#video-pipeline-inside-ar_ldy_gnd)): the radio stream is decoded in hardware, and a loop in `ar_ldy_gnd` (`Fxn_frame_vdec_to_vo`) hands each decoded frame to the display with `AR_MPI_VO_SendFrame`, a function of Caddx's video-output library `libmpi_vo.so` (VO = video output). Only while the DVR (or Caddx's dormant RTSP server) runs, the same loop then gives the frame to encoder channel 0.
+
+```mermaid
+flowchart LR
+    subgraph stock["Stock"]
+        direction LR
+        vdec1["VDEC<br/>decode"] --> loop1["Fxn_frame_vdec_to_vo"]
+        loop1 -->|"Step 1: AR_MPI_VO_SendFrame"| vo1["libmpi_vo.so"] --> disp1["display → goggles"]
+        loop1 -->|"Step 2: VENC_SendFrame(chn 0, 100 ms)<br/>only while recording"| dvr1["DVR (channel 0)"]
+    end
+```
+
+With the mod, the only change is inside step 1: the call reaches `vo_tap.so` first, which forwards it and then hands the frame to channel 12 without waiting. Step 2 (the DVR) is unchanged.
+
+```mermaid
+flowchart LR
+    subgraph modded["With vo_tap.so preloaded"]
+        direction LR
+        vdec2["VDEC<br/>decode"] --> loop2["Fxn_frame_vdec_to_vo"]
+        loop2 -->|"Step 1: AR_MPI_VO_SendFrame"| tap["vo_tap.so"]
+        tap -->|"a. same call, same frame"| vo2["libmpi_vo.so"] --> disp2["display → goggles"]
+        tap -.->|"b. every 2nd frame, timeout 0,<br/>only while someone watches"| enc["encoder channel 12"]
+        loop2 -->|"Step 2: VENC_SendFrame(chn 0, 100 ms)<br/>only while recording"| dvr2["DVR (channel 0)"]
+        enc --> worker["vo_tap.so worker thread"] --> ring[("/dev/shm/vrx_h264")]
+    end
+    ring --> readers["uvc_stream (webcam)<br/>agent (RTSP, Live tab)"]
+```
+
+## How the display call is taken over
+
+`ar_ldy_gnd` doesn't contain `AR_MPI_VO_SendFrame`; it imports it from `libmpi_vo.so`, and the dynamic linker connects the two when the app starts. The linker takes the first loaded library that defines the name, and a library named in `LD_PRELOAD` is loaded before all others. `vo_tap.so` defines a function with the same name, so `ar_ldy_gnd`'s calls go to it instead (symbol interposition). On each call it:
+
+1. looks up Caddx's real function, once, with `dlsym(RTLD_NEXT, "AR_MPI_VO_SendFrame")` (the next library after itself that defines the name);
+2. calls it with the same arguments, so the display gets the frame first and unchanged;
+3. only for the main video layer and channel (0, 0): notes the frame size and, if a reader is watching, the encoder channel is ready, the size matches and at least 30 ms have passed since the last one, calls `AR_MPI_VENC_SendFrame(12, frame, 0)`. Timeout 0 means the encoder takes the frame or refuses it at once; the display thread never waits. At 60 fps this is every second frame, about 30 fps;
+4. returns the real function's result to `ar_ldy_gnd`.
+
+That is all the code that runs in the display thread ([`vo_tap.c`](../../mods/vo_tap/vo_tap.c), `AR_MPI_VO_SendFrame`).
+
+**Scope:**
+- Nothing is changed on disk: `ar_ldy_gnd` and `libmpi_vo.so` stay stock. The takeover exists only in the memory of the running app.
+- The boot hook exports `LD_PRELOAD` only for the line that starts `ar_ldy_gnd` and unsets it right after ([device-modifications.md](device-modifications.md)). The library's start-up code also checks that it is inside `ar_ldy_gnd` (`/proc/self/exe`) and otherwise starts nothing.
+- Without the preload (USB mode `off`, or after Restore) the call goes straight to Caddx's function again, from the next boot on.
+
+## The worker thread
+
+The rest happens in a thread of its own that `vo_tap.so` starts inside `ar_ldy_gnd`, away from the display thread:
+
+1. **Start:** waits 10 s so the app can finish its own video set-up, opens its log (`/tmp/mods/vo_tap.log`), looks up the encoder functions (`AR_MPI_VENC_*`) in the libraries the app has already loaded, and creates the ring. If any of this fails it logs it and stops; the display call keeps forwarding frames as before.
+2. **Idle unless someone watches:** it checks the readers' heartbeat in the ring (`want_ms`). If no reader has sent one in the last 2 s, it sleeps (50 ms steps) and the display call sends nothing to the encoder.
+3. **Encoder channel:** on the first demand it creates H.264 channel 12 at the live size, 1280×720 (6 Mbit/s, 30 fps, a keyframe every 30 frames), once; it is never destroyed. Frames of another size, such as the 1920×1080 no-signal logo, are not encoded, because re-creating the channel at that size failed ([../stock/video-encoder.md](../stock/video-encoder.md#findings)). If creation fails it retries every 2 s.
+4. **Keyframes on request:** when a reader sets `want_idr` (a new viewer needs a keyframe to start decoding), it calls `AR_MPI_VENC_RequestIDR`.
+5. **Output:** it collects each encoded picture (`AR_MPI_VENC_QueryStatus`, `GetStream`, `ReleaseStream`) and copies it into the ring.
+6. **Statistics:** every 10 s it logs frames published, frames seen and sent by the display call, failed sends and the source size.
+
+Channel 12 is the mod's own: Caddx uses channel 0 for the DVR and its RTSP server, so the DVR keeps recording while the mod streams ([../stock/video-encoder.md](../stock/video-encoder.md#encoder-channels)).
+
+## The ring buffer (`/dev/shm/vrx_h264`)
+
+`/dev/shm` is a RAM filesystem: nothing goes to flash, and the ring is gone at power-off. Layout in [`vrx_shm.h`](../../mods/vo_tap/vrx_shm.h): 8 slots of up to 512 KB (4 MB), each holding one encoded picture with a sequence number, length, keyframe flag and size, plus the readers' `want_ms` heartbeat and `want_idr` request.
+
+Why shared memory rather than a pipe or socket to each reader:
+- **The writer can't be held up by a reader.** Writing a picture is a memory copy and two counter updates, with no system call that could wait. A pipe or socket fills up when a reader stalls, and the writer here lives inside the goggle video app. (Caddx's own encoder hand-off waits up to 100 ms per frame when the encoder backs up.)
+- **Any number of readers, one copy.** Readers never remove frames; each keeps its own position. The webcam, RTSP viewers and the Live tab read the same stream, and the encoder runs once for all of them.
+- **Readers can come and go.** A reader that crashes or disconnects changes nothing for the writer.
+- **A return channel without system calls:** the heartbeat and keyframe request are fields in the same memory, which the worker reads.
+
+Each H.264 picture depends on the ones before it, so readers take the ring in order, start at a keyframe, and if they fall more than a few frames behind they skip ahead to the next keyframe. To keep a reader from using a slot that is being rewritten, the writer sets the slot's sequence number to 0 before copying and to the new number after; readers check the number before and after their own copy.
+
+The readers: `uvc_stream` for the USB webcam ([webcam.md](webcam.md)), and the agent for RTSP and the Live tab ([agent.md](agent.md#video-source)). To save the stream on the PC: `python tools/vrx_http.py video out.h264`.
+
+## Cost and measurements
+
+- Per displayed frame in the display thread: the forwarded call, a few comparisons and, for every second frame while someone watches, one non-blocking encoder hand-off.
+- With a webcam viewer, `ar_ldy_gnd` rose from about 29% to 35% of one core (encoding at 30 fps); with the DVR recording at the same time, total CPU was about 48% of the two cores and the display kept 60 fps. The frame tap counted 600 displayed frames per 10 s, and the webcam encoder had 0 failed sends ([performance.md](performance.md)).
+- Stream: 1280×720, about 6 Mbit/s, a keyframe every second, about 29.4 fps ([agent.md](agent.md#video-source)). A 4 s recording decoded 118 of 118 frames ([webcam.md](webcam.md#verification-and-host-compatibility)).
+- RAM: the 4 MB ring.
+
+## Risks
+
+- **The display path runs through this code.** A crash in `vo_tap.so` (in the display call or the worker thread) would stop `ar_ldy_gnd`, and with it the goggle video, until a power-cycle. This is why the per-frame code is minimal and never waits, and why everything else (USB, network, RTSP) runs in separate processes, where a crash stops only the webcam or a viewer.
+- **No automatic safeguard for this part.** The webcam has one ([webcam.md](webcam.md#crash-safeguard)); the frame tap doesn't. If it ever failed at every boot, the Caddx updater on the serial port would still work (a separate process), so the web app could set the USB mode to **Off** (no preload) or **Restore**.
+- **Tied to firmware 18.21.10:** it relies on the frame layout (width and height at `+0x04`/`+0x08`) and the encoder's attribute and stream structures as found in this version. The web app writes only to a VRX that reports firmware 18.21.10 over the serial port, and Patch also checks the user's firmware image. If the real `AR_MPI_VO_SendFrame` couldn't be found, the call would return an error instead of showing the frame; that can't happen with `libmpi_vo.so` present, as it is in 18.21.10.
+- **Not yet done:** a long test (over 30 minutes) with the DVR and the webcam ([next-steps.md](next-steps.md)).

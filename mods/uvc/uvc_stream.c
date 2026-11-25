@@ -2,7 +2,7 @@
  * UVC gadget streamer for the Caddx Ascent VRX (Artosyn Linux 4.9 f_uvc, configfs gadget).
  *
  * Formats offered (must match mods_uvc_gadget.sh, in header link order):
- *   1 = H.264 (frame-based) 1280x720 - live video from h264.so (mods/h264) via /dev/shm/vrx_h264
+ *   1 = H.264 (frame-based) 1280x720 - live video from vo_tap.so (mods/vo_tap) via /dev/shm/vrx_h264
  *   2 = MJPEG 1280x720               - test pattern (directory of .jpg files), for diagnosis
  *
  * Usage: uvc_stream [-d /dev/videoN] [-w] [dir_with_test_jpgs]
@@ -29,7 +29,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#include "../h264/vrx_shm.h"
+#include "../vo_tap/vrx_shm.h"
 
 /* ---- f_uvc userspace ABI (drivers/usb/gadget/function/uvc.h in Linux 4.9) ---- */
 #define UVC_EVENT_CONNECT    (V4L2_EVENT_PRIVATE_START + 0)

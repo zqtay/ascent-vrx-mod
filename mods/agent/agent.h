@@ -24,7 +24,7 @@
 #include <stdint.h>
 #include <sys/types.h>
 
-#include "../h264/vrx_shm.h" /* layout of the H.264 ring buffer written by h264.so */
+#include "../vo_tap/vrx_shm.h" /* layout of the H.264 ring buffer written by vo_tap.so */
 
 #define AGENT_VERSION "4" /* reported in the status ("agent=") and by /api/hello.
                              3: RTSP. 4: folders renamed to /usrdata/fpv/mods and /tmp/mods */

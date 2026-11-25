@@ -1,9 +1,9 @@
 /*
  * ring.c - reading the webcam encoder's H.264 ring buffer (/dev/shm/vrx_h264).
  *
- * The producer is the H.264 library preloaded into ar_ldy_gnd (h264.so, source
- * mods/h264/h264.c). It encodes the display picture on hardware encoder channel 12 and
- * writes each access unit (one picture) into one of 8 slots. Layout: mods/h264/vrx_shm.h.
+ * The producer is the H.264 library preloaded into ar_ldy_gnd (vo_tap.so, source
+ * mods/vo_tap/vo_tap.c). It encodes the display picture on hardware encoder channel 12 and
+ * writes each access unit (one picture) into one of 8 slots. Layout: mods/vo_tap/vrx_shm.h.
  *
  *   ring->written     frames written so far; frame number f goes into slot f % 8
  *   slot.seq          f + 1 once the slot holds frame f completely, 0 while being written

@@ -1,9 +1,13 @@
 /*
- * h264.so - the mod's video encoder: an LD_PRELOAD library for ar_ldy_gnd (Caddx Ascent VRX,
- * firmware 18.21.10), installed as /usrdata/fpv/mods/h264.so.
+ * vo_tap.so - the mod's frame tap: an LD_PRELOAD library for ar_ldy_gnd (Caddx Ascent VRX,
+ * firmware 18.21.10), installed as /usrdata/fpv/mods/vo_tap.so.
+ *
+ * It defines AR_MPI_VO_SendFrame, the display call of Caddx's libmpi_vo.so. Being preloaded, it
+ * takes ar_ldy_gnd's calls (symbol interposition), passes each one on to the real function first
+ * (found with dlsym(RTLD_NEXT)) and returns its result, so the display is unchanged.
  *
  * (It started as libvrx_jpeg.so, meant to feed a JPEG encoder for an MJPEG webcam. The VRX has no
- * usable JPEG encoder, so it produces H.264; the manual install still used the old name.)
+ * usable JPEG encoder, so it produces H.264. It was called h264.so until 2026-11-25.)
  *
  * While a reader asks for frames (the webcam streamer uvc_stream, or the agent's RTSP and
  * Live-video viewers; see vrx_shm.h):
@@ -13,7 +17,7 @@
  *   - publishes the encoded access units in the shared-memory ring /dev/shm/vrx_h264.
  * Idle (no encoding) when nobody is watching.
  *
- * Build: python mods/h264/build.py   (h264.so and the h264dump debug tool)
+ * Build: python mods/vo_tap/build.py
  */
 #define _GNU_SOURCE
 #include <dlfcn.h>
@@ -231,8 +235,8 @@ static void *worker(void *arg)
     (void)arg;
     sleep(10); /* let ar_ldy_gnd finish its own MPI / video initialisation */
     /* the web-app install's log folder (created by the boot hook), else a file of our own in /tmp */
-    logf_ = fopen("/tmp/mods/h264.log", "a");
-    if (!logf_) logf_ = fopen("/tmp/mods_h264.log", "a");
+    logf_ = fopen("/tmp/mods/vo_tap.log", "a");
+    if (!logf_) logf_ = fopen("/tmp/mods_vo_tap.log", "a");
     lg("vrx (H.264 tap) starting");
     if (resolve() < 0 || open_shm() < 0) { lg("init failed, giving up"); return NULL; }
 

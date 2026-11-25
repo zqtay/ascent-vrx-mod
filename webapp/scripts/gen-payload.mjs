@@ -16,7 +16,7 @@ const out = resolve(here, "../src/core/payload.gen.ts");
  */
 const FILES = [
   { name: "agent", src: "agent/mods_agent", what: "Agent: status over serial, network server (Live tab, RTSP)" },
-  { name: "h264.so", src: "h264/mods_h264.so", what: "Video encoder library (webcam, RTSP, Live video)" },
+  { name: "vo_tap.so", src: "vo_tap/mods_vo_tap.so", what: "Frame tap + encoder in the video app (webcam, RTSP, Live video)" },
   { name: "dhcpd", src: "dhcpd/mods_dhcpd", what: "DHCP server for the USB network" },
   { name: "uvc_stream", src: "uvc/mods_uvc_stream", what: "Webcam streamer" },
   { name: "uvc_gadget.sh", src: "uvc/mods_uvc_gadget.sh", what: "Webcam USB setup" },

@@ -17,7 +17,7 @@ All changes are in **internal flash**, in the `/usrdata` partition (UBIFS on `ub
 | Uploaded as (`/usrdata/fpv/`) | Moved at the next boot to (`/usrdata/fpv/mods/`) | What it is | Source |
 |---|---|---|---|
 | `mods_new_agent` | `agent` | Status over the serial port, network server on port 8080 (Live tab: video, terminal), RTSP on port 554, log trimming ([agent.md](agent.md)) | [`mods/agent/mods_agent`](../../mods/agent/README.md) |
-| `mods_new_h264.so` | `h264.so` | Video encoder library, preloaded into `ar_ldy_gnd` in the `both`/`rtsp` modes: H.264 on encoder channel 12 for the webcam, RTSP and the Live tab; idle until someone watches | [`mods/h264/mods_h264.so`](../../mods/h264/README.md) |
+| `mods_new_vo_tap.so` | `vo_tap.so` | Frame tap, preloaded into `ar_ldy_gnd` in the `both`/`rtsp` modes: takes over its display call `AR_MPI_VO_SendFrame` (passing every frame on to Caddx's function first) and encodes H.264 on encoder channel 12 for the webcam, RTSP and the Live tab; idle until someone watches ([frame-tap.md](frame-tap.md)) | [`mods/vo_tap/mods_vo_tap.so`](../../mods/vo_tap/README.md) |
 | `mods_new_dhcpd` | `dhcpd` | DHCP server on `usb0` | [`mods/dhcpd/mods_dhcpd`](../../mods/dhcpd/vrx_dhcpd.c) |
 | `mods_new_uvc_stream` | `uvc_stream` | Webcam streamer | [`mods/uvc/mods_uvc_stream`](../../mods/uvc/uvc_stream.c) |
 | `mods_new_uvc_gadget.sh` | `uvc_gadget.sh` | Adds the webcam to the USB gadget | [`mods/uvc/mods_uvc_gadget.sh`](../../mods/uvc/mods_uvc_gadget.sh) |
@@ -33,7 +33,7 @@ Upload order: the six staged files, then the manifest, then `fpv_gnd_run.sh`, th
 
 No other Caddx file is written, by Patch or by Restore.
 
-**Installs by older web app versions** used other names: until 2026-11-25 the folder was `/usrdata/fpv/vrxmod/` (uploads `vrxmod_new_*`, `vrxmod_set_*`, `vrxmod_staged.lst`; RAM folder `/tmp/vrxmod`, status request `/tmp/vrxmod_req`), and before that the files lay directly in `/usrdata/fpv` as `vrxmod_*`. On its first boot the new hook moves either into `mods/` (`vrxmod/agent` or `vrxmod_agent` → `mods/agent`, …, including the setting, the event log and the safeguard flag), removes the empty `vrxmod/`, still applies a setting uploaded as `vrxmod_set_*` (a `mods_set_*` of the same name wins) and deletes old staged uploads. It also deletes `vrxmod_rtsp.so`, the launcher of Caddx's RTSP server, because the agent now serves RTSP. The event log records the move, and the boot number continues. An agent from before the rename (version 3) watches `/tmp/vrxmod_req`, so the web app's Status gets no answer until the VRX is patched again.
+**Installs by older web app versions** used other names: until 2026-11-25 the folder was `/usrdata/fpv/vrxmod/` (uploads `vrxmod_new_*`, `vrxmod_set_*`, `vrxmod_staged.lst`; RAM folder `/tmp/vrxmod`, status request `/tmp/vrxmod_req`), and before that the files lay directly in `/usrdata/fpv` as `vrxmod_*`. On its first boot the new hook moves either into `mods/` (`vrxmod/agent` or `vrxmod_agent` → `mods/agent`, …, including the setting, the event log and the safeguard flag), removes the empty `vrxmod/`, still applies a setting uploaded as `vrxmod_set_*` (a `mods_set_*` of the same name wins) and deletes old staged uploads. The frame tap was called `h264.so` until then: the hook renames an old `h264.so` to `vo_tap.so`, or deletes it once a new `vo_tap.so` is installed. It also deletes `vrxmod_rtsp.so`, the launcher of Caddx's RTSP server, because the agent now serves RTSP. The event log records the move, and the boot number continues. An agent from before the rename (version 3) watches `/tmp/vrxmod_req`, so the web app's Status gets no answer until the VRX is patched again.
 
 **Not touched:** bootloader, kernel, root filesystem, `/factory`, `fpv_data`, every Caddx program (`ar_ldy_gnd` is only given the preloaded library), and every other file in `/usrdata`.
 
@@ -51,7 +51,7 @@ No other Caddx file is written, by Patch or by Restore.
   - `state` (what the hook decided this boot);
   - `token` (the network server's access token, new at every boot, mode 600);
   - `agent.lock`;
-  - the logs `boot.log`, `agent.log` (also network and RTSP viewers), `uvc.log`, `h264.log` and `dhcpd.log`. The agent cuts each one back to its newest 48 KB once it passes 96 KB.
+  - the logs `boot.log`, `agent.log` (also network and RTSP viewers), `uvc.log`, `vo_tap.log` and `dhcpd.log`. The agent cuts each one back to its newest 48 KB once it passes 96 KB.
 - The status request `/tmp/mods_req` (deleted by the agent).
 - The frame ring buffer `/dev/shm/vrx_h264`.
 - The USB gadget changes made by the webcam script, and `/tmp/gadget_class.orig` (the USB device class it saves before adding the webcam).
@@ -73,4 +73,4 @@ No other Caddx file is written, by Patch or by Restore.
 A Caddx firmware update most likely **removes all modifications**, because it rewrites `usr_data`. The web app supports only firmware 18.21.10: it refuses an image whose `fpv_gnd_run.sh` has a different SHA-256, and Patch is disabled when the VRX reports another version. Supporting a new firmware would mean checking that it still has:
 - the `0x73` file upload without a path restriction;
 - an `fpv_gnd_run.sh` that starts `ar_ldy_gnd` the same way (the boot hook goes around that line);
-- the same video API in `ar_ldy_gnd` (`AR_MPI_VO_SendFrame` and the `AR_MPI_VENC_*` encoder calls that `h264.so` uses), and a free encoder channel 12.
+- the same video API in `ar_ldy_gnd` (`AR_MPI_VO_SendFrame` and the `AR_MPI_VENC_*` encoder calls that `vo_tap.so` uses), and a free encoder channel 12.

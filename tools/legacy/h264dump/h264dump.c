@@ -1,8 +1,12 @@
 /*
  * h264dump - debug tool: read the live H.264 ring (/dev/shm/vrx_h264) in order, starting at a
  * keyframe, and write N seconds of Annex-B H.264 to a file (playable with ffplay/VLC/OpenCV).
- * Usage: h264dump <out.h264> [seconds]
- * Build: python mods/h264/build.py
+ * Usage (on the VRX): h264dump <out.h264> [seconds]
+ *
+ * Legacy: from the webcam work, before the agent. `python tools/vrx_http.py video out.h264` does
+ * the same from the PC through the agent. Kept as a reader of the ring that needs no agent.
+ * Build (from this folder):
+ *   python -m ziglang cc -target aarch64-linux-gnu.2.25 -O2 -Wall -o h264dump h264dump.c
  */
 #include <fcntl.h>
 #include <stdio.h>
@@ -12,7 +16,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#include "vrx_shm.h"
+#include "../../../mods/vo_tap/vrx_shm.h"
 
 static long long ms(void)
 {

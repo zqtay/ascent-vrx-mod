@@ -7,7 +7,7 @@ Build outputs carry the prefix `mods_`; Patch uploads them as `mods_new_<name>` 
 | Folder | Build output | On the VRX (`/usrdata/fpv/`) | What it does |
 |---|---|---|---|
 | [`agent/`](agent/README.md) | `mods_agent` | `mods/agent` | Status over the serial port, HTTP/WebSocket API on port 8080 (Live tab: video, terminal), RTSP on port 554, log trimming |
-| [`h264/`](h264/README.md) | `mods_h264.so`, `mods_h264dump` | `mods/h264.so` | Video encoder library preloaded into `ar_ldy_gnd`: H.264 on encoder channel 12 into the ring `/dev/shm/vrx_h264`, the source of all the mod's video. `h264dump` is a debug tool, not installed |
+| [`vo_tap/`](vo_tap/README.md) | `mods_vo_tap.so` | `mods/vo_tap.so` | Frame tap preloaded into `ar_ldy_gnd`: takes over its display call `AR_MPI_VO_SendFrame`, passes each frame on, and encodes H.264 on encoder channel 12 into the ring `/dev/shm/vrx_h264`, the source of all the mod's video. |
 | [`uvc/`](../docs/mods/webcam.md#on-the-vrx-web-app-install) | `mods_uvc_stream` | `mods/uvc_stream` | USB webcam streamer (reads the ring) |
 | | `mods_uvc_gadget.sh` | `mods/uvc_gadget.sh` | Adds the webcam to the USB gadget |
 | | `mods_uvc_start.sh` | `mods/uvc_start.sh` | Starts the webcam at boot (mode `both`), with the crash safeguard |
@@ -21,11 +21,11 @@ All are cross-compiled with Zig's C compiler (`pip install ziglang`) for AArch64
 
 ```
 python mods/agent/build.py
-python mods/h264/build.py
+python mods/vo_tap/build.py
 python -m ziglang cc -target aarch64-linux-gnu.2.25 -O2 -o mods/uvc/mods_uvc_stream mods/uvc/uvc_stream.c
 python -m ziglang cc -target aarch64-linux-gnu.2.25 -O2 -o mods/dhcpd/mods_dhcpd mods/dhcpd/vrx_dhcpd.c
 ```
 
 Then rebuild the web app (`npm run build` in `webapp/`), which regenerates the bundled payload.
 
-`agent/`, `h264/` and `uvc/` share the ring layout `h264/vrx_shm.h`, so they stay sibling folders.
+`agent/`, `vo_tap/` and `uvc/` share the ring layout `vo_tap/vrx_shm.h`, so they stay sibling folders.

@@ -271,7 +271,7 @@ await test("video messages: header and codec string", () => {
 console.log("payload");
 await test("bundled files are our builds", () => {
   const names = PAYLOAD_FILES.map((f) => f.name).sort();
-  assert(JSON.stringify(names) === JSON.stringify(["agent", "dhcpd", "h264.so", "uvc_gadget.sh", "uvc_start.sh", "uvc_stream"]), names.join());
+  assert(JSON.stringify(names) === JSON.stringify(["agent", "dhcpd", "uvc_gadget.sh", "uvc_start.sh", "uvc_stream", "vo_tap.so"]), names.join());
   for (const f of PAYLOAD_FILES.filter((f) => !f.name.endsWith(".sh"))) assert(text(fromBase64(f.b64)).startsWith("\x7fELF"), `${f.name} is not ELF`);
   const start = text(fromBase64(PAYLOAD_FILES.find((f) => f.name === "uvc_start.sh")!.b64));
   assert(start.includes("VD=/usrdata/fpv/mods") && start.includes('"$VD/uvc_gadget.sh"') && start.includes('"$VD/uvc_stream"') && start.includes("$VD/uvc_fault.txt"), "start script paths");
@@ -374,10 +374,10 @@ if (stock) {
       read: (n: string) => readFileSync(join(dir, "mods", n), "latin1"),
     };
   };
-  const newFiles: Record<string, string> = { agent: "new agent", "h264.so": "new h264 lib", dhcpd: "#!/bin/sh\nexit 0\n", uvc_stream: "new streamer" };
+  const newFiles: Record<string, string> = { agent: "new agent", "vo_tap.so": "new tap lib", dhcpd: "#!/bin/sh\nexit 0\n", uvc_stream: "new streamer" };
   const staged = Object.fromEntries(Object.entries(newFiles).map(([n, c]) => [`mods_new_${n}`, c]));
   const fullList = text(manifestFile(Object.entries(newFiles).map(([name, c]) => ({ name, size: c.length }))));
-  const installed = { agent: "old agent", "h264.so": "old h264", dhcpd: "old dhcpd", uvc_stream: "old streamer" };
+  const installed = { agent: "old agent", "vo_tap.so": "old tap", dhcpd: "old dhcpd", uvc_stream: "old streamer" };
   const installedNames = Object.keys(installed).sort().join();
 
   await test("boot hook: complete upload is installed into the folder, old manual install removed, exec bits set (simulated)", () => {
@@ -389,7 +389,7 @@ if (stock) {
     assert(r.flat === "uvc" || r.flat === "", `left in /usrdata/fpv: ${r.flat}`);
     assert(!existsSync(join(r.dir, "uvc")), "old uvc/ folder not removed");
     assert(r.mod === installedNames, r.mod); // also: an install resets the safeguard flag
-    assert(r.read("agent") === "new agent" && r.read("h264.so") === "new h264 lib", "staged files did not replace the old ones");
+    assert(r.read("agent") === "new agent" && r.read("vo_tap.so") === "new tap lib", "staged files did not replace the old ones");
     assert(/^boot 1: installed the uploaded files/.test(r.read("events.log")), r.read("events.log"));
     assert(readFileSync(join(r.dir, "ram", "boot.log"), "latin1").includes("installed the uploaded files"), "boot.log");
     if (process.platform !== "win32") assert((statSync(join(r.dir, "mods", "dhcpd")).mode & 0o111) !== 0, "dhcpd not executable");
@@ -400,7 +400,7 @@ if (stock) {
       ["no manifest", { ...staged }],
       ["empty manifest", { ...staged, "mods_staged.lst": "" }],
       ["manifest cut before end", { ...staged, "mods_staged.lst": fullList.slice(0, fullList.indexOf("end")) }],
-      ["truncated file", { ...staged, "mods_new_h264.so": "new h2", "mods_staged.lst": fullList }],
+      ["truncated file", { ...staged, "mods_new_vo_tap.so": "new h2", "mods_staged.lst": fullList }],
       ["missing file", { ...missingOne, "mods_staged.lst": fullList }],
     ];
     cases.forEach(([what, files], i) => {
@@ -420,7 +420,7 @@ if (stock) {
     // together with a new upload in the same boot: the upload wins
     const r = runHook("hook_migrate", { ...old, ...staged, "mods_staged.lst": fullList }, {}, HOOK_MODE.join("\n") + '\necho "$USB_MODE $USB_RUN $VM_FAULT" >$VL/mode');
     assert(r.flat === "vrxmod_stock_gnd_run.sh", `left in /usrdata/fpv: ${r.flat}`);
-    assert(r.mod === "agent,dhcpd,h264.so,usb_mode.txt,uvc_start.sh,uvc_stream", r.mod); // fault flag: reset by the install
+    assert(r.mod === "agent,dhcpd,usb_mode.txt,uvc_start.sh,uvc_stream,vo_tap.so", r.mod); // fault flag: reset by the install
     assert(r.read("agent") === "new agent" && r.read("uvc_start.sh") === "old start" && r.read("usb_mode.txt") === "uvc\n", "moved files");
     const ev = r.read("events.log").trim().split("\n");
     assert(ev[0].startsWith("boot 6 ") && ev[1].startsWith("boot 7: moved an older install"), ev.join(" | ")); // boot number continues
@@ -460,6 +460,13 @@ if (stock) {
     const r2 = runHook("hook_set_both", { "vrxmod_set_usb_mode.txt": text(usbModeFile("rtsp")), "mods_set_usb_mode.txt": off }, { ...installed });
     assert(r2.flat === "" && r2.read("usb_mode.txt") === off, `both names: ${r2.flat}`);
   });
+  await test("boot hook: the frame tap's old name h264.so becomes vo_tap.so (simulated)", () => {
+    const { "vo_tap.so": _tap, ...noTap } = installed;
+    const r1 = runHook("hook_tap_old", {}, { ...noTap, "h264.so": "old tap" });
+    assert(r1.mod === installedNames && r1.read("vo_tap.so") === "old tap", `no upload: ${r1.mod}`);
+    const r2 = runHook("hook_tap_new", { ...staged, "mods_staged.lst": fullList }, { ...noTap, "h264.so": "old tap" });
+    assert(r2.mod === installedNames && r2.read("vo_tap.so") === newFiles["vo_tap.so"], `with an upload: ${r2.mod}`);
+  });
   await test("boot hook: install part sits in PATCH_PRE before anything starts", () => {
     const p = PATCH_PRE.join("\n");
     assert(p.indexOf(HOOK_DIR[0]) < p.indexOf(HOOK_LOG[0]) && p.indexOf(HOOK_LOG[0]) < p.indexOf(HOOK_INSTALL[0]), "hook layout");
@@ -486,12 +493,12 @@ if (stock) {
     });
   });
   await test("boot hook: preload rule, boot counter, state file and event log trimming (simulated)", () => {
-    const { dir, u } = prep("state", {}, { "h264.so": "x", "usb_mode.txt": text(usbModeFile("both")), "uvc_fault.txt": "disabled\n" });
+    const { dir, u } = prep("state", {}, { "vo_tap.so": "x", "usb_mode.txt": text(usbModeFile("both")), "uvc_fault.txt": "disabled\n" });
     // the whole PATCH_PRE block, minus the programs (absent here, so not started)
     const pre = PATCH_PRE.join("\n").replace("VM=/usrdata/fpv", `VM=${u}`).replace("VL=/tmp/mods", `VL=${u}/ram`);
     for (let i = 0; i < 3; i++) sh(pre, tmp);
     const state = readFileSync(join(dir, "ram", "state"), "latin1");
-    assert(state === `boot=3\nusb_mode=both\nusb_mode_run=rtsp\nuvc_fault=disabled\npreload=${u}/mods/h264.so\n`, state);
+    assert(state === `boot=3\nusb_mode=both\nusb_mode_run=rtsp\nuvc_fault=disabled\npreload=${u}/mods/vo_tap.so\n`, state);
     const ev = readFileSync(join(dir, "mods", "events.log"), "latin1").trim().split("\n");
     assert(ev.length === 3 && ev[2] === "boot 3 mode=both run=rtsp webcam_fault=disabled", ev.join(" | "));
     // Off: no video encoder in ar_ldy_gnd
@@ -536,7 +543,7 @@ if (stock) {
     for (const n of ["mods_new_agent", "mods_staged.lst", "mods_set_usb_mode.txt", "vrxmod_new_agent", "vrxmod_staged.lst", "vrxmod_set_usb_mode.txt", "vrxmod_stock_gnd_run.sh", "vrxmod_rtsp.so", "vrxmod_agent"])
       writeFileSync(join(fpv, n), "x");
     mkdirSync(join(fpv, "vrxmod"), { recursive: true });
-    for (const n of ["agent", "h264.so", "events.log", "uvc_fault.txt", "usb_mode.txt"]) {
+    for (const n of ["agent", "vo_tap.so", "events.log", "uvc_fault.txt", "usb_mode.txt"]) {
       writeFileSync(join(fpv, "mods", n), "x");
       writeFileSync(join(fpv, "vrxmod", n), "x");
     }

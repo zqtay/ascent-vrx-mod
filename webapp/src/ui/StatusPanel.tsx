@@ -28,7 +28,7 @@ const LOGS: [string, string][] = [
   ["boot.log", "Boot hook: install, USB mode, safeguard"],
   ["agent.log", "Agent: processes, network server, RTSP viewers"],
   ["uvc.log", "Webcam start script and streamer"],
-  ["h264.log", "Video encoder inside ar_ldy_gnd"],
+  ["vo_tap.log", "Frame tap and encoder inside ar_ldy_gnd"],
   ["dhcpd.log", "DHCP server"],
   ["events.log", "Event log in flash: every boot, installs, crashes"],
   ["uvc_fault.txt", "Webcam safeguard flag"],

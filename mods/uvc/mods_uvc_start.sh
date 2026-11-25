@@ -20,7 +20,7 @@ BOOT=$(sed -n 's/^boot=//p' $VL/state 2>/dev/null)
 STOP=0
 trap 'STOP=1' TERM INT HUP
 
-# wait (max 60 s) for the webcam producer inside ar_ldy_gnd (h264.so creates the ring)
+# wait (max 60 s) for the webcam producer inside ar_ldy_gnd (vo_tap.so creates the ring)
 i=0
 while [ ! -e /dev/shm/vrx_h264 ] && [ $i -lt 60 ] && [ $STOP = 0 ]; do sleep 1; i=$((i + 1)); done
 [ $STOP = 1 ] && exit 0
@@ -49,8 +49,8 @@ log "streamer exited (rc=$RC): USB stays down until the next power-cycle. Webcam
     echo "# Re-enable it in the Ascent VRX USB Mod app (Status tab), or patch again."
     echo "# --- last lines of /tmp/mods/uvc.log ---"
     tail -n 30 "$L"
-    echo "# --- last lines of /tmp/mods/h264.log ---"
-    tail -n 10 $VL/h264.log 2>/dev/null
+    echo "# --- last lines of /tmp/mods/vo_tap.log ---"
+    tail -n 10 $VL/vo_tap.log 2>/dev/null
 } >$VD/uvc_fault.tmp
 # written in full first, then renamed: the hook never sees a half-written flag
 mv -f $VD/uvc_fault.tmp $VD/uvc_fault.txt

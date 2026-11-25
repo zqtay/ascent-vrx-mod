@@ -20,7 +20,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#include "../h264/vrx_shm.h"
+#include "../vo_tap/vrx_shm.h"
 
 struct agent_config cfg = {
     .mod_dir = "/usrdata/fpv/mods",

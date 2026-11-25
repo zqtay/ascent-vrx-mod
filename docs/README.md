@@ -40,6 +40,7 @@ The docs are in two folders:
 |---|---|
 | [device-modifications.md](mods/device-modifications.md) | Every file the web app installs or the mod creates, and how to revert to stock |
 | [agent.md](mods/agent.md) | The agent: serial status, the key-protected HTTP/WebSocket API (Live tab), RTSP, measurements, the `vrx_http.py` client |
+| [frame-tap.md](mods/frame-tap.md) | How the mod gets the video: `vo_tap.so` takes over the video app's display call, the stock and modded paths, the encoder thread, the ring buffer, cost and risks |
 | [webcam.md](mods/webcam.md) | The USB webcam: architecture, files, crash safeguard and its test, host compatibility |
 | [performance.md](mods/performance.md) | CPU, codec, USB and temperature measurements |
 | [phone-streaming.md](mods/phone-streaming.md) | The RTSP-over-RNDIS attempt on an Android phone and the DHCP server |
@@ -63,4 +64,4 @@ To modify a VRX, use the [web app](../webapp/README.md). It needs only Chrome or
 - Nothing in the boot chain is modified: the bootloader, kernel, root filesystem and signed partitions stay stock.
 - All changes are in the writable `/usrdata` partition in internal flash ([mods/device-modifications.md](mods/device-modifications.md)), and the web app's Restore reverts them.
 - A stock Caddx firmware update rewrites `/usrdata` and removes the mod.
-- The mod's only code inside the Caddx video app is the small encoder library (frame tap); a crash there would stop the goggle video until a power-cycle. Webcam, RTSP and the agent run as separate programs. A long bench test (over 30 minutes) is still to do.
+- The mod's only code inside the Caddx video app is the small frame tap `vo_tap.so`, which takes over its display call ([mods/frame-tap.md](mods/frame-tap.md)); a crash there would stop the goggle video until a power-cycle. Webcam, RTSP and the agent run as separate programs. A long bench test (over 30 minutes) is still to do.

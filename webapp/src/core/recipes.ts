@@ -60,7 +60,7 @@ export const STOCK = {
 export interface StockScripts { gndRun: Uint8Array }
 
 /**
- * What a patched VRX outputs. The video encoder (h264.so in ar_ldy_gnd) runs in "both" and
+ * What a patched VRX outputs. The frame tap (vo_tap.so in ar_ldy_gnd, with its encoder) runs in "both" and
  * "rtsp"; the agent then serves RTSP and the Live video, and in "both" the webcam is also in the
  * USB device. Older versions also had "uvc" (webcam only); the hook reads it as "both".
  */
@@ -113,7 +113,7 @@ export function patchBootActions(): BootActions {
       "Starts the agent (status over the serial port; network server with RTSP and the Live tab) and the DHCP server on the USB network.",
       "Reads the USB mode setting (default: Webcam + network video).",
       "Skips the webcam if the crash safeguard disabled it (Webcam + network video then runs as Network video only).",
-      "Loads the video encoder library into the Caddx video app (ar_ldy_gnd), unless the USB mode is Off.",
+      "Loads the frame tap (vo_tap.so: passes each displayed frame on and encodes a copy) into the Caddx video app (ar_ldy_gnd), unless the USB mode is Off.",
       "Starts the webcam streamer (Webcam + network video only). If the streamer ever exits, it writes mods/uvc_fault.txt so the next boot skips the webcam.",
     ],
   };
@@ -206,6 +206,8 @@ export const HOOK_INSTALL = [
   '    echo "boot $VM_BOOT: discarded an incomplete upload" >>$VE',
   "fi",
   "rm -f $VM/mods_new_* $VM/mods_staged.lst  # installed, or an incomplete upload",
+  "# the frame tap was called h264.so until 2026-11-25: keep the newer vo_tap.so, else rename the old one",
+  "if [ -f $VD/h264.so ]; then if [ -f $VD/vo_tap.so ]; then rm -f $VD/h264.so; else mv -f $VD/h264.so $VD/vo_tap.so; fi; fi",
   "rm -f $VM/vrxmod_new_* $VM/vrxmod_staged.lst  # uploads under the names of older versions",
   "# settings from the app (USB mode, webcam re-enable): uploaded next to the folder, moved in now",
   "# (vrxmod_set_*: the name used by older versions of the app; mods_set_* comes second, so it wins)",
@@ -244,9 +246,9 @@ export const PATCH_PRE = [
   "[ -x $VD/agent ] && setsid $VD/agent </dev/null >>$VL/agent.log 2>&1 &",
   "[ -x $VD/dhcpd ] && $VD/dhcpd usb0 </dev/null >>$VL/dhcpd.log 2>&1 &",
   ...HOOK_MODE,
-  "# the video encoder (webcam, RTSP and Live video read it): idle until someone watches",
+  "# the frame tap with its video encoder (webcam, RTSP and Live video read it): idle until someone watches",
   'PRE=""',
-  'case "$USB_RUN" in both|rtsp) [ -f $VD/h264.so ] && PRE="$VD/h264.so" ;; esac',
+  'case "$USB_RUN" in both|rtsp) [ -f $VD/vo_tap.so ] && PRE="$VD/vo_tap.so" ;; esac',
   String.raw`printf 'boot=%s\nusb_mode=%s\nusb_mode_run=%s\nuvc_fault=%s\npreload=%s\n' "$VM_BOOT" "$USB_MODE" "$USB_RUN" "$VM_FAULT" "$PRE" >$VL/state`,
   'echo "boot $VM_BOOT mode=$USB_MODE run=$USB_RUN webcam_fault=$VM_FAULT" >>$VE',
   'mods_log "usb_mode=$USB_MODE running=$USB_RUN LD_PRELOAD=$PRE"',

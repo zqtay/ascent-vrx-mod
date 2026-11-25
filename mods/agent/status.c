@@ -232,7 +232,7 @@ void reply_build(const char *cmd, buf_t *out)
 
     char path[256];
     static const char *flash[] = {"uvc_fault.txt", "usb_mode.txt", "events.log"}; /* in mod_dir */
-    static const char *ram[] = {"boot.log", "agent.log", "uvc.log", "h264.log", "dhcpd.log"};      /* in ram_dir */
+    static const char *ram[] = {"boot.log", "agent.log", "uvc.log", "vo_tap.log", "dhcpd.log"};      /* in ram_dir */
     for (size_t i = 0; i < sizeof(flash) / sizeof(flash[0]); i++) {
         if (!strcmp(cmd, "status") && i == 2) break; /* status: fault flag + mode only */
         snprintf(path, sizeof(path), "%s/%s", cfg.mod_dir, flash[i]);

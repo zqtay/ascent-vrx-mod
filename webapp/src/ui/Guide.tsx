@@ -302,7 +302,7 @@ export function Guide({ tab, onTab, onBack, focus }: { tab: GuideTab; onTab: (t:
               </p>
               <p>
                 Logs are in <code>/tmp/mods</code> in RAM and start fresh at every power-on: the boot hook, the agent (processes starting and
-                exiting, network and RTSP viewers), the webcam, the video encoder and the DHCP server. Each is kept under 96 KB. Kept in flash:{" "}
+                exiting, network and RTSP viewers), the webcam, the frame tap and the DHCP server. Each is kept under 96 KB. Kept in flash:{" "}
                 <code>mods/events.log</code> (one line per boot, installs and webcam crashes, under 16 KB) and the safeguard flag. Use Save all logs in
                 the Status tab to keep a copy, for example to report a problem.
               </p>

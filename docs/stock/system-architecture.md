@@ -81,8 +81,8 @@ flowchart TD
     radio["AR8030 radio"] --> sdio["daemon_sdio"] --> parser["ar_ldy_gnd stream parser<br/>Fxn_bb_rsv_video_stream"]
     parser --> vdec["VDEC<br/>hardware H.264/H.265 decode"]
     vdec --> loop["Fxn_frame_vdec_to_vo loop<br/>(for each frame)"]
-    loop -->|"1. AR_MPI_VO_SendFrame"| display["display → LT9611<br/>HDMI / goggles"]
-    loop -->|"2. AR_MPI_VENC_SendFrame(chn 0, timeout 100 ms)<br/>only while an encoder channel runs"| venc["VENC channel 0"]
+    loop -->|"Step 1: AR_MPI_VO_SendFrame"| display["display → LT9611<br/>HDMI / goggles"]
+    loop -->|"Step 2: AR_MPI_VENC_SendFrame(chn 0, timeout 100 ms)<br/>only while an encoder channel runs"| venc["VENC channel 0"]
     venc -->|"uav_ar_venc_stream_get(0)"| dvr["DVR: fxn_rec_read_data<br/>MP4 on the SD card"]
     venc -.->|"or"| rtsp["RTSP: live555_ar_video_get<br/>(dormant server)"]
 ```
@@ -91,6 +91,7 @@ flowchart TD
 - The video app logs `ch0=[1280,720,60]` at start-up, i.e. a 1280×720 stream at 60 fps.
 - DVR files go to `/usrdata/record/AscentGNNNN.mp4`, with `.osd` and `.srt` sidecar files.
 - Encoder API details and findings: [video-encoder.md](video-encoder.md).
+- Where the mod taps in: its library `vo_tap.so` takes over the `AR_MPI_VO_SendFrame` call (step 1), forwards it unchanged, and encodes a copy on channel 12; step 2 stays as is ([../mods/frame-tap.md](../mods/frame-tap.md)).
 
 ## USB and network
 
