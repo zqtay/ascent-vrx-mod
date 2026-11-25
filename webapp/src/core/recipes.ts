@@ -1,18 +1,20 @@
 // What the app writes to the VRX. Everything is plain file uploads over the updater protocol.
 //
-// The mod lives in its own folder, /usrdata/fpv/vrxmod (MOD_DIR). But the updater can only
+// The mod lives in its own folder, /usrdata/fpv/mods (MOD_DIR). But the updater can only
 // create/overwrite files (no mkdir, delete, rename or chmod), and a new file is not executable. So:
 //  * every upload goes flat into /usrdata/fpv, which always exists, under a staging name:
-//      vrxmod_new_<name>  payload files, followed by a manifest (vrxmod_staged.lst: "<name> <size>"
-//                         per file, then "end");
-//      vrxmod_set_<name>  settings (USB mode, webcam re-enable);
+//      mods_new_<name>  payload files, followed by a manifest (mods_staged.lst: "<name> <size>"
+//                       per file, then "end");
+//      mods_set_<name>  settings (USB mode, webcam re-enable);
 //  * the boot hook in fpv_gnd_run.sh creates the folder and moves them in at the next boot, before
 //    anything uses them, and sets the exec bits. A re-patch therefore never overwrites a library or
 //    program that is currently running;
 //  * payload files are installed only if the manifest is complete and every file has its listed
 //    size. Otherwise (upload interrupted) the hook deletes them and keeps the installed version;
-//  * an install from before the folder (vrxmod_* files directly in /usrdata/fpv) is moved into it
-//    once, and Caddx's RTSP launcher (vrxmod_rtsp.so) is deleted: the agent serves RTSP now;
+//  * older installs are moved into the folder once: the folder vrxmod/ (until 2026-11-25), and
+//    before it vrxmod_* files directly in /usrdata/fpv; settings still uploaded under the old
+//    name (vrxmod_set_*) are taken too. Caddx's RTSP launcher (vrxmod_rtsp.so) is deleted: the
+//    agent serves RTSP now;
 //  * restore writes a one-time cleanup version of fpv_gnd_run.sh that deletes the folder and any
 //    leftovers at the next boot and then replaces itself with the stock script.
 //
@@ -24,7 +26,7 @@ import { PAYLOAD_FILES } from "./payload.gen";
 
 export const FPV = "/usrdata/fpv";
 /** The mod's folder in internal flash (created by the boot hook). */
-export const MOD_DIR = `${FPV}/vrxmod`;
+export const MOD_DIR = `${FPV}/mods`;
 /** USB mode setting (read at power-on). */
 export const USB_MODE_FILE = `${MOD_DIR}/usb_mode.txt`;
 /** Webcam crash safeguard: first line "disabled" = the boot hook skips the webcam. Written by the webcam start script. */
@@ -32,13 +34,13 @@ export const UVC_FAULT_FILE = `${MOD_DIR}/uvc_fault.txt`;
 /** Persistent event log of the mod (one line per boot, installs, webcam crashes), kept under 16 KB. */
 export const EVENTS_LOG = `${MOD_DIR}/events.log`;
 /** Upload names in /usrdata/fpv: payload (installed with a complete manifest) and settings (moved in at every boot). */
-const STAGE_PREFIX = `${FPV}/vrxmod_new_`;
-const SETTING_PREFIX = `${FPV}/vrxmod_set_`;
-export const MANIFEST = `${FPV}/vrxmod_staged.lst`;
+const STAGE_PREFIX = `${FPV}/mods_new_`;
+const SETTING_PREFIX = `${FPV}/mods_set_`;
+export const MANIFEST = `${FPV}/mods_staged.lst`;
 /** RAM folder of the mod's logs (gone at power-off). */
-export const RAM_LOGS = "/tmp/vrxmod";
+export const RAM_LOGS = "/tmp/mods";
 /** Request file for the status agent (RAM; the agent deletes it). */
-export const AGENT_REQUEST = "/tmp/vrxmod_req";
+export const AGENT_REQUEST = "/tmp/mods_req";
 /** The VRX on its USB network link (fixed by the stock firmware). */
 export const VRX_IP = "192.168.3.102";
 export const SUPPORTED_VERSION = "18.21.10";
@@ -99,7 +101,7 @@ const OLD_INSTALL = "uvc/, libvrx_jpeg.so, librtsp_start.so, vrx_dhcpd, fpv_gnd_
 export function patchBootActions(): BootActions {
   return {
     nextBoot: [
-      `Creates the folder ${MOD_DIR} if needed.`,
+      `Creates the folder ${MOD_DIR} if needed, and moves an older install into it (the folder vrxmod, or vrxmod_* files).`,
       `Checks the manifest. If every file arrived complete, moves the ${PAYLOAD_FILES.length} uploaded files into the folder; otherwise discards them and keeps the current version.`,
       "Makes agent, dhcpd and uvc_stream executable.",
       "After an install: clears the webcam crash safeguard, so the webcam gets another chance.",
@@ -107,12 +109,12 @@ export function patchBootActions(): BootActions {
       `Deletes leftovers of the manual development install, if present (${OLD_INSTALL}).`,
     ],
     everyBoot: [
-      `Writes logs to ${RAM_LOGS} (RAM), plus one line per boot to vrxmod/events.log (internal flash, kept under 16 KB).`,
+      `Writes logs to ${RAM_LOGS} (RAM), plus one line per boot to mods/events.log (internal flash, kept under 16 KB).`,
       "Starts the agent (status over the serial port; network server with RTSP and the Live tab) and the DHCP server on the USB network.",
       "Reads the USB mode setting (default: Webcam + network video).",
       "Skips the webcam if the crash safeguard disabled it (Webcam + network video then runs as Network video only).",
       "Loads the video encoder library into the Caddx video app (ar_ldy_gnd), unless the USB mode is Off.",
-      "Starts the webcam streamer (Webcam + network video only). If the streamer ever exits, it writes vrxmod/uvc_fault.txt so the next boot skips the webcam.",
+      "Starts the webcam streamer (Webcam + network video only). If the streamer ever exits, it writes mods/uvc_fault.txt so the next boot skips the webcam.",
     ],
   };
 }
@@ -120,7 +122,7 @@ export function patchBootActions(): BootActions {
 export const RESTORE_BOOT_ACTIONS: BootActions = {
   nextBoot: [
     "Moves the stock copy over fpv_gnd_run.sh, so the cleanup runs only once.",
-    `Deletes the folder ${MOD_DIR} (including the USB mode setting, the event log and the safeguard flag), any vrxmod_* uploads left in ${FPV}, and leftovers of the manual development install.`,
+    `Deletes the folder ${MOD_DIR} (including the USB mode setting, the event log and the safeguard flag), any mods_* or vrxmod_* files left in ${FPV} (older installs and uploads), and leftovers of the manual development install.`,
   ],
   everyBoot: ["Nothing: fpv_gnd_run.sh is stock again."],
 };
@@ -133,10 +135,11 @@ export const USB_MODE_BOOT_ACTIONS: BootActions = {
   ],
 };
 
-/** Everything we may leave on the VRX: the folder, staging and setting uploads, an older flat install, the old manual install. */
+/** Everything we may leave on the VRX: the folder (today's and the older vrxmod/), staging and setting uploads (both
+ * prefixes), an older flat install, the old manual install. */
 const CLEANUP_CMDS = [
-  "rm -rf $VM/vrxmod $VM/uvc",
-  "rm -f $VM/vrxmod_* $VM/librtsp_start.so $VM/libvrx_jpeg.so $VM/vrx_dhcpd $VM/fpv_gnd_run.sh.orig",
+  "rm -rf $VM/mods $VM/vrxmod $VM/uvc",
+  "rm -f $VM/mods_* $VM/vrxmod_* $VM/librtsp_start.so $VM/libvrx_jpeg.so $VM/vrx_dhcpd $VM/fpv_gnd_run.sh.orig",
 ];
 
 /** Manifest written after the staged files: one "<name> <size>" line per file, then "end". */
@@ -144,15 +147,20 @@ export function manifestFile(files: { name: string; size: number }[]): Uint8Arra
   return textToBytes([...files.map((f) => `${f.name} ${f.size}`), "end", ""].join("\n"));
 }
 
-/** Names of an install from before the folder: /usrdata/fpv/vrxmod_<name> -> vrxmod/<name>. */
+/** Names of an install from before the folder: /usrdata/fpv/vrxmod_<name> -> mods/<name>. */
 const FLAT_NAMES = "agent dhcpd h264.so uvc_stream uvc_gadget.sh uvc_start.sh usb_mode.txt uvc_fault.txt events.log";
 
-/** First part of the boot hook: the mod's folder, and moving an older flat install into it. Sets VD. */
+/** First part of the boot hook: the mod's folder, and moving an older install into it. Sets VD. */
 export const HOOK_DIR = [
-  "VD=$VM/vrxmod  # the mod's files",
+  "VD=$VM/mods  # the mod's files",
   "mkdir -p $VD",
-  "# an install from before the folder kept its files directly in $VM: move them in, once",
   "VM_MOVED=",
+  "# the folder of older versions was vrxmod: move its files over (they replace older copies), once",
+  "if [ -d $VM/vrxmod ]; then",
+  '    for f in $VM/vrxmod/*; do [ -f "$f" ] && mv -f "$f" $VD/; done',
+  '    rmdir $VM/vrxmod 2>/dev/null && VM_MOVED=" vrxmod/"',
+  "fi",
+  "# before the folder, an install kept its files directly in $VM: move them in, once",
   `for n in ${FLAT_NAMES}; do`,
   '    [ -f $VM/vrxmod_$n ] && mv -f $VM/vrxmod_$n $VD/$n && VM_MOVED="$VM_MOVED $n"',
   "done",
@@ -167,39 +175,41 @@ export const HOOK_LOG = [
   "if [ -f $VE ] && [ $(wc -c <$VE) -gt 16384 ]; then tail -n 100 $VE >$VE.tmp && mv -f $VE.tmp $VE; fi",
   String.raw`VM_BOOT=$(sed -n 's/^boot \([0-9][0-9]*\) .*/\1/p' $VE 2>/dev/null | tail -n 1)`,
   "VM_BOOT=$((${VM_BOOT:-0} + 1))",
-  `vrxmod_log() { echo "[$(cut -d' ' -f1 /proc/uptime 2>/dev/null)] $*" >>$VL/boot.log; }`,
-  'vrxmod_log "boot $VM_BOOT: vrxmod boot hook"',
-  '[ -n "$VM_MOVED" ] && vrxmod_log "moved an older install into $VD:$VM_MOVED" && echo "boot $VM_BOOT: moved an older install into $VD" >>$VE',
+  `mods_log() { echo "[$(cut -d' ' -f1 /proc/uptime 2>/dev/null)] $*" >>$VL/boot.log; }`,
+  'mods_log "boot $VM_BOOT: mods boot hook"',
+  '[ -n "$VM_MOVED" ] && mods_log "moved an older install into $VD:$VM_MOVED" && echo "boot $VM_BOOT: moved an older install into $VD" >>$VE',
 ];
 
 /** File-management part of the boot hook (tested on its own, after HOOK_DIR and HOOK_LOG). */
 export const HOOK_INSTALL = [
   "rm -f $VM/librtsp_start.so $VM/libvrx_jpeg.so $VM/vrx_dhcpd $VM/fpv_gnd_run.sh.orig; rm -rf $VM/uvc  # old manual install",
   "# install files uploaded by the app, but only if the upload finished: the manifest is written last",
-  "vrxmod_staged_ok() {",
-  "    grep -qx end $VM/vrxmod_staged.lst 2>/dev/null || return 1",
+  "mods_staged_ok() {",
+  "    grep -qx end $VM/mods_staged.lst 2>/dev/null || return 1",
   "    while read VM_N VM_S; do",
   '        [ "$VM_N" = end ] && return 0',
-  '        [ -f "$VM/vrxmod_new_$VM_N" ] || return 1',
-  '        VM_Z=$(wc -c < "$VM/vrxmod_new_$VM_N")',
+  '        [ -f "$VM/mods_new_$VM_N" ] || return 1',
+  '        VM_Z=$(wc -c < "$VM/mods_new_$VM_N")',
   '        [ $VM_Z -eq "$VM_S" ] 2>/dev/null || return 1',
-  "    done < $VM/vrxmod_staged.lst",
+  "    done < $VM/mods_staged.lst",
   "    return 1",
   "}",
-  'VM_X=; [ -f $VM/vrxmod_staged.lst ] && VM_X=1; for f in $VM/vrxmod_new_*; do [ -f "$f" ] && VM_X=1; done',
-  "if vrxmod_staged_ok; then",
-  '    for f in $VM/vrxmod_new_*; do [ -f "$f" ] && mv -f "$f" "$VD/${f#$VM/vrxmod_new_}"; done',
+  'VM_X=; [ -f $VM/mods_staged.lst ] && VM_X=1; for f in $VM/mods_new_*; do [ -f "$f" ] && VM_X=1; done',
+  "if mods_staged_ok; then",
+  '    for f in $VM/mods_new_*; do [ -f "$f" ] && mv -f "$f" "$VD/${f#$VM/mods_new_}"; done',
   "    rm -f $VD/uvc_fault.txt  # new files: the webcam gets another chance",
   "    sync",
-  '    vrxmod_log "installed the uploaded files; webcam safeguard reset"',
+  '    mods_log "installed the uploaded files; webcam safeguard reset"',
   '    echo "boot $VM_BOOT: installed the uploaded files; webcam safeguard reset" >>$VE',
   'elif [ -n "$VM_X" ]; then',
-  '    vrxmod_log "discarded an incomplete upload; the installed files are kept"',
+  '    mods_log "discarded an incomplete upload; the installed files are kept"',
   '    echo "boot $VM_BOOT: discarded an incomplete upload" >>$VE',
   "fi",
-  "rm -f $VM/vrxmod_new_* $VM/vrxmod_staged.lst  # installed, or an incomplete upload",
+  "rm -f $VM/mods_new_* $VM/mods_staged.lst  # installed, or an incomplete upload",
+  "rm -f $VM/vrxmod_new_* $VM/vrxmod_staged.lst  # uploads under the names of older versions",
   "# settings from the app (USB mode, webcam re-enable): uploaded next to the folder, moved in now",
-  'for f in $VM/vrxmod_set_*; do [ -f "$f" ] && mv -f "$f" "$VD/${f#$VM/vrxmod_set_}" && vrxmod_log "new setting: ${f#$VM/vrxmod_set_}"; done',
+  "# (vrxmod_set_*: the name used by older versions of the app; mods_set_* comes second, so it wins)",
+  'for f in $VM/vrxmod_set_* $VM/mods_set_*; do [ -f "$f" ] || continue; VM_N=${f#$VM/vrxmod_set_}; VM_N=${VM_N#$VM/mods_set_}; mv -f "$f" "$VD/$VM_N" && mods_log "new setting: $VM_N"; done',
   "for f in $VD/agent $VD/dhcpd $VD/uvc_stream; do [ -f $f ] && [ ! -x $f ] && chmod 755 $f; done",
 ];
 
@@ -216,17 +226,17 @@ export const HOOK_MODE = [
   "VM_FAULT=none",
   "if [ -f $VD/uvc_fault.txt ]; then",
   '    if [ "$(head -n 1 $VD/uvc_fault.txt)" = disabled ]; then VM_FAULT=disabled',
-  '    else rm -f $VD/uvc_fault.txt; vrxmod_log "webcam re-enabled by the app"; echo "boot $VM_BOOT: webcam re-enabled by the app" >>$VE; fi',
+  '    else rm -f $VD/uvc_fault.txt; mods_log "webcam re-enabled by the app"; echo "boot $VM_BOOT: webcam re-enabled by the app" >>$VE; fi',
   "fi",
   "USB_RUN=$USB_MODE",
   "if [ $VM_FAULT = disabled ]; then",
   '    [ "$USB_MODE" = both ] && USB_RUN=rtsp',
-  '    vrxmod_log "webcam skipped: disabled by the crash safeguard (uvc_fault.txt)"',
+  '    mods_log "webcam skipped: disabled by the crash safeguard (uvc_fault.txt)"',
   "fi",
 ];
 
 export const PATCH_PRE = [
-  "# >>> vrxmod: USB output mod (webcam / network video / DHCP). Remove with the Ascent VRX USB Mod app's Restore.",
+  "# >>> mods: USB output mod (webcam / network video / DHCP). Remove with the Ascent VRX USB Mod app's Restore.",
   "VM=/usrdata/fpv",
   ...HOOK_DIR,
   ...HOOK_LOG,
@@ -239,25 +249,25 @@ export const PATCH_PRE = [
   'case "$USB_RUN" in both|rtsp) [ -f $VD/h264.so ] && PRE="$VD/h264.so" ;; esac',
   String.raw`printf 'boot=%s\nusb_mode=%s\nusb_mode_run=%s\nuvc_fault=%s\npreload=%s\n' "$VM_BOOT" "$USB_MODE" "$USB_RUN" "$VM_FAULT" "$PRE" >$VL/state`,
   'echo "boot $VM_BOOT mode=$USB_MODE run=$USB_RUN webcam_fault=$VM_FAULT" >>$VE',
-  'vrxmod_log "usb_mode=$USB_MODE running=$USB_RUN LD_PRELOAD=$PRE"',
+  'mods_log "usb_mode=$USB_MODE running=$USB_RUN LD_PRELOAD=$PRE"',
   'if [ -n "$PRE" ]; then export LD_PRELOAD="$PRE"; fi',
-  "# <<< vrxmod",
+  "# <<< mods",
 ];
 
 export const PATCH_POST = [
-  "# >>> vrxmod",
+  "# >>> mods",
   "unset LD_PRELOAD",
   '[ "$USB_RUN" = both ] && [ -f $VD/uvc_start.sh ] && setsid sh $VD/uvc_start.sh </dev/null >/dev/null 2>&1 &',
-  "# <<< vrxmod",
+  "# <<< mods",
 ];
 
 export const RESTORE_PRE = [
-  "# >>> vrxmod restore (runs once at the next boot): remove the USB output mod, then put the stock script back",
+  "# >>> mods restore (runs once at the next boot): remove the USB output mod, then put the stock script back",
   "VM=/usrdata/fpv",
-  "if [ -f $VM/vrxmod_stock_gnd_run.sh ]; then mv -f $VM/vrxmod_stock_gnd_run.sh $VM/fpv_gnd_run.sh && chmod 755 $VM/fpv_gnd_run.sh; fi",
+  "if [ -f $VM/mods_stock_gnd_run.sh ]; then mv -f $VM/mods_stock_gnd_run.sh $VM/fpv_gnd_run.sh && chmod 755 $VM/fpv_gnd_run.sh; fi",
   ...CLEANUP_CMDS,
   "sync",
-  "# <<< vrxmod restore",
+  "# <<< mods restore",
 ];
 
 const AR_LDY_LINE = /^nice -n -2 \.\/ar_ldy_gnd .*&\s*$/;
@@ -355,7 +365,7 @@ export function usbModeStep(mode: UsbMode): WriteStep {
 }
 
 const RESTORE_FILES: FileChange[] = [
-  { label: "Stock copy of fpv_gnd_run.sh, moved into place at the next power-on", path: `${FPV}/vrxmod_stock_gnd_run.sh`, kind: "temp" },
+  { label: "Stock copy of fpv_gnd_run.sh, moved into place at the next power-on", path: `${FPV}/mods_stock_gnd_run.sh`, kind: "temp" },
   { label: "One-time cleanup + stock script", path: STOCK.gndRun.vrxPath, kind: "modified" },
 ];
 

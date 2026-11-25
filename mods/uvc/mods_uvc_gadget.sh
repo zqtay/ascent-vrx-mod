@@ -1,7 +1,7 @@
 #!/bin/sh
 # Add a UVC webcam function (MJPEG 1280x720 @ 60/30 fps) to the VRX USB gadget, keeping
 # RNDIS (f1) and serial (f2). Runtime only: a reboot restores the stock gadget.
-# Run detached (the USB link drops while re-binding):  setsid sh uvc_gadget_on.sh >/tmp/uvc_on.log 2>&1 &
+# Run detached (the USB link drops while re-binding):  setsid sh uvc_gadget.sh >/tmp/uvc_on.log 2>&1 &
 G=/sys/kernel/config/usb_gadget/g1
 U=$G/functions/uvc.usb0
 UDC_NAME=$(ls /sys/class/udc | head -1)

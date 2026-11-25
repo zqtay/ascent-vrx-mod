@@ -5,8 +5,8 @@
  * rtsp://192.168.3.102/live.ch01. Gives out 192.168.3.20 - .29 (one per MAC), netmask only:
  * no router and no DNS, so the phone keeps using Wi-Fi / mobile data for the internet.
  *
- * Usage: vrx_dhcpd [ifname]      (default usb0; waits for the interface to exist)
- * Build: python -m ziglang cc -target aarch64-linux-gnu.2.25 -O2 -o vrx_dhcpd vrx_dhcpd.c
+ * Usage: dhcpd [ifname]      (default usb0; waits for the interface to exist)
+ * Build: python -m ziglang cc -target aarch64-linux-gnu.2.25 -O2 -o mods_dhcpd vrx_dhcpd.c
  */
 #include <arpa/inet.h>
 #include <errno.h>

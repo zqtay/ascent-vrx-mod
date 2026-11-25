@@ -274,7 +274,7 @@ export function Guide({ tab, onTab, onBack, focus }: { tab: GuideTab; onTab: (t:
               <p>
                 The app uses the VRX's updater over the USB serial port, the same file upload the Caddx PC Tool uses. It can only write files: it can't
                 create folders, delete, rename or set permissions. So Patch uploads files under temporary names next to the mod's folder, plus a list of
-                their sizes, then the boot script. At the next power-on a hook in the boot script creates the folder <code>/usrdata/fpv/vrxmod</code> and
+                their sizes, then the boot script. At the next power-on a hook in the boot script creates the folder <code>/usrdata/fpv/mods</code> and
                 moves the files in, but only if every file arrived complete. Settings (USB mode, re-enabling the webcam) are uploaded the same way and
                 moved in at the next power-on. The boot script is written after the files, so an interrupted upload leaves the VRX booting as before. Restore writes
                 the stock script plus a one-time cleanup.
@@ -291,8 +291,8 @@ export function Guide({ tab, onTab, onBack, focus }: { tab: GuideTab; onTab: (t:
             <section className="part">
               <h3>Status and logs</h3>
               <p>
-                The updater can't send files back, so the mod includes a small agent (<code>vrxmod/agent</code>). The app uploads a short request to{" "}
-                <code>/tmp/vrxmod_req</code> (RAM). The agent sees it, deletes it, and writes the answer straight to the same serial port: the live
+                The updater can't send files back, so the mod includes a small agent (<code>mods/agent</code>). The app uploads a short request to{" "}
+                <code>/tmp/mods_req</code> (RAM). The agent sees it, deletes it, and writes the answer straight to the same serial port: the live
                 state, the logs, and the access key for its network server. The Caddx updater itself is not changed. A VRX without the agent never
                 answers, and the app then reports that the mod isn't installed.
               </p>
@@ -301,9 +301,9 @@ export function Guide({ tab, onTab, onBack, focus }: { tab: GuideTab; onTab: (t:
                 runs in its own process, so a problem there can't affect the goggles or the serial port.
               </p>
               <p>
-                Logs are in <code>/tmp/vrxmod</code> in RAM and start fresh at every power-on: the boot hook, the agent (processes starting and
+                Logs are in <code>/tmp/mods</code> in RAM and start fresh at every power-on: the boot hook, the agent (processes starting and
                 exiting, network and RTSP viewers), the webcam, the video encoder and the DHCP server. Each is kept under 96 KB. Kept in flash:{" "}
-                <code>vrxmod/events.log</code> (one line per boot, installs and webcam crashes, under 16 KB) and the safeguard flag. Use Save all logs in
+                <code>mods/events.log</code> (one line per boot, installs and webcam crashes, under 16 KB) and the safeguard flag. Use Save all logs in
                 the Status tab to keep a copy, for example to report a problem.
               </p>
             </section>
@@ -315,7 +315,7 @@ export function Guide({ tab, onTab, onBack, focus }: { tab: GuideTab; onTab: (t:
                 included, until the next power-cycle. The goggles themselves keep working.
               </p>
               <p>
-                If that happens, the webcam start script writes <code>vrxmod/uvc_fault.txt</code>. At every later power-on the boot hook skips the
+                If that happens, the webcam start script writes <code>mods/uvc_fault.txt</code>. At every later power-on the boot hook skips the
                 webcam: Webcam + network video runs as Network video only. The serial port therefore stays reachable. The app shows the crash
                 (exit code, boot number, the last log lines) on connect, and <b>Re-enable webcam</b> tries the webcam again at the next power-on. Patching
                 again also re-enables it. Stopping the streamer by a signal, as a reboot does, doesn't count as a crash.
@@ -325,7 +325,7 @@ export function Guide({ tab, onTab, onBack, focus }: { tab: GuideTab; onTab: (t:
               <h3>Nothing else changes</h3>
               <p>
                 The bootloader, kernel, system partition, <code>/factory</code> and every Caddx program stay stock, and no firmware is flashed. Everything
-                the app and the mod write to flash is in <code>/usrdata/fpv</code> in the VRX's internal flash: the folder <code>vrxmod</code> and the
+                the app and the mod write to flash is in <code>/usrdata/fpv</code> in the VRX's internal flash: the folder <code>mods</code> and the
                 boot script <code>fpv_gnd_run.sh</code>. The SD card is not used. Logs and status requests are in <code>/tmp</code> (RAM). A stock Caddx firmware update also
                 removes the mod.
               </p>

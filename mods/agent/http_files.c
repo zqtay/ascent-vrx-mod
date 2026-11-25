@@ -87,7 +87,7 @@ static void fsync_dir(const char *path)
 
 void api_file_put(http_req *r)
 {
-    /* The body goes to "<path>.vrxmod_part" first, then is renamed over the target. A rename
+    /* The body goes to "<path>.mods_part" first, then is renamed over the target. A rename
      * is atomic: readers see the old or the new file, never half of one, and a program or
      * library that is running keeps its (old) copy until it exits. An interrupted upload
      * leaves the target untouched. */
@@ -115,7 +115,7 @@ void api_file_put(http_req *r)
     struct stat old;
     if (mode < 0 && stat(path, &old) == 0 && S_ISREG(old.st_mode)) mode = old.st_mode & 07777;
 
-    snprintf(tmp, sizeof(tmp), "%s.vrxmod_part", path);
+    snprintf(tmp, sizeof(tmp), "%s.mods_part", path);
     int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
     if (fd < 0) {
         http_error_errno(r->fd, tmp, errno);

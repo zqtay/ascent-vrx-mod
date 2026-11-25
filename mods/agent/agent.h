@@ -1,7 +1,7 @@
 /*
- * agent.h - declarations shared by all source files of vrxmod_agent.
+ * agent.h - declarations shared by all source files of mods_agent.
  *
- * vrxmod_agent is the helper program of the Ascent VRX USB Mod (web-app install). The boot
+ * mods_agent is the helper program of the Ascent VRX USB Mod (web-app install). The boot
  * hook in fpv_gnd_run.sh starts it once per boot and it runs until power-off. It has these
  * jobs, all in one program (README.md in this folder has the overview and a file map):
  *
@@ -13,8 +13,8 @@
  * Video for the network and RTSP servers comes from the webcam encoder's ring buffer
  * (ring.c). The sections below follow the source files. Every .c file includes this first.
  */
-#ifndef VRXMOD_AGENT_H
-#define VRXMOD_AGENT_H
+#ifndef MODS_AGENT_H
+#define MODS_AGENT_H
 
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE /* accept4, pipe2, strcasestr, posix_openpt, ... */
@@ -26,23 +26,22 @@
 
 #include "../h264/vrx_shm.h" /* layout of the H.264 ring buffer written by h264.so */
 
-#define AGENT_VERSION "3" /* reported in the status ("agent=") and by /api/hello. 3: RTSP */
+#define AGENT_VERSION "4" /* reported in the status ("agent=") and by /api/hello.
+                             3: RTSP. 4: folders renamed to /usrdata/fpv/mods and /tmp/mods */
 
 /* ---- main.c: settings and process-wide state ----------------------------------------- */
 
 /* Paths and settings. The defaults are the real VRX paths; each can be overridden with an
- * environment variable for testing (in brackets), e.g. to run a second copy from /tmp.
- * (VRXMOD_VM and VRXMOD_VL are named after the boot hook's shell variables $VM and $VL, which
- * hold the same two folders.) */
+ * environment variable for testing (in brackets), e.g. to run a second copy from /tmp. */
 struct agent_config {
-    const char *mod_dir; /* the mod's files in flash      /usrdata/fpv/vrxmod   [VRXMOD_VM]  */
-    const char *ram_dir; /* RAM folder: logs, state, token, lock /tmp/vrxmod      [VRXMOD_VL]  */
-    const char *req; /* serial request file (uploaded by app)   /tmp/vrxmod_req   [VRXMOD_REQ] */
-    const char *tty; /* serial port the Caddx updater uses      /dev/ttyGS0       [VRXMOD_TTY] */
-    const char *shm; /* H.264 ring buffer of the webcam encoder /dev/shm/vrx_h264 [VRXMOD_SHM] */
-    int http_port;   /* network server port, 0 = off            8080   [VRXMOD_HTTP_PORT] */
-    int rtsp_port;   /* RTSP server port, 0 = off               554    [VRXMOD_RTSP_PORT] */
-    int rtsp_forced; /* 1 if VRXMOD_RTSP_PORT is set: serve RTSP even if Caddx's RTSP is loaded */
+    const char *mod_dir; /* the mod's files in flash           /usrdata/fpv/mods [MODS_DIR]     */
+    const char *ram_dir; /* RAM folder: logs, state, token, lock /tmp/mods        [MODS_RAM_DIR] */
+    const char *req; /* serial request file (uploaded by app)   /tmp/mods_req     [MODS_REQ]     */
+    const char *tty; /* serial port the Caddx updater uses      /dev/ttyGS0       [MODS_TTY]     */
+    const char *shm; /* H.264 ring buffer of the webcam encoder /dev/shm/vrx_h264 [MODS_SHM]     */
+    int http_port;   /* network server port, 0 = off            8080   [MODS_HTTP_PORT] */
+    int rtsp_port;   /* RTSP server port, 0 = off               554    [MODS_RTSP_PORT] */
+    int rtsp_forced; /* 1 if MODS_RTSP_PORT is set: serve RTSP even if Caddx's RTSP is loaded */
 };
 extern struct agent_config cfg;
 
@@ -105,10 +104,10 @@ void sha1(const void *d, size_t n, uint8_t out[20]);
 
 /* ---- log.c: the agent's own log and the RAM log limit --------------------------------- */
 
-/* Appends "[uptime] message" to /tmp/vrxmod/agent.log (printf-style). Safe from any process. */
+/* Appends "[uptime] message" to /tmp/mods/agent.log (printf-style). Safe from any process. */
 void log_msg(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 
-/* Cuts every *.log in /tmp/vrxmod above 96 KB back to its newest 48 KB (whole lines). */
+/* Cuts every *.log in /tmp/mods above 96 KB back to its newest 48 KB (whole lines). */
 void logs_trim(void);
 
 /* ---- status.c: what the status reports ------------------------------------------------ */
@@ -153,7 +152,7 @@ enum { NET_HTTP, NET_RTSP, NET_COUNT }; /* the servers, in net.c's listener tabl
 /* Access token for the HTTP API: 32 lowercase hex digits, new at every start. */
 extern char http_token[33];
 
-/* Creates the token and saves it to /tmp/vrxmod/token (mode 600). */
+/* Creates the token and saves it to /tmp/mods/token (mode 600). */
 void token_create(void);
 
 /* Opens every enabled server's listening socket that isn't open yet. A failed attempt is

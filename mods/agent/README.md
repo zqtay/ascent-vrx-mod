@@ -1,6 +1,6 @@
-# vrxmod_agent
+# mods_agent
 
-The helper program of the Ascent VRX USB Mod (web-app install). The boot hook in `fpv_gnd_run.sh` starts it once per boot as root; it runs until power-off. On the VRX it is `/usrdata/fpv/vrxmod/agent`.
+The helper program of the Ascent VRX USB Mod (web-app install). The boot hook in `fpv_gnd_run.sh` starts it once per boot as root; it runs until power-off. On the VRX it is `/usrdata/fpv/mods/agent`.
 
 ## What it does
 
@@ -11,15 +11,15 @@ One program with four jobs:
 | **Serial status** | Answers the web app's status/log requests over the USB serial port, through files uploaded with the Caddx updater. Also hands out the network server's token | Nothing (no driver on the PC) |
 | **Network server** | HTTP/WebSocket API on port 8080: status, logs, files, commands, terminal, H.264 video. Token-protected | The USB network link (RNDIS driver on Windows) |
 | **RTSP server** | The video for VLC and other players on port 554 (`rtsp://192.168.3.102/live.ch01`), from the webcam encoder: replaces Caddx's built-in RTSP server | The USB network link |
-| **Housekeeping** | Keeps the RAM logs in `/tmp/vrxmod` small; logs when the mod's processes and `ar_ldy_gnd` start or exit | – |
+| **Housekeeping** | Keeps the RAM logs in `/tmp/mods` small; logs when the mod's processes and `ar_ldy_gnd` start or exit | – |
 
 Protocol and API details: [serial status](../../docs/mods/agent.md#serial-status), [network servers](../../docs/mods/agent.md).
 
 ## Process model
 
 ```
-vrxmod_agent: main process (small; never does slow work)
-├─ waits (poll) for: an HTTP or RTSP connection, an inotify event on /tmp/vrxmod_req, the 1 s tick
+mods_agent: main process (small; never does slow work)
+├─ waits (poll) for: an HTTP or RTSP connection, an inotify event on /tmp/mods_req, the 1 s tick
 ├─ serial status:   answers a complete request file on /dev/ttyGS0 (well under 1 s)
 ├─ housekeeping:    process watch every 1 s, log trimming every 10 s
 └─ network:         accepts a connection and forks a child for it
@@ -36,7 +36,7 @@ Video for `/api/video` and RTSP comes from the webcam encoder's ring buffer `/de
 | File | Contents |
 |---|---|
 | `agent.h` | Declarations shared by all files, grouped by file: read this first |
-| `main.c` | Settings (with `VRXMOD_*` overrides), single-instance lock, main loop |
+| `main.c` | Settings (with `MODS_*` overrides), single-instance lock, main loop |
 | `serial.c` | Serial status: request file, inotify, framed reply on the serial port |
 | `status.c` | What the status reports (processes, RTSP, webcam, memory), the status/dump payload, the process watch |
 | `log.c` | `agent.log`, trimming of the RAM logs |

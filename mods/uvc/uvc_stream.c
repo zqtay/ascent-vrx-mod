@@ -1,13 +1,13 @@
 /*
  * UVC gadget streamer for the Caddx Ascent VRX (Artosyn Linux 4.9 f_uvc, configfs gadget).
  *
- * Formats offered (must match uvc_gadget_on.sh, in header link order):
+ * Formats offered (must match mods_uvc_gadget.sh, in header link order):
  *   1 = H.264 (frame-based) 1280x720 - live video from h264.so (mods/h264) via /dev/shm/vrx_h264
  *   2 = MJPEG 1280x720               - test pattern (directory of .jpg files), for diagnosis
  *
  * Usage: uvc_stream [-d /dev/videoN] [-w] [dir_with_test_jpgs]
  *        -w = bench watchdog: exit if no host connects within 20 s (used by uvc_run.sh)
- * Build: python -m ziglang cc -target aarch64-linux-gnu.2.25 -O2 -o uvc_stream uvc_stream.c
+ * Build: python -m ziglang cc -target aarch64-linux-gnu.2.25 -O2 -o mods_uvc_stream uvc_stream.c
  *
  * Artosyn f_uvc notes: USB connects only once this program opens the video node and never
  * reconnects after it closes (reboot needed); BULK mode, so streaming starts on COMMIT (no
@@ -78,7 +78,7 @@ struct uvc_streaming_control {
     uint8_t  bMaxVersion;
 } __attribute__((packed));
 
-/* ---- configuration (must match uvc_gadget_on.sh) ---- */
+/* ---- configuration (must match mods_uvc_gadget.sh) ---- */
 #define WIDTH  1280
 #define HEIGHT 720
 #define FMT_H264  1

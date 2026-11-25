@@ -1,6 +1,6 @@
-"""Checks every function of a running vrxmod_agent on the VRX, from the PC.
+"""Checks every function of a running mods_agent on the VRX, from the PC.
 
-Usage:  python mods/agent/test_on_device.py [--dir /tmp/vrxmod_test/t]
+Usage:  python mods/agent/test_on_device.py [--dir /tmp/mods_test/t]
 
 Needs the USB serial port (for the token) and the USB network link. Uses tools/vrx_http.py.
 Writes only inside --dir (RAM by default) and deletes it at the end. The video check is
@@ -16,7 +16,7 @@ import zlib
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools"))
 import vrx_http as v  # noqa: E402
 
-DIR = sys.argv[sys.argv.index("--dir") + 1] if "--dir" in sys.argv else "/tmp/vrxmod_test/t"
+DIR = sys.argv[sys.argv.index("--dir") + 1] if "--dir" in sys.argv else "/tmp/mods_test/t"
 results = []
 
 
@@ -44,7 +44,7 @@ def exec_(cmd, timeout=30):
 def test_access():
     print("access")
     st, _, body = raw("GET", "/api/hello")
-    check("hello without token", st == 200 and b"vrxmod_agent" in body, body.decode().strip())
+    check("hello without token", st == 200 and b"mods_agent" in body, body.decode().strip())
     st, _, _ = raw("GET", "/api/status")
     check("no token -> 403", st == 403)
     st, _, _ = raw("GET", "/api/status", "?token=" + "0" * 32)

@@ -23,14 +23,14 @@ The same RNDIS link that works with the PC is used. Android has no way to enter 
 ## VRX side: `vrx_dhcpd` (done)
 
 - Source: [`mods/dhcpd/vrx_dhcpd.c`](../../mods/dhcpd/vrx_dhcpd.c). Build:
-  `python -m ziglang cc -target aarch64-linux-gnu.2.25 -O2 -o vrx_dhcpd vrx_dhcpd.c`
+  `python -m ziglang cc -target aarch64-linux-gnu.2.25 -O2 -o mods_dhcpd vrx_dhcpd.c`
 - Behaviour:
   - Bound to `usb0`; waits until the interface exists.
   - Hands out `192.168.3.20`–`.29`, one per MAC address.
   - Sends netmask `255.255.255.0` and a 24 h lease. **No router and no DNS**, so the phone keeps using Wi-Fi/mobile data for the internet.
   - Handles DISCOVER→OFFER, REQUEST→ACK/NAK, INFORM, RELEASE.
   - Test mode: a request from a source port other than 68 gets a unicast reply, so it can be tested from a PC that already has an IP.
-- Started at boot by the boot hook in `fpv_gnd_run.sh`. Web-app install: `/usrdata/fpv/vrxmod/dhcpd`, log `/tmp/vrxmod/dhcpd.log` (the manual install had `/usrdata/fpv/vrx_dhcpd` and `/tmp/dhcpd.log`).
+- Started at boot by the boot hook in `fpv_gnd_run.sh`. Web-app install: `/usrdata/fpv/mods/dhcpd`, log `/tmp/mods/dhcpd.log` (the manual install had `/usrdata/fpv/vrx_dhcpd` and `/tmp/dhcpd.log`).
 - Verified from the PC: DISCOVER → OFFER `192.168.3.20`, REQUEST → ACK. After a reboot, it listens on UDP 67 alongside RTSP on TCP 554.
 
 ## Phone side: test procedure

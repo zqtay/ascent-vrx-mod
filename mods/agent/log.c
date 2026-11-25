@@ -1,7 +1,7 @@
 /*
- * log.c - the agent's own log (/tmp/vrxmod/agent.log) and the size limit of all RAM logs.
+ * log.c - the agent's own log (/tmp/mods/agent.log) and the size limit of all RAM logs.
  *
- * The RAM logs in /tmp/vrxmod are written by several programs of the mod: the boot hook
+ * The RAM logs in /tmp/mods are written by several programs of the mod: the boot hook
  * (boot.log), the webcam start script and streamer (uvc.log), the H.264 library in ar_ldy_gnd
  * (h264.log), the DHCP server (dhcpd.log) and this agent (agent.log, including RTSP). /tmp is
  * RAM, so the agent keeps each of them small. All writers append (O_APPEND), which is what
@@ -48,7 +48,7 @@ static void trim_one(int fd, off_t size)
     if (r > 0) {
         char *nl = memchr(keep, '\n', (size_t)r); /* skip the partial first line */
         size_t off = nl ? (size_t)(nl - keep) + 1 : 0;
-        static const char note[] = "[older lines removed by vrxmod_agent]\n";
+        static const char note[] = "[older lines removed by mods_agent]\n";
         if (ftruncate(fd, 0) == 0) {
             if (pwrite(fd, note, sizeof(note) - 1, 0) < 0 ||
                 pwrite(fd, keep + off, (size_t)r - off, sizeof(note) - 1) < 0) { /* best effort */ }

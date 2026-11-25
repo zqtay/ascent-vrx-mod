@@ -42,14 +42,14 @@ Windows camera apps can't show the H.264 webcam (see [../docs/mods/webcam.md](..
 
 | Action | Files | Takes effect |
 |---|---|---|
-| Patch | 6 payload files as `/usrdata/fpv/vrxmod_new_*`, then the manifest `vrxmod_staged.lst` (name + size of each), then `fpv_gnd_run.sh` (stock + boot hook), optionally the USB mode setting `vrxmod_set_usb_mode.txt` | Next power-on: the hook creates `/usrdata/fpv/vrxmod/`, moves an older flat install into it and deletes Caddx's RTSP launcher. If the manifest is complete and every size matches, it moves `vrxmod_new_*` into the folder; otherwise it discards them and keeps the installed version. Then it moves settings in, sets exec bits and removes the old manual install (`uvc/`, `libvrx_jpeg.so`, …) |
-| Restore | `vrxmod_stock_gnd_run.sh` (stock copy), `fpv_gnd_run.sh` (one-time cleanup + stock) | Next power-on: the cleanup deletes the folder `vrxmod/` and any `vrxmod_*` leftovers, then moves the stock copy over itself. From then on the VRX is stock |
-| USB mode | `/usrdata/fpv/vrxmod_set_usb_mode.txt` (internal flash) | Next power-on: moved to `vrxmod/usb_mode.txt` and read. Restore deletes it with the folder |
-| Status | `/tmp/vrxmod_req` (RAM): a request that the agent deletes when it answers over the serial port | Right away. Nothing in flash |
-| Re-enable webcam | `/usrdata/fpv/vrxmod_set_uvc_fault.txt` with `cleared` (only shown after a webcam crash) | Next power-on: the hook moves it over the flag, deletes it and starts the webcam again |
+| Patch | 6 payload files as `/usrdata/fpv/mods_new_*`, then the manifest `mods_staged.lst` (name + size of each), then `fpv_gnd_run.sh` (stock + boot hook), optionally the USB mode setting `mods_set_usb_mode.txt` | Next power-on: the hook creates `/usrdata/fpv/mods/`, moves an older install into it (the folder `vrxmod/` or flat `vrxmod_*` files) and deletes Caddx's RTSP launcher. If the manifest is complete and every size matches, it moves `mods_new_*` into the folder; otherwise it discards them and keeps the installed version. Then it moves settings in, sets exec bits and removes the old manual install (`uvc/`, `libvrx_jpeg.so`, …) |
+| Restore | `mods_stock_gnd_run.sh` (stock copy), `fpv_gnd_run.sh` (one-time cleanup + stock) | Next power-on: the cleanup deletes the folder `mods/` (and an older `vrxmod/`) and any `mods_*` or `vrxmod_*` leftovers, then moves the stock copy over itself. From then on the VRX is stock |
+| USB mode | `/usrdata/fpv/mods_set_usb_mode.txt` (internal flash) | Next power-on: moved to `mods/usb_mode.txt` and read. Restore deletes it with the folder |
+| Status | `/tmp/mods_req` (RAM): a request that the agent deletes when it answers over the serial port | Right away. Nothing in flash |
+| Re-enable webcam | `/usrdata/fpv/mods_set_uvc_fault.txt` with `cleared` (only shown after a webcam crash) | Next power-on: the hook moves it over the flag, deletes it and starts the webcam again |
 | Live | Nothing: video and terminal over the USB network, with the access key from the status | – |
 
-While it runs, the mod itself writes `vrxmod/events.log` (internal flash, one line per boot, under 16 KB), the safeguard flag after a webcam crash, and logs and the access key in `/tmp/vrxmod` (RAM). See [../docs/mods/device-modifications.md](../docs/mods/device-modifications.md).
+While it runs, the mod itself writes `mods/events.log` (internal flash, one line per boot, under 16 KB), the safeguard flag after a webcam crash, and logs and the access key in `/tmp/mods` (RAM). See [../docs/mods/device-modifications.md](../docs/mods/device-modifications.md).
 
 Why it works this way:
 - The updater can only create or overwrite files. It can't delete, create folders or set permissions, so the boot hook does those at the next power-on.
@@ -63,12 +63,12 @@ On the VRX, after patching:
 
 | File | Source |
 |---|---|
-| `vrxmod/agent` | `mods/agent/vrxmod_agent` (status, network server, RTSP) |
-| `vrxmod/h264.so` | `mods/h264/h264.so` (video encoder) |
-| `vrxmod/dhcpd` | `mods/dhcpd/vrx_dhcpd` |
-| `vrxmod/uvc_stream` | `mods/uvc/uvc_stream` |
-| `vrxmod/uvc_gadget.sh` | `mods/uvc/uvc_gadget_on.sh` |
-| `vrxmod/uvc_start.sh` | `mods/uvc/vrxmod_uvc_start.sh` (web-app version with the crash safeguard) |
+| `mods/agent` | `mods/agent/mods_agent` (status, network server, RTSP) |
+| `mods/h264.so` | `mods/h264/mods_h264.so` (video encoder) |
+| `mods/dhcpd` | `mods/dhcpd/mods_dhcpd` |
+| `mods/uvc_stream` | `mods/uvc/mods_uvc_stream` |
+| `mods/uvc_gadget.sh` | `mods/uvc/mods_uvc_gadget.sh` |
+| `mods/uvc_start.sh` | `mods/uvc/mods_uvc_start.sh` (web-app version with the crash safeguard) |
 
 The H.264 library is preloaded in the `both` and `rtsp` modes (not in `off`); the webcam runs only in `both`. Caddx's RTSP launcher (`tools/legacy/rtsp_start`) is no longer installed: the agent serves RTSP.
 

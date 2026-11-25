@@ -1,4 +1,4 @@
-"""Client for the network server of the Ascent VRX USB Mod (vrxmod_agent, port 8080).
+"""Client for the network server of the Ascent VRX USB Mod (mods_agent, port 8080).
 
 Needs the USB network link (RNDIS, VRX at 192.168.3.102) for everything except `token`.
 The access token changes at every VRX boot; it's read over the USB serial port (the agent's
@@ -35,7 +35,10 @@ import urllib.parse
 import zlib
 
 HOST = os.environ.get("VRX_HOST", "192.168.3.102:8080")
-CACHE = os.path.join(tempfile.gettempdir(), "vrxmod_http_token.txt")
+CACHE = os.path.join(tempfile.gettempdir(), "mods_http_token.txt")
+
+
+REQ_PATH = b"/tmp/mods_req"  # the agent's serial request file (RAM)
 
 
 class Refused(Exception):
@@ -45,7 +48,7 @@ class Refused(Exception):
 # ---- token over the serial port (agent request file, uploaded with the updater) ----
 
 def serial_status():
-    """Uploads /tmp/vrxmod_req with the updater (0x72/0x73/0x74) and reads the agent's reply."""
+    """Uploads /tmp/mods_req with the updater (0x72/0x73/0x74) and reads the agent's reply."""
     import serial  # pyserial
     import serial.tools.list_ports
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -56,7 +59,7 @@ def serial_status():
     if not dev:
         sys.exit("VRX serial port not found (set VRX_PORT)")
     nonce = secrets.token_hex(8)
-    req = ("vrxmod-req 1 %s\nstatus\nend\n" % nonce).encode()
+    req = ("mods-req 1 %s\nstatus\nend\n" % nonce).encode()
     try:
         port = serial.Serial(dev, 115200, timeout=5)
     except serial.SerialException as e:
@@ -70,7 +73,7 @@ def serial_status():
             sys.exit("updater refused the upload session")
         open_p = bytearray(0x148)
         struct.pack_into("<II", open_p, 0x40, len(req), 0)
-        open_p[0x48:0x48 + 15] = b"/tmp/vrxmod_req"
+        open_p[0x48:0x48 + len(REQ_PATH)] = REQ_PATH
         time.sleep(0.05)
         otra.send(port, otra.build(0x73, bytes(open_p), seq=seq + 1))
         if b"OK" not in otra.read_frame(port)["payload"]:
@@ -88,7 +91,7 @@ def serial_status():
                 end = max(end, time.time() + 15)
     m = re.search(rb"VMRSP1 " + nonce.encode() + rb" (\d+) ([0-9a-f]{8})\r?\n(.*?)\r?\nVMEND " + nonce.encode(), buf, re.S)
     if not m:
-        sys.exit("no reply from vrxmod_agent over serial (not installed or still booting?)")
+        sys.exit("no reply from mods_agent over serial (not installed, still booting, or patched with an older web app: patch again)")
     payload = base64.b64decode(re.sub(rb"\s", b"", m.group(3)))
     if len(payload) != int(m.group(1)) or zlib.crc32(payload) != int(m.group(2), 16):
         sys.exit("serial reply damaged (length/CRC mismatch)")

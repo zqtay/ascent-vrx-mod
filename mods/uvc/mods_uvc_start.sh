@@ -1,5 +1,5 @@
 #!/bin/sh
-# Webcam (UVC) start of the web-app install (/usrdata/fpv/vrxmod/uvc_start.sh; the manual install
+# Webcam (UVC) start of the web-app install (/usrdata/fpv/mods/uvc_start.sh; the manual install
 # uses uvc_start.sh). Started in the background by the boot hook in fpv_gnd_run.sh, only in the USB
 # mode "both" (webcam + network video) and while the webcam is not disabled by the crash safeguard.
 #
@@ -9,8 +9,8 @@
 # line "disabled", then details). The boot hook skips the webcam while that file says "disabled",
 # so the next boot has serial for the app, which shows the fault and can re-enable the webcam.
 # Patching again also re-enables it.
-VD=/usrdata/fpv/vrxmod  # the mod's files
-VL=/tmp/vrxmod
+VD=/usrdata/fpv/mods  # the mod's files
+VL=/tmp/mods
 L=$VL/uvc.log
 mkdir -p $VL
 exec >>"$L" 2>&1
@@ -47,9 +47,9 @@ log "streamer exited (rc=$RC): USB stays down until the next power-cycle. Webcam
     echo "# The webcam streamer exited, which takes all of USB down until a power-cycle."
     echo "# The boot hook skips the webcam while the first line is \"disabled\"."
     echo "# Re-enable it in the Ascent VRX USB Mod app (Status tab), or patch again."
-    echo "# --- last lines of /tmp/vrxmod/uvc.log ---"
+    echo "# --- last lines of /tmp/mods/uvc.log ---"
     tail -n 30 "$L"
-    echo "# --- last lines of /tmp/vrxmod/h264.log ---"
+    echo "# --- last lines of /tmp/mods/h264.log ---"
     tail -n 10 $VL/h264.log 2>/dev/null
 } >$VD/uvc_fault.tmp
 # written in full first, then renamed: the hook never sees a half-written flag

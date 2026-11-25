@@ -27,7 +27,7 @@ Security habit: run Python on extracted firmware with `-I` (isolated mode), and 
 ## Host network setup for the VRX
 
 - Install the RNDIS driver: Device Manager → RNDIS → Update driver → Browse → Let me pick → Network adapters → Microsoft → **Remote NDIS Compatible Device**.
-- IP address: once `vrx_dhcpd` is installed (manual install or the web app's patch), the adapter gets `192.168.3.20`–`.29` by DHCP. On a VRX without it (stock, or before it was added), give the adapter a static IP of `192.168.3.10`, mask `255.255.255.0`.
+- IP address: once the mod's DHCP server is installed (the web app's Patch; the manual install had it too), the adapter gets `192.168.3.20`–`.29` by DHCP. On a VRX without it (stock, or before it was added), give the adapter a static IP of `192.168.3.10`, mask `255.255.255.0`.
 - None of this is needed for the serial port (`otra_client.py`, the web app): Windows installs the USB serial driver automatically.
 - Test with `ping 192.168.3.102`.
 
@@ -81,13 +81,13 @@ Run them with the venv's Python, e.g. `.venv\Scripts\python -I tools\analysis\di
 
 ## The mod's VRX code (`mods/`)
 
-What runs on the VRX: the web app bundles these builds and installs them in `/usrdata/fpv/vrxmod/` ([mods/README.md](../mods/README.md) maps each file to its name on the VRX).
+What runs on the VRX: the web app bundles these builds (outputs named `mods_*`) and installs them in `/usrdata/fpv/mods/` ([mods/README.md](../mods/README.md) maps each file to its name on the VRX).
 
 | Folder | Purpose |
 |---|---|
 | [`agent/`](../mods/agent/README.md) | The agent: status over the serial port, HTTP/WebSocket API on port 8080 (Live tab), RTSP on port 554 ([agent.md](mods/agent.md)), log trimming. Build: `python mods/agent/build.py`. Device check: `python mods/agent/test_on_device.py` |
 | [`h264/`](../mods/h264/README.md) | The video encoder library `h264.so` (frame tap in `ar_ldy_gnd`, encoder channel 12, ring buffer), the ring layout `vrx_shm.h`, the `h264dump` debug tool. Build: `python mods/h264/build.py` |
-| [`uvc/`](../mods/uvc/uvc_stream.c) | USB webcam: streamer `uvc_stream`, gadget script `uvc_gadget_on.sh`, start script `vrxmod_uvc_start.sh` with the crash safeguard ([webcam.md](mods/webcam.md)) |
+| [`uvc/`](../mods/uvc/uvc_stream.c) | USB webcam: streamer `uvc_stream`, gadget script `mods_uvc_gadget.sh`, start script `mods_uvc_start.sh` with the crash safeguard ([webcam.md](mods/webcam.md)) |
 | [`dhcpd/`](../mods/dhcpd/vrx_dhcpd.c) | DHCP server for the USB network ([phone-streaming.md](mods/phone-streaming.md#vrx-side-vrx_dhcpd-done)) |
 
 ## Key binaries for further work

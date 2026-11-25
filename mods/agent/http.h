@@ -12,8 +12,8 @@
  *   http_video.c  GET /api/video  (WebSocket)
  *   ws.c          WebSocket handshake and framing
  */
-#ifndef VRXMOD_HTTP_H
-#define VRXMOD_HTTP_H
+#ifndef MODS_HTTP_H
+#define MODS_HTTP_H
 
 #include "agent.h"
 

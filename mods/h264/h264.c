@@ -1,6 +1,6 @@
 /*
  * h264.so - the mod's video encoder: an LD_PRELOAD library for ar_ldy_gnd (Caddx Ascent VRX,
- * firmware 18.21.10), installed as /usrdata/fpv/vrxmod/h264.so.
+ * firmware 18.21.10), installed as /usrdata/fpv/mods/h264.so.
  *
  * (It started as libvrx_jpeg.so, meant to feed a JPEG encoder for an MJPEG webcam. The VRX has no
  * usable JPEG encoder, so it produces H.264; the manual install still used the old name.)
@@ -231,8 +231,8 @@ static void *worker(void *arg)
     (void)arg;
     sleep(10); /* let ar_ldy_gnd finish its own MPI / video initialisation */
     /* the web-app install's log folder (created by the boot hook), else a file of our own in /tmp */
-    logf_ = fopen("/tmp/vrxmod/h264.log", "a");
-    if (!logf_) logf_ = fopen("/tmp/vrxmod_h264.log", "a");
+    logf_ = fopen("/tmp/mods/h264.log", "a");
+    if (!logf_) logf_ = fopen("/tmp/mods_h264.log", "a");
     lg("vrx (H.264 tap) starting");
     if (resolve() < 0 || open_shm() < 0) { lg("init failed, giving up"); return NULL; }
 

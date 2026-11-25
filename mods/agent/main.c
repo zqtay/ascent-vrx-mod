@@ -1,5 +1,5 @@
 /*
- * main.c - start-up and main loop of vrxmod_agent.
+ * main.c - start-up and main loop of mods_agent.
  *
  * The main process stays small and never does slow work itself:
  *   - it waits (poll) for a new HTTP or RTSP connection or an inotify event on the serial
@@ -23,9 +23,9 @@
 #include "../h264/vrx_shm.h"
 
 struct agent_config cfg = {
-    .mod_dir = "/usrdata/fpv/vrxmod",
-    .ram_dir = "/tmp/vrxmod",
-    .req = "/tmp/vrxmod_req",
+    .mod_dir = "/usrdata/fpv/mods",
+    .ram_dir = "/tmp/mods",
+    .req = "/tmp/mods_req",
     .tty = "/dev/ttyGS0",
     .shm = VRX_SHM_PATH,
     .http_port = 8080,
@@ -34,23 +34,23 @@ struct agent_config cfg = {
 
 int lock_fd = -1, ino_fd = -1;
 
-/* Applies the VRXMOD_* environment overrides (for testing). */
+/* Applies the MODS_* environment overrides (for testing). */
 static void config_from_env(void)
 {
     const char *v;
-    if ((v = getenv("VRXMOD_VM"))) cfg.mod_dir = v;
-    if ((v = getenv("VRXMOD_VL"))) cfg.ram_dir = v;
-    if ((v = getenv("VRXMOD_REQ"))) cfg.req = v;
-    if ((v = getenv("VRXMOD_TTY"))) cfg.tty = v;
-    if ((v = getenv("VRXMOD_SHM"))) cfg.shm = v;
-    if ((v = getenv("VRXMOD_HTTP_PORT"))) cfg.http_port = atoi(v);
-    if ((v = getenv("VRXMOD_RTSP_PORT"))) {
+    if ((v = getenv("MODS_DIR"))) cfg.mod_dir = v;
+    if ((v = getenv("MODS_RAM_DIR"))) cfg.ram_dir = v;
+    if ((v = getenv("MODS_REQ"))) cfg.req = v;
+    if ((v = getenv("MODS_TTY"))) cfg.tty = v;
+    if ((v = getenv("MODS_SHM"))) cfg.shm = v;
+    if ((v = getenv("MODS_HTTP_PORT"))) cfg.http_port = atoi(v);
+    if ((v = getenv("MODS_RTSP_PORT"))) {
         cfg.rtsp_port = atoi(v);
         cfg.rtsp_forced = 1; /* explicit port: don't check for Caddx's RTSP server */
     }
 }
 
-/* Takes the single-instance lock (/tmp/vrxmod/agent.lock). Returns 0 if this is the only
+/* Takes the single-instance lock (/tmp/mods/agent.lock). Returns 0 if this is the only
  * agent using this RAM folder, -1 if another one already runs. The lock is released by the
  * kernel when the agent exits, so a crash never leaves a stale lock behind. */
 static int take_lock(void)
@@ -70,7 +70,7 @@ int main(void)
     if (take_lock() < 0) return 0; /* already running: nothing to do */
 
     token_create();
-    log_msg("vrxmod_agent %s started (pid %d)", AGENT_VERSION, (int)getpid());
+    log_msg("mods_agent %s started (pid %d)", AGENT_VERSION, (int)getpid());
     procs_watch(1, 1);
     cpu_sample();
     if (serial_watch_init() < 0) log_msg("inotify unavailable: checking for requests every 200 ms");

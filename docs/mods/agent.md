@@ -1,6 +1,6 @@
-# The agent (`vrxmod/agent`): serial status, network server, RTSP
+# The agent (`mods/agent`): serial status, network server, RTSP
 
-The mod's helper program, [`mods/agent/`](../../mods/agent/README.md) (source files, process model, build). The boot hook starts it at every boot as `/usrdata/fpv/vrxmod/agent`. It has three ways in:
+The mod's helper program, [`mods/agent/`](../../mods/agent/README.md) (source files, process model, build). The boot hook starts it at every boot as `/usrdata/fpv/mods/agent`. It has three ways in:
 
 | Channel | Address | For |
 |---|---|---|
@@ -16,18 +16,18 @@ Status: installed by the web app's Patch and working on the VRX ([measurements](
 
 None of the Caddx updater's commands returns file contents ([upgrade-serial-protocol.md](../stock/upgrade-serial-protocol.md)). The agent answers anyway, over the same serial port; the updater itself is not modified or restarted.
 
-1. The host uploads `/tmp/vrxmod_req` (RAM) with the normal `0x72`/`0x73`/`0x74` sequence. The content is `vrxmod-req 1 <hex nonce>\n<status|dump>\nend\n`.
+1. The host uploads `/tmp/mods_req` (RAM) with the normal `0x72`/`0x73`/`0x74` sequence. The content is `mods-req 1 <hex nonce>\n<status|dump>\nend\n`.
 2. The agent notices the file through inotify. Without inotify it checks every 200 ms, and it also looks once a second as a safety net. Once the file is complete, it waits 300 ms (so the updater's `0x74` reply goes out first) and deletes the request.
 3. It writes the answer straight to `/dev/ttyGS0`. The format is ASCII only, so tty output processing can't change it: `\r\nVMRSP1 <nonce> <length> <crc32 hex>\r\n`, then the payload in base64 with a CRLF every 76 characters, then `\r\nVMEND <nonce>\r\n`. The host sends nothing until the reply has arrived, so the updater stays idle meanwhile.
 4. Payload: `@file <name> <bytes sent> <file size>\n<bytes>\n` per file (at most the newest 64 KB of each), or `@missing <name>\n`. The first file is `status`, with `key=value` lines:
-   - from the boot hook's `/tmp/vrxmod/state`: boot number, USB mode setting and the mode running this boot, safeguard state, `LD_PRELOAD`;
+   - from the boot hook's `/tmp/mods/state`: boot number, USB mode setting and the mode running this boot, safeguard state, `LD_PRELOAD`;
    - process IDs of `ar_ldy_gnd`, `uvc_stream`, `dhcpd`, `telnetd` and `ar_fpv_upgrade`;
    - RTSP: `rtsp_server` (`agent`, `caddx` or `none`), `rtsp_port`, listening and client count (from `/proc/net/tcp`);
    - whether the webcam is in the USB gadget;
    - free memory (`mem_available_kb`) and CPU use over the last 10 s (`cpu_busy`, percent of all cores together, with `cpu_window` and `cpu_cores`). The load average (`loadavg`) is reported too, but it misleads on the VRX ([why](../stock/system-architecture.md#cpu-load-and-the-load-average));
    - the network server: `http_port`, `http_listening` and `http_token` (the access key).
 
-   `status` adds `uvc_fault.txt` and `usb_mode.txt` (from `/usrdata/fpv/vrxmod`). `dump` also adds `events.log` and every log in `/tmp/vrxmod`.
+   `status` adds `uvc_fault.txt` and `usb_mode.txt` (from `/usrdata/fpv/mods`). `dump` also adds `events.log` and every log in `/tmp/mods`.
 
 A VRX without the agent never answers; the web app gives up after 4 s and reports that the mod isn't installed. Each request is one upload, so it leaves one file handle open in the updater until power-off (pitfall 9 in [upgrade-serial-protocol.md](../stock/upgrade-serial-protocol.md#pitfalls-all-handled-by-otra_clientpy)). The app reads only on Connect and Refresh.
 
@@ -37,7 +37,7 @@ The agent also cuts the RAM logs back to their newest 48 KB once they pass 96 KB
 
 - **Key (HTTP only):** every request except `OPTIONS` and `/api/hello` needs `?token=<32 hex digits>`.
   - The agent makes a new random key (`/dev/urandom`) every time it starts, so at every boot.
-  - It can only be read as `http_token=` in the serial status reply, or as root on the VRX (`/tmp/vrxmod/token`, mode 600).
+  - It can only be read as `http_token=` in the serial status reply, or as root on the VRX (`/tmp/mods/token`, mode 600).
   - So only someone with the USB cable and the serial port gets in.
 - **Clients:** only `192.168.3.0/24` (the USB link) and `127.0.0.0/8`, for both servers. Others are refused at connect.
 - **Why the key is needed:** WebSockets aren't covered by CORS, and a `file://` page has the origin `null`, which any site's sandboxed frame can also have. So any web page in the same browser could try to reach `192.168.3.102`. The key is what keeps those pages out.
@@ -48,10 +48,10 @@ The agent also cuts the RAM logs back to their newest 48 KB once they pass 96 KB
 
 | Request | What it does |
 |---|---|
-| `GET /api/hello` | `{"name":"vrxmod_agent","version":"3"}`, no key: shows that the server is there |
+| `GET /api/hello` | `{"name":"mods_agent","version":"4"}`, no key: shows that the server is there |
 | `GET /api/status`, `GET /api/dump` | The same payload as the serial reply (`@file …` sections): status, or status plus all logs |
 | `GET /api/file?path=/abs` | File contents. Regular files only (`/proc` files work) |
-| `PUT /api/file?path=/abs[&mode=755]` | Writes the body to `<path>.vrxmod_part`, `fsync`, renames it over `<path>`. Atomic: a running program or library can be replaced safely. Keeps the old file's mode unless `mode=` is given. Reply `{"size":N,"crc32":"…"}`. Max 64 MB |
+| `PUT /api/file?path=/abs[&mode=755]` | Writes the body to `<path>.mods_part`, `fsync`, renames it over `<path>`. Atomic: a running program or library can be replaced safely. Keeps the old file's mode unless `mode=` is given. Reply `{"size":N,"crc32":"…"}`. Max 64 MB |
 | `DELETE /api/file?path=/abs` | Deletes a file |
 | `POST /api/exec[?timeout=30]` | Body = command for `/bin/sh -c`, run as root. Reply body: stdout+stderr (max 1 MB). Headers: `X-Exit-Code`, `X-Signal`, `X-Timed-Out`, `X-Truncated`. At the timeout (max 600 s), the command and its children are killed. Background jobs (`cmd &`) should redirect their output (`>/dev/null 2>&1`); the reply doesn't wait for them |
 | `GET /api/term[?cols=&rows=]` | WebSocket: login shell on a pseudo-terminal. Binary frames carry terminal data both ways. A text frame `resize <cols> <rows>` resizes |
@@ -61,7 +61,7 @@ Each connection (HTTP or RTSP) runs in its own forked process (up to 10 at a tim
 
 ## Video source
 
-The mod's encoder library in `ar_ldy_gnd` (`vrxmod/h264.so`, see [webcam.md](webcam.md#architecture)) encodes the display picture on hardware encoder channel 12 into a ring buffer, `/dev/shm/vrx_h264`. There is one producer and several readers:
+The mod's encoder library in `ar_ldy_gnd` (`mods/h264.so`, see [webcam.md](webcam.md#architecture)) encodes the display picture on hardware encoder channel 12 into a ring buffer, `/dev/shm/vrx_h264`. There is one producer and several readers:
 
 ```mermaid
 flowchart LR
@@ -101,7 +101,7 @@ The agent's RTSP server ([`rtsp.c`](../../mods/agent/rtsp.c)) replaces Caddx's b
 
 **Watching in VLC:** Media → Open Network Stream → `rtsp://192.168.3.102/live.ch01`. VLC buffers a second by default, which adds up to about 2 s of delay; set *Show more options* → *Caching* to about 150 ms for less. The air unit must be powered and linked, or there are no frames.
 
-**Port 554 and an older install:** the manual install's launcher (`librtsp_start.so`, [manual-install.md](manual-install.md#rtsp-launcher)) and early web-app versions (`vrxmod_rtsp.so`) started Caddx's server, which then needs port 554. The agent leaves the port to it while such a launcher is preloaded (from the boot hook's `preload=` line in `/tmp/vrxmod/state`; until that file exists, an installed launcher counts as loaded), and logs that. The current hook deletes `vrxmod_rtsp.so`.
+**Port 554 and an older install:** the manual install's launcher (`librtsp_start.so`, [manual-install.md](manual-install.md#rtsp-launcher)) and early web-app versions (`vrxmod_rtsp.so`) started Caddx's server, which then needs port 554. The agent leaves the port to it while such a launcher is preloaded (from the boot hook's `preload=` line in `/tmp/mods/state`; until that file exists, an installed launcher counts as loaded), and logs that. The current hook deletes `vrxmod_rtsp.so`.
 
 ## Measured on the VRX
 
@@ -145,7 +145,7 @@ To check every function of a running agent: `python mods/agent/test_on_device.py
 From a shell on the VRX, a second copy can run from RAM without touching the installed one, with its own log folder and ports:
 
 ```
-VRXMOD_VL=/tmp/vrxmod_test/vl VRXMOD_HTTP_PORT=8081 VRXMOD_RTSP_PORT=0 VRXMOD_REQ=/tmp/vrxmod_test/req setsid /tmp/vrxmod_test/agent </dev/null >/dev/null 2>&1 &
+MODS_RAM_DIR=/tmp/mods_test/vl MODS_HTTP_PORT=8081 MODS_RTSP_PORT=0 MODS_REQ=/tmp/mods_test/req setsid /tmp/mods_test/agent </dev/null >/dev/null 2>&1 &
 ```
 
-Only one agent runs per log folder (lock file). Setting `VRXMOD_RTSP_PORT` serves RTSP on that port even while Caddx's server is loaded; `0` turns RTSP off. Other overrides: `VRXMOD_VM` (the mod's folder), `VRXMOD_TTY`, `VRXMOD_SHM`.
+Only one agent runs per log folder (lock file). Setting `MODS_RTSP_PORT` serves RTSP on that port even while Caddx's server is loaded; `0` turns RTSP off. Other overrides: `MODS_DIR` (the mod's folder), `MODS_TTY`, `MODS_SHM`.

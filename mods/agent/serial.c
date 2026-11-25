@@ -5,8 +5,8 @@
  * it has no command that returns file contents. So the web app (or tools/vrx_http.py) asks
  * for the status like this, and the updater itself is never modified or restarted:
  *
- *   1. it uploads the request file /tmp/vrxmod_req with the updater's normal upload commands
- *      (0x72, 0x73, 0x74). Content: "vrxmod-req 1 <hex nonce>\n<status|dump>\nend\n";
+ *   1. it uploads the request file /tmp/mods_req with the updater's normal upload commands
+ *      (0x72, 0x73, 0x74). Content: "mods-req 1 <hex nonce>\n<status|dump>\nend\n";
  *   2. this agent notices the file (inotify), waits 300 ms so the updater's own reply to the
  *      last upload chunk goes out first, and deletes the request;
  *   3. it writes the answer straight to the same serial port:
@@ -69,13 +69,13 @@ int serial_watch_drain(void)
     return hit;
 }
 
-/* Parses "vrxmod-req 1 <nonce>\n<cmd>\nend\n" (modifies t). Returns 1 with nonce (hex
+/* Parses "mods-req 1 <nonce>\n<cmd>\nend\n" (modifies t). Returns 1 with nonce (hex
  * digits only) and cmd ("status" or "dump") filled in, 0 if incomplete or invalid. */
 static int parse_req(char *t, char nonce[24], char cmd[16])
 {
     char *l1 = strtok(t, "\n"), *l2 = strtok(NULL, "\n"), *l3 = strtok(NULL, "\n");
     if (!l1 || !l2 || !l3 || strcmp(l3, "end")) return 0;
-    if (sscanf(l1, "vrxmod-req 1 %23s", nonce) != 1) return 0;
+    if (sscanf(l1, "mods-req 1 %23s", nonce) != 1) return 0;
     for (char *c = nonce; *c; c++)
         if (!isxdigit((unsigned char)*c)) return 0;
     if (strcmp(l2, "status") && strcmp(l2, "dump")) return 0;

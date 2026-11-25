@@ -62,7 +62,7 @@ export function StatusPanel({ agent, connected, canQuery, canWrite, blocked, onQ
     const blob = new Blob([`Ascent VRX USB Mod logs, read ${reply.at.toISOString()}\n\n`, ...parts], { type: "text/plain" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `vrxmod-logs-${reply.at.toISOString().slice(0, 19).replace(/[:T]/g, "-")}.txt`;
+    a.download = `mods-logs-${reply.at.toISOString().slice(0, 19).replace(/[:T]/g, "-")}.txt`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };
