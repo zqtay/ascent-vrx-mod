@@ -8,10 +8,11 @@ import { buildFrame, OtraClient, type Transport } from "../src/core/otra";
 import { loadFirmware } from "../src/core/stock";
 import {
   PATCH_PRE, PATCH_POST, RESTORE_PRE, HOOK_DIR, HOOK_LOG, HOOK_INSTALL, HOOK_MODE, MANIFEST, MOD_DIR, USB_MODE_FILE, UVC_FAULT_FILE, AGENT_REQUEST,
+  FPV, RAM_LOGS, HOOK_PRE_SECTIONS, hookSections,
   manifestFile, patchPlan, restorePlan, patchedGndRun, restoreGndRun, usbModeFile, reenableTapStep,
   reenableWebcamStep, type StockScripts,
 } from "../src/core/recipes";
-import { PAYLOAD_FILES } from "../src/core/payload.gen";
+import { HOOK_TEXT, PAYLOAD_FILES } from "../src/core/payload.gen";
 import { crc32, fromBase64 } from "../src/core/bytes";
 import { agentRequestFile, extractReply, NoAgentError, parseAgentPayload, parseFault, queryAgent } from "../src/core/agent";
 import { netAccess, rtspUrl, wsUrl } from "../src/core/net";
@@ -474,6 +475,21 @@ if (stock) {
     assert(r1.mod === installedNames && r1.read("vo_tap.so") === "old tap", `no upload: ${r1.mod}`);
     const r2 = runHook("hook_tap_new", { ...staged, "mods_staged.lst": fullList }, { ...noTap, "h264.so": "old tap" });
     assert(r2.mod === installedNames && r2.read("vo_tap.so") === newFiles["vo_tap.so"], `with an upload: ${r2.mod}`);
+  });
+  await test("boot hook: the text from mods/hook/*.sh, without its headers and markers, with the app's paths", () => {
+    // every part of hook_pre.sh, in order, makes PATCH_PRE
+    assert(JSON.stringify([...hookSections(HOOK_TEXT.pre).keys()]) === JSON.stringify(HOOK_PRE_SECTIONS), "hook_pre.sh sections");
+    for (const lines of [PATCH_PRE, PATCH_POST, RESTORE_PRE]) {
+      assert(!lines.some((l) => l.startsWith("#@ section")), "marker lines must not be shipped");
+      assert(!lines.some((l) => l.includes("Not a file on the VRX") || l.includes("is not shipped")), "file headers must not be shipped");
+    }
+    assert(PATCH_PRE[0].startsWith("# >>> mods") && PATCH_PRE[PATCH_PRE.length - 1] === "# <<< mods", "PATCH_PRE markers");
+    assert(PATCH_POST[0] === "# >>> mods" && RESTORE_PRE[0].startsWith("# >>> mods restore"), "POST/RESTORE markers");
+    // the paths written in the shell files are the ones the app shows and uses
+    assert(PATCH_PRE.includes(`VM=${FPV}`) && RESTORE_PRE.includes(`VM=${FPV}`), "VM");
+    assert(HOOK_DIR[0].startsWith("VD=$VM/mods ") && MOD_DIR === `${FPV}/mods`, "VD");
+    assert(HOOK_LOG[0] === `VL=${RAM_LOGS}`, `VL: ${HOOK_LOG[0]}`);
+    // (the assembled scripts are checked with sh -n in "generated scripts pass sh -n")
   });
   await test("boot hook: install part sits in PATCH_PRE before anything starts", () => {
     const p = PATCH_PRE.join("\n");

@@ -75,9 +75,9 @@ The H.264 library is preloaded in the `both` and `rtsp` modes (not in `off`); th
 
 ## No Caddx code inside
 
-`scripts/gen-payload.mjs` bundles only our own builds from `../mods`. The stock scripts come from the user's own firmware image at run time:
+`scripts/gen-payload.mjs` bundles only our own files from `../mods`: the builds, and the boot hook's text from `../mods/hook`. The stock scripts come from the user's own firmware image at run time:
 - `src/core/firmware.ts` parses the image: ASW/OTRA header, LZO1X chunks, the `usr_data0` partition, UBI, and a flat UBIFS node scan.
-- `src/core/recipes.ts` generates the patched and restore versions from those stock scripts.
+- `src/core/recipes.ts` generates the patched and restore versions from those stock scripts, with the hook text from `mods/hook/`.
 
 ## Develop
 
@@ -95,7 +95,7 @@ npm run dev              # dev server (http://localhost:5173, Web Serial works o
 | `src/core/otra.ts` | Updater protocol client (port of `tools/otra_client.py`) |
 | `src/core/webserial.ts` | Web Serial transport |
 | `src/core/lzo.ts`, `firmware.ts`, `stock.ts` | Reading and verifying the stock scripts from the `.img` |
-| `src/core/recipes.ts` | Boot hook, restore cleanup, write plans, USB mode setting, crash safeguard |
+| `src/core/recipes.ts` | Assembles the boot hook and the restore cleanup from `mods/hook/*.sh` into `fpv_gnd_run.sh`; write plans, USB mode setting, crash safeguard |
 | `src/core/agent.ts` | Status/log requests to the agent over serial and parsing its replies |
 | `src/core/net.ts`, `src/core/video.ts` | Live tab: network access from the status, WebSocket URLs; video decoding with WebCodecs |
 | `src/ui/` | React UI (`Guide.tsx` is the "How it works" page) |

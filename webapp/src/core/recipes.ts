@@ -22,7 +22,7 @@
 // app ships no Caddx code.
 
 import { fromBase64, scriptToText, sha256Hex, textToBytes } from "./bytes";
-import { PAYLOAD_FILES } from "./payload.gen";
+import { HOOK_TEXT, PAYLOAD_FILES } from "./payload.gen";
 
 export const FPV = "/usrdata/fpv";
 /** The mod's folder in internal flash (created by the boot hook). */
@@ -140,164 +140,56 @@ export const USB_MODE_BOOT_ACTIONS: BootActions = {
   ],
 };
 
-/** Everything we may leave on the VRX: the folder (today's and the older vrxmod/), staging and setting uploads (both
- * prefixes), an older flat install, the old manual install. */
-const CLEANUP_CMDS = [
-  "rm -rf $VM/mods $VM/vrxmod $VM/uvc",
-  "rm -f $VM/mods_* $VM/vrxmod_* $VM/librtsp_start.so $VM/libvrx_jpeg.so $VM/vrx_dhcpd $VM/fpv_gnd_run.sh.orig",
-];
-
 /** Manifest written after the staged files: one "<name> <size>" line per file, then "end". */
 export function manifestFile(files: { name: string; size: number }[]): Uint8Array {
   return textToBytes([...files.map((f) => `${f.name} ${f.size}`), "end", ""].join("\n"));
 }
 
-/** Names of an install from before the folder: /usrdata/fpv/vrxmod_<name> -> mods/<name>. */
-const FLAT_NAMES = "agent dhcpd h264.so uvc_stream uvc_gadget.sh uvc_start.sh usb_mode.txt uvc_fault.txt events.log";
+/**
+ * The boot hook's text is kept as shell files in mods/hook/ (hook_pre.sh, hook_post.sh, restore.sh), bundled as text
+ * by scripts/gen-payload.mjs. A line "#@ section <name>" starts a part; the header above the first one and the
+ * marker lines themselves are not shipped. The parts are also run on their own by the tests.
+ */
+export function hookSections(text: string): Map<string, string[]> {
+  const lines = text.split("\n");
+  if (lines[lines.length - 1] === "") lines.pop();
+  const out = new Map<string, string[]>();
+  let cur: string[] | null = null;
+  for (const l of lines) {
+    const m = l.match(/^#@ section (\w+)\s*$/);
+    if (m) {
+      if (out.has(m[1])) throw new Error(`boot hook: section ${m[1]} appears twice`);
+      cur = [];
+      out.set(m[1], cur);
+    } else if (cur) cur.push(l);
+  }
+  return out;
+}
 
-/** First part of the boot hook: the mod's folder, and moving an older install into it. Sets VD. */
-export const HOOK_DIR = [
-  "VD=$VM/mods  # the mod's files",
-  "mkdir -p $VD",
-  "VM_MOVED=",
-  "# the folder of older versions was vrxmod: move its files over (they replace older copies), once",
-  "if [ -d $VM/vrxmod ]; then",
-  '    for f in $VM/vrxmod/*; do [ -f "$f" ] && mv -f "$f" $VD/; done',
-  '    rmdir $VM/vrxmod 2>/dev/null && VM_MOVED=" vrxmod/"',
-  "fi",
-  "# before the folder, an install kept its files directly in $VM: move them in, once",
-  `for n in ${FLAT_NAMES}; do`,
-  '    [ -f $VM/vrxmod_$n ] && mv -f $VM/vrxmod_$n $VD/$n && VM_MOVED="$VM_MOVED $n"',
-  "done",
-  "rm -f $VM/vrxmod_rtsp.so  # Caddx's RTSP launcher of older installs: the agent serves RTSP now",
-];
+function sections(text: string, file: string, order: string[]): Map<string, string[]> {
+  const m = hookSections(text);
+  if ([...m.keys()].join() !== order.join()) throw new Error(`mods/hook/${file}: sections ${[...m.keys()].join()}, expected ${order.join()}`);
+  return m;
+}
 
-/** Logging part of the boot hook: RAM log folder, persistent event log (trimmed), boot number. */
-export const HOOK_LOG = [
-  `VL=${RAM_LOGS}`,
-  "mkdir -p $VL",
-  "VE=$VD/events.log  # internal flash: one line per boot + install / webcam crash events",
-  "if [ -f $VE ] && [ $(wc -c <$VE) -gt 16384 ]; then tail -n 100 $VE >$VE.tmp && mv -f $VE.tmp $VE; fi",
-  String.raw`VM_BOOT=$(sed -n 's/^boot \([0-9][0-9]*\) .*/\1/p' $VE 2>/dev/null | tail -n 1)`,
-  "VM_BOOT=$((${VM_BOOT:-0} + 1))",
-  `mods_log() { echo "[$(cut -d' ' -f1 /proc/uptime 2>/dev/null)] $*" >>$VL/boot.log; }`,
-  'mods_log "boot $VM_BOOT: mods boot hook"',
-  '[ -n "$VM_MOVED" ] && mods_log "moved an older install into $VD:$VM_MOVED" && echo "boot $VM_BOOT: moved an older install into $VD" >>$VE',
-];
+/** Order of the parts of hook_pre.sh (inserted before the ar_ldy_gnd start line). */
+export const HOOK_PRE_SECTIONS = ["head", "dir", "log", "install", "crash", "programs", "mode", "preload"];
+const PRE = sections(HOOK_TEXT.pre, "hook_pre.sh", HOOK_PRE_SECTIONS);
 
-/** File-management part of the boot hook (tested on its own, after HOOK_DIR and HOOK_LOG). */
-export const HOOK_INSTALL = [
-  "rm -f $VM/librtsp_start.so $VM/libvrx_jpeg.so $VM/vrx_dhcpd $VM/fpv_gnd_run.sh.orig; rm -rf $VM/uvc  # old manual install",
-  "# install files uploaded by the app, but only if the upload finished: the manifest is written last",
-  "mods_staged_ok() {",
-  "    grep -qx end $VM/mods_staged.lst 2>/dev/null || return 1",
-  "    while read VM_N VM_S; do",
-  '        [ "$VM_N" = end ] && return 0',
-  '        [ -f "$VM/mods_new_$VM_N" ] || return 1',
-  '        VM_Z=$(wc -c < "$VM/mods_new_$VM_N")',
-  '        [ $VM_Z -eq "$VM_S" ] 2>/dev/null || return 1',
-  "    done < $VM/mods_staged.lst",
-  "    return 1",
-  "}",
-  'VM_X=; [ -f $VM/mods_staged.lst ] && VM_X=1; for f in $VM/mods_new_*; do [ -f "$f" ] && VM_X=1; done',
-  "if mods_staged_ok; then",
-  '    for f in $VM/mods_new_*; do [ -f "$f" ] && mv -f "$f" "$VD/${f#$VM/mods_new_}"; done',
-  "    rm -f $VD/uvc_fault.txt $VD/vo_tap_fault.txt  # new files: the webcam and the frame tap get another chance",
-  "    sync",
-  '    mods_log "installed the uploaded files; safeguards reset"',
-  '    echo "boot $VM_BOOT: installed the uploaded files; safeguards reset" >>$VE',
-  'elif [ -n "$VM_X" ]; then',
-  '    mods_log "discarded an incomplete upload; the installed files are kept"',
-  '    echo "boot $VM_BOOT: discarded an incomplete upload" >>$VE',
-  "fi",
-  "rm -f $VM/mods_new_* $VM/mods_staged.lst  # installed, or an incomplete upload",
-  "# the frame tap was called h264.so until 2026-11-25: keep the newer vo_tap.so, else rename the old one",
-  "if [ -f $VD/h264.so ]; then if [ -f $VD/vo_tap.so ]; then rm -f $VD/h264.so; else mv -f $VD/h264.so $VD/vo_tap.so; fi; fi",
-  "rm -f $VM/vrxmod_new_* $VM/vrxmod_staged.lst  # uploads under the names of older versions",
-  "rm -f $VD/vo_tap_fault.tmp  # half of a frame-tap flag (power lost while writing it)",
-  "# settings from the app (USB mode, webcam re-enable): uploaded next to the folder, moved in now",
-  "# (vrxmod_set_*: the name used by older versions of the app; mods_set_* comes second, so it wins)",
-  'for f in $VM/vrxmod_set_* $VM/mods_set_*; do [ -f "$f" ] || continue; VM_N=${f#$VM/vrxmod_set_}; VM_N=${VM_N#$VM/mods_set_}; mv -f "$f" "$VD/$VM_N" && mods_log "new setting: $VM_N"; done',
-  "for f in $VD/agent $VD/dhcpd $VD/uvc_stream $VD/crashd; do if [ -f $f ] && [ ! -x $f ]; then chmod 755 $f; fi; done",
-];
-
-/** USB mode and the two crash safeguards: sets USB_MODE (the setting), USB_RUN (what runs this boot), VM_FAULT and VM_TAP. */
-export const HOOK_MODE = [
-  "USB_MODE=both",
-  "if [ -f $VD/usb_mode.txt ]; then",
-  "    m=$(grep -v '^#' $VD/usb_mode.txt | tr -cd 'a-zA-Z\\n' | tr 'A-Z' 'a-z' | grep -E '^(both|uvc|rtsp|off)$' | head -1)",
-  '    [ -n "$m" ] && USB_MODE=$m',
-  "fi",
-  '[ "$USB_MODE" = uvc ] && USB_MODE=both  # "webcam only" of older versions: the network video costs nothing until watched',
-  '# webcam crash safeguard: uvc_start.sh writes "disabled" when the streamer exits (USB is then down until',
-  '# a power-cycle). Skip the webcam until the app re-enables it (writes "cleared") or a patch is installed.',
-  "VM_FAULT=none",
-  "if [ -f $VD/uvc_fault.txt ]; then",
-  '    if [ "$(head -n 1 $VD/uvc_fault.txt)" = disabled ]; then VM_FAULT=disabled',
-  '    else rm -f $VD/uvc_fault.txt; mods_log "webcam re-enabled by the app"; echo "boot $VM_BOOT: webcam re-enabled by the app" >>$VE; fi',
-  "fi",
-  "USB_RUN=$USB_MODE",
-  "if [ $VM_FAULT = disabled ]; then",
-  '    [ "$USB_MODE" = both ] && USB_RUN=rtsp',
-  '    mods_log "webcam skipped: disabled by the crash safeguard (uvc_fault.txt)"',
-  "fi",
-  '# frame-tap crash safeguard: vo_tap.so writes "disabled" when ar_ldy_gnd crashes while it is loaded (the goggle',
-  '# video is then gone until a power-cycle). Run as off (no preload: ar_ldy_gnd as stock) until the app re-enables it.',
-  "VM_TAP=none",
-  "if [ -f $VD/vo_tap_fault.txt ]; then",
-  '    if [ "$(head -n 1 $VD/vo_tap_fault.txt)" = disabled ]; then VM_TAP=disabled',
-  '    else rm -f $VD/vo_tap_fault.txt; mods_log "frame tap re-enabled by the app"; echo "boot $VM_BOOT: frame tap re-enabled by the app" >>$VE; fi',
-  "fi",
-  "if [ $VM_TAP = disabled ]; then",
-  "    USB_RUN=off",
-  '    mods_log "video skipped: frame tap disabled by the crash safeguard (vo_tap_fault.txt)"',
-  "fi",
-];
-
+/** The mod's folder, and moving an older install into it. Sets VD. */
+export const HOOK_DIR = PRE.get("dir")!;
+/** RAM log folder, persistent event log (trimmed), boot number. */
+export const HOOK_LOG = PRE.get("log")!;
+/** File management: install the uploaded files, settings, exec bits (tested on its own, after HOOK_DIR and HOOK_LOG). */
+export const HOOK_INSTALL = PRE.get("install")!;
 /** Crash collector: the kernel hands every crash dump to crashd (kernel settings in RAM, stock again without the mod). */
-export const HOOK_CRASH = [
-  "# crashes: the kernel streams every crash dump to the mod's crash collector crashd, which writes a report for the",
-  "# mod's programs (and the frame-tap flag for ar_ldy_gnd with vo_tap.so) and the stock core file for all others.",
-  "# Both settings live in RAM: \"core\" and 0 again at every power-on, so without the mod nothing changes.",
-  "VK=/proc/sys/kernel",
-  'if [ -x $VD/crashd ]; then echo 4 >$VK/core_pipe_limit && echo "|$VD/crashd %p %s %c" >$VK/core_pattern && mods_log "crash dumps go to crashd"; fi',
-];
+export const HOOK_CRASH = PRE.get("crash")!;
+/** USB mode and the two crash safeguards: sets USB_MODE (the setting), USB_RUN (what runs this boot), VM_FAULT and VM_TAP. */
+export const HOOK_MODE = PRE.get("mode")!;
 
-export const PATCH_PRE = [
-  "# >>> mods: USB output mod (webcam / network video / DHCP). Remove with the Ascent VRX USB Mod app's Restore.",
-  "VM=/usrdata/fpv",
-  ...HOOK_DIR,
-  ...HOOK_LOG,
-  ...HOOK_INSTALL,
-  ...HOOK_CRASH,
-  "[ -x $VD/agent ] && setsid $VD/agent </dev/null >>$VL/agent.log 2>&1 &",
-  "[ -x $VD/dhcpd ] && $VD/dhcpd usb0 </dev/null >>$VL/dhcpd.log 2>&1 &",
-  ...HOOK_MODE,
-  "# the frame tap with its video encoder (webcam, RTSP and Live video read it): idle until someone watches",
-  'PRE=""',
-  'case "$USB_RUN" in both|rtsp) [ -f $VD/vo_tap.so ] && PRE="$VD/vo_tap.so" ;; esac',
-  String.raw`printf 'boot=%s\nusb_mode=%s\nusb_mode_run=%s\nuvc_fault=%s\ntap_fault=%s\npreload=%s\n' "$VM_BOOT" "$USB_MODE" "$USB_RUN" "$VM_FAULT" "$VM_TAP" "$PRE" >$VL/state`,
-  'echo "boot $VM_BOOT mode=$USB_MODE run=$USB_RUN webcam_fault=$VM_FAULT tap_fault=$VM_TAP" >>$VE',
-  'mods_log "usb_mode=$USB_MODE running=$USB_RUN LD_PRELOAD=$PRE"',
-  'if [ -n "$PRE" ]; then export LD_PRELOAD="$PRE"; fi',
-  "# <<< mods",
-];
-
-export const PATCH_POST = [
-  "# >>> mods",
-  "unset LD_PRELOAD",
-  '[ "$USB_RUN" = both ] && [ -f $VD/uvc_start.sh ] && setsid sh $VD/uvc_start.sh </dev/null >/dev/null 2>&1 &',
-  "# <<< mods",
-];
-
-export const RESTORE_PRE = [
-  "# >>> mods restore (runs once at the next boot): remove the USB output mod, then put the stock script back",
-  "VM=/usrdata/fpv",
-  "if [ -f $VM/mods_stock_gnd_run.sh ]; then mv -f $VM/mods_stock_gnd_run.sh $VM/fpv_gnd_run.sh && chmod 755 $VM/fpv_gnd_run.sh; fi",
-  ...CLEANUP_CMDS,
-  "sync",
-  "# <<< mods restore",
-];
+export const PATCH_PRE = HOOK_PRE_SECTIONS.flatMap((n) => PRE.get(n)!);
+export const PATCH_POST = sections(HOOK_TEXT.post, "hook_post.sh", ["post"]).get("post")!;
+export const RESTORE_PRE = sections(HOOK_TEXT.restore, "restore.sh", ["restore"]).get("restore")!;
 
 const AR_LDY_LINE = /^nice -n -2 \.\/ar_ldy_gnd .*&\s*$/;
 
