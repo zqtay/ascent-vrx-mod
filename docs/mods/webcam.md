@@ -34,17 +34,17 @@ The webcam works within the Artosyn UVC driver's quirks: USB is disconnected unt
 | File in `/usrdata/fpv/mods/` | Source | What it does |
 |---|---|---|
 | `vo_tap.so` | [`mods/vo_tap/vo_tap.c`](../../mods/vo_tap/vo_tap.c) ([README](../../mods/vo_tap/README.md)) | Frame tap, H.264 channel 12, ring publisher ([frame-tap.md](frame-tap.md)). Preloaded into `ar_ldy_gnd` in the USB modes `both` and `rtsp`. Logs to `/tmp/mods/vo_tap.log` |
-| `uvc_stream` | [`mods/uvc/uvc_stream.c`](../../mods/uvc/uvc_stream.c) → `mods_uvc_stream` | UVC gadget streamer: UVC events, PROBE/COMMIT, one format: H.264 (live). The MJPEG test pattern of the bring-up was removed on 2026-11-25 (the VRX can't encode JPEG) |
-| `uvc_gadget.sh` | [`mods/uvc/mods_uvc_gadget.sh`](../../mods/uvc/mods_uvc_gadget.sh) | Adds `functions/uvc.usb0` (framebased H.264 1280×720 at 60/30) as `f3` next to `rndis` (`f1`) and `acm` (`f2`); composite/IAD class `0xEF/0x02/0x01` |
-| `uvc_start.sh` | [`mods/uvc/mods_uvc_start.sh`](../../mods/uvc/mods_uvc_start.sh) | Started by the boot hook in mode `both`: waits for the ring (max 60 s), adds the webcam to the gadget, runs `uvc_stream`; writes the safeguard flag if the streamer exits. Logs to `/tmp/mods/uvc.log` |
+| `uvc_stream` | [`mods/uvc/uvc_stream.c`](../../mods/uvc/uvc_stream.c) → `uvc_stream` | UVC gadget streamer: UVC events, PROBE/COMMIT, one format: H.264 (live). The MJPEG test pattern of the bring-up was removed on 2026-11-25 (the VRX can't encode JPEG) |
+| `uvc_gadget.sh` | [`mods/uvc/uvc_gadget.sh`](../../mods/uvc/uvc_gadget.sh) | Adds `functions/uvc.usb0` (framebased H.264 1280×720 at 60/30) as `f3` next to `rndis` (`f1`) and `acm` (`f2`); composite/IAD class `0xEF/0x02/0x01` |
+| `uvc_start.sh` | [`mods/uvc/uvc_start.sh`](../../mods/uvc/uvc_start.sh) | Started by the boot hook in mode `both`: waits for the ring (max 60 s), adds the webcam to the gadget, runs `uvc_stream`; writes the safeguard flag if the streamer exits. Logs to `/tmp/mods/uvc.log` |
 
-Shared ring layout: [`mods/vo_tap/vo_tap_ring.h`](../../mods/vo_tap/vo_tap_ring.h). To save the stream on the PC: `python tools/vrx_http.py video out.h264` (reads the ring through the agent). The older on-device tool [`h264dump`](../../tools/legacy/h264dump/h264dump.c) does the same without the agent. Build: `python mods/vo_tap/build.py` (the frame tap); the streamer with `python -m ziglang cc -target aarch64-linux-gnu.2.25 -O2 -o mods_uvc_stream uvc_stream.c`.
+Shared ring layout: [`mods/vo_tap/vo_tap_ring.h`](../../mods/vo_tap/vo_tap_ring.h). To save the stream on the PC: `python tools/vrx_http.py video out.h264` (reads the ring through the agent). The older on-device tool [`h264dump`](../../tools/legacy/h264dump/h264dump.c) does the same without the agent. Build: `python mods/vo_tap/build.py` (the frame tap); the streamer with `python -m ziglang cc -target aarch64-linux-gnu.2.25 -O2 -o uvc_stream uvc_stream.c`.
 
 USB modes ([device-modifications.md](device-modifications.md)): `both` (default) = webcam in USB plus network video; `rtsp` = network video only, no webcam in USB; `off` = no video, USB as stock. The manual install's webcam files (`uvc_start.sh`, `uvc_run.sh`, `usb_mode.txt`, `testframes/` for the MJPEG test pattern, `uvc_restart.sh`, `uvc_gadget_off.sh`) are in `tools/legacy/uvc/` ([manual-install.md](manual-install.md#webcam)).
 
 ## Crash safeguard
 
-If the streamer exits, USB (serial and network too) is gone until a power-cycle. [`mods_uvc_start.sh`](../../mods/uvc/mods_uvc_start.sh) then makes sure the next boot is reachable:
+If the streamer exits, USB (serial and network too) is gone until a power-cycle. [`uvc_start.sh`](../../mods/uvc/uvc_start.sh) then makes sure the next boot is reachable:
 - A crash of the streamer gives a crash report from the mod's crash collector `crashd` instead of a core dump in `/usrdata/fpv` ([crash-reports.md](crash-reports.md)). The safeguard test on 2026-11-25, which came before `crashd`, left a 372 KB `/usrdata/fpv/core`, since deleted.
 - It writes `/usrdata/fpv/mods/uvc_fault.txt`: first line `disabled`, then `boot=`, `rc=`, `uptime=`, after a crash `pc=` and the crash report that `crashd` wrote to `/tmp/mods/crash_uvc_stream.txt` (it's there before the script sees the streamer end, because the kernel waits for `crashd`), and the last lines of the webcam and encoder logs. It also adds a line to `mods/events.log`.
 - While the flag says `disabled`, the boot hook skips the webcam: `both` runs as `rtsp`, so network video keeps working and serial stays reachable.

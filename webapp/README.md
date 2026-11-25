@@ -64,12 +64,13 @@ On the VRX, after patching:
 
 | File | Source |
 |---|---|
-| `mods/agent` | `mods/agent/mods_agent` (status, network server, RTSP) |
-| `mods/vo_tap.so` | `mods/vo_tap/mods_vo_tap.so` (frame tap + video encoder) |
-| `mods/dhcpd` | `mods/dhcpd/mods_dhcpd` |
-| `mods/uvc_stream` | `mods/uvc/mods_uvc_stream` |
-| `mods/uvc_gadget.sh` | `mods/uvc/mods_uvc_gadget.sh` |
-| `mods/uvc_start.sh` | `mods/uvc/mods_uvc_start.sh` (web-app version with the crash safeguard) |
+| `mods/agent` | `mods/agent/agent` (status, network server, RTSP) |
+| `mods/vo_tap.so` | `mods/vo_tap/vo_tap.so` (frame tap + video encoder) |
+| `mods/dhcpd` | `mods/dhcpd/dhcpd` |
+| `mods/crashd` | `mods/crashd/crashd` (crash collector) |
+| `mods/uvc_stream` | `mods/uvc/uvc_stream` |
+| `mods/uvc_gadget.sh` | `mods/uvc/uvc_gadget.sh` |
+| `mods/uvc_start.sh` | `mods/uvc/uvc_start.sh` (web-app version with the crash safeguard) |
 
 The H.264 library is preloaded in the `both` and `rtsp` modes (not in `off`); the webcam runs only in `both`. Caddx's RTSP launcher (`tools/legacy/rtsp_start`) is no longer installed: the agent serves RTSP.
 

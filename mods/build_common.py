@@ -1,9 +1,10 @@
 """Shared build step of the mod's VRX programs (AArch64 Linux, glibc 2.25), with Zig's C compiler.
 
 Each program is built twice from the same sources and flags:
-  mods_<name>         without debug information (-s): what the web app installs on the VRX
-  mods_<name>.debug   with debug information: kept on the PC, where tools/crash_symbolize.py uses it
-                      to turn the addresses in a crash report into function names and source lines.
+  <name>         without debug information (-s): what the web app installs on the VRX, under the
+                 same name (/usrdata/fpv/mods/<name>)
+  <name>.debug   with debug information: kept on the PC, where tools/crash_symbolize.py uses it
+                 to turn the addresses in a crash report into function names and source lines.
 The two must hold the same code and data at the same places, or a report from the installed copy
 would be read wrongly; build() checks that (every loaded segment; only the ELF header differs, as it
 records where the section table is) and fails otherwise.

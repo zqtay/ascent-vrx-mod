@@ -1,4 +1,4 @@
-"""Builds all of the mod's VRX programs (each as mods_<name> and mods_<name>.debug, see build_common.py).
+"""Builds all of the mod's VRX programs (each as <name> and <name>.debug, see build_common.py).
 
 Usage (any shell, from anywhere):  python mods/build_all.py
 Then rebuild the web app (npm run build in webapp/), which bundles the new builds.

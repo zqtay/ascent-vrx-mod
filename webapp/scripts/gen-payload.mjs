@@ -15,14 +15,14 @@ const out = resolve(here, "../src/core/payload.gen.ts");
  * No RTSP launcher (tools/legacy/rtsp_start) any more: the agent serves RTSP itself.
  */
 const FILES = [
-  { name: "agent", src: "agent/mods_agent", what: "Agent: status over serial, network server (Live tab, RTSP)" },
-  { name: "vo_tap.so", src: "vo_tap/mods_vo_tap.so", what: "Frame tap + encoder in the video app (webcam, RTSP, Live video)" },
-  { name: "dhcpd", src: "dhcpd/mods_dhcpd", what: "DHCP server for the USB network" },
-  { name: "crashd", src: "crashd/mods_crashd", what: "Crash collector: crash reports instead of core dumps in flash" },
-  { name: "uvc_stream", src: "uvc/mods_uvc_stream", what: "Webcam streamer" },
-  { name: "uvc_gadget.sh", src: "uvc/mods_uvc_gadget.sh", what: "Webcam USB setup" },
+  { name: "agent", src: "agent/agent", what: "Agent: status over serial, network server (Live tab, RTSP)" },
+  { name: "vo_tap.so", src: "vo_tap/vo_tap.so", what: "Frame tap + encoder in the video app (webcam, RTSP, Live video)" },
+  { name: "dhcpd", src: "dhcpd/dhcpd", what: "DHCP server for the USB network" },
+  { name: "crashd", src: "crashd/crashd", what: "Crash collector: crash reports instead of core dumps in flash" },
+  { name: "uvc_stream", src: "uvc/uvc_stream", what: "Webcam streamer" },
+  { name: "uvc_gadget.sh", src: "uvc/uvc_gadget.sh", what: "Webcam USB setup" },
   // the web-app version of the start script: paths in /usrdata/fpv/mods, logs in /tmp/mods, crash safeguard
-  { name: "uvc_start.sh", src: "uvc/mods_uvc_start.sh", what: "Webcam start script + crash safeguard" },
+  { name: "uvc_start.sh", src: "uvc/uvc_start.sh", what: "Webcam start script + crash safeguard" },
 ];
 
 const entries = FILES.map((f) => {

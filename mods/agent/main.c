@@ -1,5 +1,5 @@
 /*
- * main.c - start-up and main loop of mods_agent.
+ * main.c - start-up and main loop of the agent.
  *
  * The main process stays small and never does slow work itself:
  *   - it waits (poll) for a new HTTP or RTSP connection or an inotify event on the serial

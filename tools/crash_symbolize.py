@@ -12,7 +12,7 @@ Usage:
                                                       commit); may be given several times
 
 Where files are looked for:
-  - the mod's builds with debug information in mods/ (vo_tap.so -> mods/vo_tap/mods_vo_tap.so.debug,
+  - the mod's builds with debug information in mods/ (vo_tap.so -> mods/vo_tap/vo_tap.so.debug,
     uvc_stream, agent, dhcpd, crashd: the .debug file next to each installed build);
     they must be the builds that were installed on the VRX (same commit), or the lines are wrong;
   - the stock firmware unpacked in extracted/fs/ (ar_ldy_gnd, libc-2.25.so, Artosyn's libraries...),
@@ -30,11 +30,11 @@ from elftools.elf.elffile import ELFFile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MOD_BUILDS = {
-    "vo_tap.so": "mods/vo_tap/mods_vo_tap.so.debug",
-    "uvc_stream": "mods/uvc/mods_uvc_stream.debug",
-    "agent": "mods/agent/mods_agent.debug",
-    "dhcpd": "mods/dhcpd/mods_dhcpd.debug",
-    "crashd": "mods/crashd/mods_crashd.debug",
+    "vo_tap.so": "mods/vo_tap/vo_tap.so.debug",
+    "uvc_stream": "mods/uvc/uvc_stream.debug",
+    "agent": "mods/agent/agent.debug",
+    "dhcpd": "mods/dhcpd/dhcpd.debug",
+    "crashd": "mods/crashd/crashd.debug",
 }
 TOKEN = re.compile(r"([A-Za-z0-9_.\-]+)\+0x([0-9a-f]+)")
 

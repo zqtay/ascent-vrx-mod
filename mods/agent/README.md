@@ -1,4 +1,4 @@
-# mods_agent
+# agent
 
 The helper program of the Ascent VRX USB Mod (web-app install). The boot hook in `fpv_gnd_run.sh` starts it once per boot as root; it runs until power-off. On the VRX it is `/usrdata/fpv/mods/agent`.
 
@@ -18,7 +18,7 @@ Protocol and API details: [serial status](../../docs/mods/agent.md#serial-status
 ## Process model
 
 ```
-mods_agent: main process (small; never does slow work)
+agent: main process (small; never does slow work)
 ├─ waits (poll) for: an HTTP or RTSP connection, an inotify event on /tmp/mods_req, the 1 s tick
 ├─ serial status:   answers a complete request file on /dev/ttyGS0 (well under 1 s)
 ├─ housekeeping:    process watch every 1 s, log trimming every 10 s

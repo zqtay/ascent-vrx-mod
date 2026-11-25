@@ -1,7 +1,7 @@
 /*
- * agent.h - declarations shared by all source files of mods_agent.
+ * agent.h - declarations shared by all source files of the agent.
  *
- * mods_agent is the helper program of the Ascent VRX USB Mod (web-app install). The boot
+ * The agent is the helper program of the Ascent VRX USB Mod (web-app install). The boot
  * hook in fpv_gnd_run.sh starts it once per boot and it runs until power-off. It has these
  * jobs, all in one program (README.md in this folder has the overview and a file map):
  *

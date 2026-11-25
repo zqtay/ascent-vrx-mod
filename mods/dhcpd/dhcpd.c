@@ -6,7 +6,7 @@
  * no router and no DNS, so the phone keeps using Wi-Fi / mobile data for the internet.
  *
  * Usage: dhcpd [ifname]      (default usb0; waits for the interface to exist)
- * Build: python -m ziglang cc -target aarch64-linux-gnu.2.25 -O2 -o mods_dhcpd dhcpd.c
+ * Build: python -m ziglang cc -target aarch64-linux-gnu.2.25 -O2 -o dhcpd dhcpd.c
  */
 #include <arpa/inet.h>
 #include <errno.h>

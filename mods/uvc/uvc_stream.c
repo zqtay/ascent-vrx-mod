@@ -1,7 +1,7 @@
 /*
  * UVC gadget streamer for the Caddx Ascent VRX (Artosyn Linux 4.9 f_uvc, configfs gadget).
  *
- * Format offered (must match mods_uvc_gadget.sh): H.264 (frame-based) 1280x720, the live video
+ * Format offered (must match uvc_gadget.sh): H.264 (frame-based) 1280x720, the live video
  * from vo_tap.so (mods/vo_tap) via /dev/shm/vo_tap_h264. The VRX has no usable JPEG encoder, so
  * there is no MJPEG.
  *
@@ -80,7 +80,7 @@ struct uvc_streaming_control {
     uint8_t  bMaxVersion;
 } __attribute__((packed));
 
-/* ---- configuration (must match mods_uvc_gadget.sh) ---- */
+/* ---- configuration (must match uvc_gadget.sh) ---- */
 #define WIDTH  1280
 #define HEIGHT 720
 #define FMT_H264  1 /* the only format (index 1) */

@@ -63,6 +63,7 @@
 - Optional: ship `uvc_stream` stripped (14 KB instead of 51 KB per Patch).
 - ✅ Frame-tap hardening (2026-11-25): larger buffers for the encoder calls, the ring's memory reserved with `posix_fallocate` (no `SIGBUS` when RAM is short), and a crash safeguard: after a crash of `ar_ldy_gnd` with the frame tap loaded, the next boots run without it until re-enabled ([frame-tap.md](frame-tap.md#crash-safeguard)). **To test on the VRX** after the next Patch (`kill -SEGV $(pidof ar_ldy_gnd)`).
 - ✅ The boot hook and Restore handle only the current layout (2026-11-25): the migration of earlier development installs (`vrxmod/`, `vrxmod_*`, `h264.so`, the manual install) was removed before publishing; the hook text moved to [`mods/hook/`](../../mods/hook/README.md).
+- ✅ Files in `mods/` carry their VRX names (2026-11-25): `agent`, `vo_tap.so`, `uvc_stream`, `uvc_gadget.sh`, `uvc_start.sh`, `dhcpd`, `crashd` (each build with a `.debug` twin), no `mods_` prefix. The upload names on the VRX (`mods_new_*`, `mods_set_*`) are unchanged.
 - Until the long test and the safeguard test are done: for flying, USB mode **Off** keeps `ar_ldy_gnd` exactly stock.
 - ✅ Tools only the manual install uses moved to `tools/legacy/` (`rtsp_start/`, `vrx_sh.py`, `payloads/`), with `enable_telnet.py` for emergency shell access (2026-11-25).
 - Optional: 60 fps or a lower bitrate in the encoder; show the no-signal state (the stream pauses while the goggles show the 1920×1080 logo: the Live tab then waits, and VLC may time out).
