@@ -184,7 +184,7 @@ def test_rtsp():
     print("rtsp")
     st = v.kv(v.parse_payload(v.request("GET", "/api/status")[1])["status"])
     if st.get("rtsp_server") != "agent":
-        print("  skip  RTSP is served by: %s (the agent leaves port 554 to Caddx's server while it's loaded)" % st.get("rtsp_server"))
+        print("  skip  the agent isn't serving RTSP (rtsp_server=%s: its port is taken, or MODS_RTSP_PORT=0)" % st.get("rtsp_server"))
         return
     ff = find_ffmpeg()
     if not ff:

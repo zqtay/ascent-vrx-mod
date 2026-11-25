@@ -36,17 +36,15 @@ static int nchild; /* running connection processes */
 
 /* ---- the servers ---- */
 
-static int rtsp_allowed(void);
 
 /* One server: a port, and the function that serves a connection to it. */
 struct listener {
     const char *name;       /* for the log */
     int port;               /* 0 = disabled */
     void (*serve)(int fd);  /* handles one connection, in the child process */
-    int (*allowed)(void);   /* may it listen now? NULL = always */
     int fd;                 /* listening socket, -1 while not listening */
     int64_t next_try;       /* mono_ms time of the next attempt to open it */
-    int warned;             /* a failure (or "not allowed") was already logged */
+    int warned;             /* a failure was already logged */
 };
 static struct listener servers[NET_COUNT];
 
@@ -54,30 +52,8 @@ static void init_servers(void)
 {
     static int done;
     if (done++) return;
-    servers[NET_HTTP] = (struct listener){"http", cfg.http_port, http_handle, NULL, -1, 0, 0};
-    servers[NET_RTSP] = (struct listener){"rtsp", cfg.rtsp_port, rtsp_handle, rtsp_allowed, -1, 0, 0};
-}
-
-/* Port 554 belongs to Caddx's own RTSP server while the older install's launcher
- * (vrxmod_rtsp.so) is preloaded into ar_ldy_gnd. Then the agent leaves the port alone.
- * The boot hook records the preloaded libraries in /tmp/mods/state ("preload="); until that
- * file exists, the launcher being installed counts as loaded (the hook may still load it). Older
- * installs kept their files directly in /usrdata/fpv, the folder above mod_dir, so that is where
- * the launcher would be (the current hook deletes it). */
-static int rtsp_allowed(void)
-{
-    if (cfg.rtsp_forced) return 1;
-    char path[256];
-    buf_t st = {0};
-    snprintf(path, sizeof(path), "%s/state", cfg.ram_dir);
-    int caddx;
-    if (read_tail(path, 4096, &st) >= 0) caddx = st.p && strstr(st.p, "vrxmod_rtsp.so") != NULL;
-    else {
-        snprintf(path, sizeof(path), "%s/../vrxmod_rtsp.so", cfg.mod_dir);
-        caddx = access(path, F_OK) == 0;
-    }
-    buf_free(&st);
-    return !caddx;
+    servers[NET_HTTP] = (struct listener){"http", cfg.http_port, http_handle, -1, 0, 0};
+    servers[NET_RTSP] = (struct listener){"rtsp", cfg.rtsp_port, rtsp_handle, -1, 0, 0};
 }
 
 void token_create(void)
@@ -131,12 +107,6 @@ void net_open(void)
     for (int i = 0; i < NET_COUNT; i++) {
         struct listener *l = &servers[i];
         if (l->port <= 0 || l->fd >= 0 || now < l->next_try) continue;
-        if (l->allowed && !l->allowed()) {
-            if (!l->warned++)
-                log_msg("%s: Caddx's RTSP server is loaded (vrxmod_rtsp.so): leaving port %d to it", l->name, l->port);
-            l->next_try = now + RETRY_MS;
-            continue;
-        }
         if (open_listener(l) < 0) l->next_try = now + RETRY_MS;
     }
 }

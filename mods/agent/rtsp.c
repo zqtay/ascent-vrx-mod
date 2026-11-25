@@ -3,8 +3,8 @@
  *
  *   rtsp://192.168.3.102/live.ch01   (any path works; this is the address Caddx's server used)
  *
- * This replaces Caddx's built-in RTSP server (main_rtsp in ar_ldy_gnd, started by the older
- * vrxmod_rtsp.so). The video is the same H.264 the webcam sends (1280x720, 30 fps), read from
+ * This replaces Caddx's built-in RTSP server (main_rtsp in ar_ldy_gnd, which the stock firmware
+ * never starts; docs/stock/rtsp-server.md). The video is the same H.264 the webcam sends (1280x720, 30 fps), read from
  * the encoder's ring buffer (ring.c), so:
  *   - nothing new runs inside ar_ldy_gnd: a bug here ends one viewer's stream, never the
  *     goggle video;

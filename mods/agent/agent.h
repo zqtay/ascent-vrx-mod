@@ -41,7 +41,6 @@ struct agent_config {
     const char *shm; /* H.264 ring buffer of the webcam encoder /dev/shm/vo_tap_h264 [MODS_SHM]     */
     int http_port;   /* network server port, 0 = off            8080   [MODS_HTTP_PORT] */
     int rtsp_port;   /* RTSP server port, 0 = off               554    [MODS_RTSP_PORT] */
-    int rtsp_forced; /* 1 if MODS_RTSP_PORT is set: serve RTSP even if Caddx's RTSP is loaded */
 };
 extern struct agent_config cfg;
 

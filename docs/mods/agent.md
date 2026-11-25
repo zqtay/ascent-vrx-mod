@@ -22,7 +22,7 @@ None of the Caddx updater's commands returns file contents ([upgrade-serial-prot
 4. Payload: `@file <name> <bytes sent> <file size>\n<bytes>\n` per file (at most the newest 64 KB of each), or `@missing <name>\n`. The first file is `status`, with `key=value` lines:
    - from the boot hook's `/tmp/mods/state`: boot number, USB mode setting and the mode running this boot, safeguard state, `LD_PRELOAD`;
    - process IDs of `ar_ldy_gnd`, `uvc_stream`, `dhcpd`, `telnetd` and `ar_fpv_upgrade`;
-   - RTSP: `rtsp_server` (`agent`, `caddx` or `none`), `rtsp_port`, listening and client count (from `/proc/net/tcp`);
+   - RTSP: `rtsp_server` (`agent` while the agent listens, else `none`), `rtsp_port`, listening and client count (from `/proc/net/tcp`);
    - whether the webcam is in the USB gadget;
    - free memory (`mem_available_kb`) and CPU use over the last 10 s (`cpu_busy`, percent of all cores together, with `cpu_window` and `cpu_cores`). The load average (`loadavg`) is reported too, but it misleads on the VRX ([why](../stock/system-architecture.md#cpu-load-and-the-load-average));
    - the network server: `http_port`, `http_listening` and `http_token` (the access key).
@@ -101,8 +101,6 @@ The agent's RTSP server ([`rtsp.c`](../../mods/agent/rtsp.c)) replaces Caddx's b
 
 **Watching in VLC:** Media → Open Network Stream → `rtsp://192.168.3.102/live.ch01`. VLC buffers a second by default, which adds up to about 2 s of delay; set *Show more options* → *Caching* to about 150 ms for less. The air unit must be powered and linked, or there are no frames.
 
-**Port 554 and an older install:** the manual install's launcher (`librtsp_start.so`, [manual-install.md](manual-install.md#rtsp-launcher)) and early web-app versions (`vrxmod_rtsp.so`) started Caddx's server, which then needs port 554. The agent leaves the port to it while such a launcher is preloaded (from the boot hook's `preload=` line in `/tmp/mods/state`; until that file exists, an installed launcher counts as loaded), and logs that. The current hook deletes `vrxmod_rtsp.so`.
-
 ## Measured on the VRX
 
 | Case | Result |
@@ -148,4 +146,4 @@ From a shell on the VRX, a second copy can run from RAM without touching the ins
 MODS_RAM_DIR=/tmp/mods_test/vl MODS_HTTP_PORT=8081 MODS_RTSP_PORT=0 MODS_REQ=/tmp/mods_test/req setsid /tmp/mods_test/agent </dev/null >/dev/null 2>&1 &
 ```
 
-Only one agent runs per log folder (lock file). Setting `MODS_RTSP_PORT` serves RTSP on that port even while Caddx's server is loaded; `0` turns RTSP off. Other overrides: `MODS_DIR` (the mod's folder), `MODS_TTY`, `MODS_SHM`.
+Only one agent runs per log folder (lock file). `MODS_RTSP_PORT` sets the RTSP port; `0` turns RTSP off. Other overrides: `MODS_DIR` (the mod's folder), `MODS_TTY`, `MODS_SHM`.

@@ -87,7 +87,7 @@ void procs_watch(int full, int first)
 
 /* ---- other live state ---- */
 
-/* RTSP server on its port (554, whether ours or Caddx's): is it listening, and how many
+/* RTSP server on its port (554): is it listening, and how many
  * viewers are connected? Read from /proc/net/tcp, where each line has "local IP:port" in hex
  * and a state (0A = listening, 01 = established). */
 static void rtsp_state(int *listening, int *clients)
@@ -193,9 +193,8 @@ void status_build(buf_t *b)
     for (size_t i = 0; i < NPROC; i++) buf_printf(b, "proc_%s=%d\n", procs[i].label, now[i]);
     int l, c;
     rtsp_state(&l, &c);
-    /* rtsp_server: who serves RTSP: "agent" (us), "caddx" (the older install's launcher
-       running Caddx's server in ar_ldy_gnd) or "none" */
-    const char *server = net_listen_fd(NET_RTSP) >= 0 ? "agent" : l ? "caddx" : "none";
+    /* rtsp_server: "agent" while we listen on the RTSP port, else "none" */
+    const char *server = net_listen_fd(NET_RTSP) >= 0 ? "agent" : "none";
     buf_printf(b, "rtsp_server=%s\nrtsp_port=%d\nrtsp_listening=%d\nrtsp_clients=%d\n", server,
                cfg.rtsp_port > 0 ? cfg.rtsp_port : 554, l, c);
     /* f3 is the webcam function's link in the USB gadget (added by the webcam script) */

@@ -44,10 +44,7 @@ static void config_from_env(void)
     if ((v = getenv("MODS_TTY"))) cfg.tty = v;
     if ((v = getenv("MODS_SHM"))) cfg.shm = v;
     if ((v = getenv("MODS_HTTP_PORT"))) cfg.http_port = atoi(v);
-    if ((v = getenv("MODS_RTSP_PORT"))) {
-        cfg.rtsp_port = atoi(v);
-        cfg.rtsp_forced = 1; /* explicit port: don't check for Caddx's RTSP server */
-    }
+    if ((v = getenv("MODS_RTSP_PORT"))) cfg.rtsp_port = atoi(v);
 }
 
 /* Takes the single-instance lock (/tmp/mods/agent.lock). Returns 0 if this is the only
