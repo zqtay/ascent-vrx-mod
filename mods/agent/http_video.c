@@ -25,7 +25,7 @@ static int on_frame(void *ctx, int op, uint8_t *d, size_t n)
 
 void api_video(http_req *r)
 {
-    struct vrx_shm *ring = ring_open();
+    struct vo_tap_ring *ring = ring_open();
     if (!ring) {
         http_error(r->fd, 503, "no video: the webcam encoder runs only in the USB modes with the webcam");
         return;

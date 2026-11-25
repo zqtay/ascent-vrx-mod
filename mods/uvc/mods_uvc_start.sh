@@ -22,9 +22,9 @@ trap 'STOP=1' TERM INT HUP
 
 # wait (max 60 s) for the webcam producer inside ar_ldy_gnd (vo_tap.so creates the ring)
 i=0
-while [ ! -e /dev/shm/vrx_h264 ] && [ $i -lt 60 ] && [ $STOP = 0 ]; do sleep 1; i=$((i + 1)); done
+while [ ! -e /dev/shm/vo_tap_h264 ] && [ $i -lt 60 ] && [ $STOP = 0 ]; do sleep 1; i=$((i + 1)); done
 [ $STOP = 1 ] && exit 0
-if [ -e /dev/shm/vrx_h264 ]; then log "producer ring found after $i s"; else log "warning: producer ring /dev/shm/vrx_h264 not found after 60 s, starting anyway"; fi
+if [ -e /dev/shm/vo_tap_h264 ]; then log "producer ring found after $i s"; else log "warning: producer ring /dev/shm/vo_tap_h264 not found after 60 s, starting anyway"; fi
 
 log "adding the webcam to the USB gadget"
 sh "$VD/uvc_gadget.sh"

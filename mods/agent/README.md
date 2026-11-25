@@ -29,7 +29,7 @@ mods_agent: main process (small; never does slow work)
 
 Why the children: a slow command, a long terminal session, a stream or a crash only affects that child. The serial status path keeps working. Idle cost measured on the VRX: 0.044% of one core, 1 wake-up per second; each video or RTSP viewer about 3%.
 
-Video for `/api/video` and RTSP comes from the webcam encoder's ring buffer `/dev/shm/vrx_h264`, written by `vo_tap.so` in `ar_ldy_gnd` ([../vo_tap/](../vo_tap/README.md)) (see `ring.c`). Encoding happens once, for the webcam and all viewers together.
+Video for `/api/video` and RTSP comes from the webcam encoder's ring buffer `/dev/shm/vo_tap_h264`, written by `vo_tap.so` in `ar_ldy_gnd` ([../vo_tap/](../vo_tap/README.md)) (see `ring.c`). Encoding happens once, for the webcam and all viewers together.
 
 ## Files
 
@@ -52,7 +52,7 @@ Video for `/api/video` and RTSP comes from the webcam encoder's ring buffer `/de
 | `ws.c` | WebSocket handshake and frames |
 | `util.c` | Time, growable buffer, file tail, write with deadline, signal reset |
 | `codec.c` | CRC-32, base64, SHA-1 |
-| `../vo_tap/vrx_shm.h` | Layout of the H.264 ring buffer, written by `vo_tap.so` ([README](../vo_tap/README.md)) |
+| `../vo_tap/vo_tap_ring.h` | Layout of the H.264 ring buffer, written by `vo_tap.so` ([README](../vo_tap/README.md)) |
 
 Conventions:
 - Every `.c` file starts with a comment saying what it is for.

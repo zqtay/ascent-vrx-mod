@@ -24,7 +24,7 @@
 #include <stdint.h>
 #include <sys/types.h>
 
-#include "../vo_tap/vrx_shm.h" /* layout of the H.264 ring buffer written by vo_tap.so */
+#include "../vo_tap/vo_tap_ring.h" /* layout of the H.264 ring buffer written by vo_tap.so */
 
 #define AGENT_VERSION "4" /* reported in the status ("agent=") and by /api/hello.
                              3: RTSP. 4: folders renamed to /usrdata/fpv/mods and /tmp/mods */
@@ -38,7 +38,7 @@ struct agent_config {
     const char *ram_dir; /* RAM folder: logs, state, token, lock /tmp/mods        [MODS_RAM_DIR] */
     const char *req; /* serial request file (uploaded by app)   /tmp/mods_req     [MODS_REQ]     */
     const char *tty; /* serial port the Caddx updater uses      /dev/ttyGS0       [MODS_TTY]     */
-    const char *shm; /* H.264 ring buffer of the webcam encoder /dev/shm/vrx_h264 [MODS_SHM]     */
+    const char *shm; /* H.264 ring buffer of the webcam encoder /dev/shm/vo_tap_h264 [MODS_SHM]     */
     int http_port;   /* network server port, 0 = off            8080   [MODS_HTTP_PORT] */
     int rtsp_port;   /* RTSP server port, 0 = off               554    [MODS_RTSP_PORT] */
     int rtsp_forced; /* 1 if MODS_RTSP_PORT is set: serve RTSP even if Caddx's RTSP is loaded */
@@ -188,26 +188,26 @@ struct ring_frame {
     size_t len;        /* bytes in data */
     uint8_t *data;     /* caller's buffer of RING_FRAME_MAX bytes */
 };
-#define RING_FRAME_MAX VRX_SLOT_MAX
+#define RING_FRAME_MAX VO_TAP_SLOT_MAX
 
 /* Maps the ring buffer. NULL if it doesn't exist or isn't initialised (the H.264 library
  * isn't loaded: USB modes without the webcam). Release with ring_close. */
-struct vrx_shm *ring_open(void);
-void ring_close(struct vrx_shm *ring);
+struct vo_tap_ring *ring_open(void);
+void ring_close(struct vo_tap_ring *ring);
 
 /* Starts a reader at the newest frame, waiting for a keyframe (and asking for one). */
-void ring_start(struct vrx_shm *ring, struct ring_reader *rd);
+void ring_start(struct vo_tap_ring *ring, struct ring_reader *rd);
 
 /* Tells the producer someone is watching. It encodes only while this happens at least every
  * ~2 s, so call it at least once a second while a viewer is connected. */
-void ring_heartbeat(struct vrx_shm *ring);
+void ring_heartbeat(struct vo_tap_ring *ring);
 
 /* Asks the producer for a keyframe soon. */
-void ring_want_keyframe(struct vrx_shm *ring);
+void ring_want_keyframe(struct vo_tap_ring *ring);
 
 /* Copies the next frame in order into f->data. Returns 1 with f filled in, 0 if no new frame
  * is ready yet. A reader that fell behind skips ahead to the next keyframe. */
-int ring_take(struct vrx_shm *ring, struct ring_reader *rd, struct ring_frame *f);
+int ring_take(struct vo_tap_ring *ring, struct ring_reader *rd, struct ring_frame *f);
 
 /* ---- rtsp.c: RTSP server ---------------------------------------------------------------- */
 

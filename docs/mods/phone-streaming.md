@@ -6,7 +6,7 @@
 flowchart LR
     subgraph vrx["VRX (USB device: RNDIS + serial)"]
         usb0["usb0 192.168.3.102"]
-        dhcpd["vrx_dhcpd (port 67)"]
+        dhcpd["dhcpd (port 67)"]
         rtsp["RTSP server (port 554)"]
     end
     subgraph phone["Android phone (USB host)"]
@@ -20,10 +20,10 @@ flowchart LR
 
 The same RNDIS link that works with the PC is used. Android has no way to enter a static IP for USB Ethernet, so a small DHCP server was added to the VRX.
 
-## VRX side: `vrx_dhcpd` (done)
+## VRX side: `dhcpd` (done)
 
-- Source: [`mods/dhcpd/vrx_dhcpd.c`](../../mods/dhcpd/vrx_dhcpd.c). Build:
-  `python -m ziglang cc -target aarch64-linux-gnu.2.25 -O2 -o mods_dhcpd vrx_dhcpd.c`
+- Source: [`mods/dhcpd/dhcpd.c`](../../mods/dhcpd/dhcpd.c). Build:
+  `python -m ziglang cc -target aarch64-linux-gnu.2.25 -O2 -o mods_dhcpd dhcpd.c`
 - Behaviour:
   - Bound to `usb0`; waits until the interface exists.
   - Hands out `192.168.3.20`–`.29`, one per MAC address.

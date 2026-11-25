@@ -18,7 +18,7 @@
   - reading, writing (atomic) and deleting files;
   - running commands;
   - a WebSocket terminal (pty);
-  - WebSocket H.264 video from the webcam encoder's frame buffer (`/dev/shm/vrx_h264`), decoded in the page with WebCodecs.
+  - WebSocket H.264 video from the webcam encoder's frame buffer (`/dev/shm/vo_tap_h264`), decoded in the page with WebCodecs.
 - **Replaces telnet.** Patch drops the telnet option and then modifies only `fpv_gnd_run.sh`. `tools/vrx_http.py` replaces `vrx_sh.py` (now in `tools/legacy/`, with `enable_telnet.py` for emergency access).
 - **RTSP moves into the agent (decided later the same day).** The agent serves RTSP at the same address from the webcam encoder's ring, so Caddx's RTSP server and `vrxmod_rtsp.so` are no longer needed. Nothing new runs inside the video app, and the DVR doesn't pause. ✅ Built and tested on the device ([agent.md](agent.md#rtsp)).
 - **Stays on serial** (no driver needed): Patch, Restore, USB mode, status, the staged install, `vrxmod_dhcpd`, the webcam, the crash safeguard and the logs.

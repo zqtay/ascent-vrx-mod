@@ -20,14 +20,14 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#include "../vo_tap/vrx_shm.h"
+#include "../vo_tap/vo_tap_ring.h"
 
 struct agent_config cfg = {
     .mod_dir = "/usrdata/fpv/mods",
     .ram_dir = "/tmp/mods",
     .req = "/tmp/mods_req",
     .tty = "/dev/ttyGS0",
-    .shm = VRX_SHM_PATH,
+    .shm = VO_TAP_RING_PATH,
     .http_port = 8080,
     .rtsp_port = 554, /* the standard RTSP port, as Caddx's server used */
 };

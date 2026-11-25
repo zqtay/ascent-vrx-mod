@@ -550,7 +550,7 @@ if (stock) {
       writeFileSync(join(dir, "ring"), "");
       writeFileSync(join(dir, "ram", "state"), "boot=5\n");
       writeFileSync(join(dir, "mods", "uvc_stream"), `#!/bin/sh\necho "uvc_stream: connect"\nexit ${rc}\n`, { mode: 0o755 });
-      const sc = script.replace("VD=/usrdata/fpv/mods", `VD=${u}/mods`).replace("VL=/tmp/mods", `VL=${u}/ram`).replaceAll("/dev/shm/vrx_h264", `${u}/ring`);
+      const sc = script.replace("VD=/usrdata/fpv/mods", `VD=${u}/mods`).replace("VL=/tmp/mods", `VL=${u}/ram`).replaceAll("/dev/shm/vo_tap_h264", `${u}/ring`);
       writeFileSync(join(dir, "start.sh"), sc);
       sh(`sh ${u}/start.sh`, tmp);
       const log = readFileSync(join(dir, "ram", "uvc.log"), "latin1");

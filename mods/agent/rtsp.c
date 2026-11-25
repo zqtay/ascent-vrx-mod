@@ -72,7 +72,7 @@ typedef struct {
 
     /* streaming, from PLAY */
     int playing;
-    struct vrx_shm *ring;
+    struct vo_tap_ring *ring;
     struct ring_reader rd;
     uint8_t *frame;              /* RING_FRAME_MAX bytes: the access unit being sent */
     uint32_t ssrc;               /* random stream identifier */

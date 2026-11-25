@@ -87,9 +87,9 @@ What runs on the VRX: the web app bundles these builds (outputs named `mods_*`) 
 | Folder | Purpose |
 |---|---|
 | [`agent/`](../mods/agent/README.md) | The agent: status over the serial port, HTTP/WebSocket API on port 8080 (Live tab), RTSP on port 554 ([agent.md](mods/agent.md)), log trimming. Build: `python mods/agent/build.py`. Device check: `python mods/agent/test_on_device.py` |
-| [`vo_tap/`](../mods/vo_tap/README.md) | The frame tap `vo_tap.so` (takes over `AR_MPI_VO_SendFrame` in `ar_ldy_gnd`, encoder channel 12, ring buffer), the ring layout `vrx_shm.h`. Build: `python mods/vo_tap/build.py` |
+| [`vo_tap/`](../mods/vo_tap/README.md) | The frame tap `vo_tap.so` (takes over `AR_MPI_VO_SendFrame` in `ar_ldy_gnd`, encoder channel 12, ring buffer), the ring layout `vo_tap_ring.h`. Build: `python mods/vo_tap/build.py` |
 | [`uvc/`](../mods/uvc/uvc_stream.c) | USB webcam: streamer `uvc_stream`, gadget script `mods_uvc_gadget.sh`, start script `mods_uvc_start.sh` with the crash safeguard ([webcam.md](mods/webcam.md)) |
-| [`dhcpd/`](../mods/dhcpd/vrx_dhcpd.c) | DHCP server for the USB network ([phone-streaming.md](mods/phone-streaming.md#vrx-side-vrx_dhcpd-done)) |
+| [`dhcpd/`](../mods/dhcpd/dhcpd.c) | DHCP server for the USB network ([phone-streaming.md](mods/phone-streaming.md#vrx-side-dhcpd-done)) |
 
 ## Key binaries for further work
 

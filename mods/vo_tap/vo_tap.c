@@ -15,11 +15,11 @@
  * usable JPEG encoder, so it produces H.264. It was called h264.so until 2026-11-25.)
  *
  * While a reader asks for frames (the webcam streamer uvc_stream, or the agent's RTSP and
- * Live-video viewers; see vrx_shm.h):
+ * Live-video viewers; see vo_tap_ring.h):
  *   - taps every displayed frame by wrapping AR_MPI_VO_SendFrame (display unchanged),
  *   - hands ~30 fps of them (timeout 0, never blocking the display thread) to a dedicated
  *     hardware H.264 encoder channel (channel 12; DVR/RTSP use channel 0),
- *   - publishes the encoded access units in the shared-memory ring /dev/shm/vrx_h264.
+ *   - publishes the encoded access units in the shared-memory ring /dev/shm/vo_tap_h264.
  * Idle (no encoding) when nobody is watching.
  *
  * Build: python mods/vo_tap/build.py
@@ -40,7 +40,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#include "vrx_shm.h"
+#include "vo_tap_ring.h"
 
 #define ENC_CHN    12   /* free VENC channel (range 0..39; 0 = DVR/RTSP) */
 #define VO_LAYER   0
@@ -181,7 +181,7 @@ static int create_enc_chn(uint32_t w, uint32_t h)
     return 0;
 }
 
-static struct vrx_shm *shm;
+static struct vo_tap_ring *shm;
 static int shm_fd = -1;
 static int ring_reserved; /* the ring's 4 MB of RAM are reserved (reserve_ring) */
 
@@ -191,19 +191,19 @@ static int ring_reserved; /* the ring's 4 MB of RAM are reserved (reserve_ring) 
  * an error instead: here for the header page, in reserve_ring for the rest. */
 static int open_shm(void)
 {
-    int fd = open(VRX_SHM_PATH, O_RDWR | O_CREAT | O_CLOEXEC, 0666);
-    if (fd < 0) { lg("open %s failed", VRX_SHM_PATH); return -1; }
+    int fd = open(VO_TAP_RING_PATH, O_RDWR | O_CREAT | O_CLOEXEC, 0666);
+    if (fd < 0) { lg("open %s failed", VO_TAP_RING_PATH); return -1; }
     int r = 0;
-    if (ftruncate(fd, sizeof(struct vrx_shm)) < 0 || (r = posix_fallocate(fd, 0, 4096)) != 0) {
+    if (ftruncate(fd, sizeof(struct vo_tap_ring)) < 0 || (r = posix_fallocate(fd, 0, 4096)) != 0) {
         lg("ring: no memory for the header (%s)", strerror(r ? r : errno));
         close(fd);
         return -1;
     }
-    shm = mmap(NULL, sizeof(struct vrx_shm), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    shm = mmap(NULL, sizeof(struct vo_tap_ring), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
     if (shm == MAP_FAILED) { shm = NULL; close(fd); return -1; }
     shm_fd = fd;
     memset((void *)shm, 0, sizeof(*shm) - sizeof(shm->data));
-    shm->magic = VRX_SHM_MAGIC;
+    shm->magic = VO_TAP_RING_MAGIC;
     return 0;
 }
 
@@ -212,10 +212,10 @@ static int open_shm(void)
 static int reserve_ring(void)
 {
     if (ring_reserved) return 0;
-    int r = posix_fallocate(shm_fd, 0, sizeof(struct vrx_shm));
+    int r = posix_fallocate(shm_fd, 0, sizeof(struct vo_tap_ring));
     if (r) return r;
     ring_reserved = 1;
-    lg("ring: %u KB reserved", (unsigned)(sizeof(struct vrx_shm) / 1024));
+    lg("ring: %u KB reserved", (unsigned)(sizeof(struct vo_tap_ring) / 1024));
     return 0;
 }
 
@@ -253,8 +253,8 @@ static int publish_one(uint32_t w, uint32_t h)
 
     uint32_t idx = shm->written, n = *(uint32_t *)(stream + 0x08), total = 0;
     if (n > packs) n = packs; /* never parse more packs than we made room for */
-    struct vrx_slot *s = &shm->slot[idx % VRX_SLOTS];
-    uint8_t *dst = shm->data[idx % VRX_SLOTS];
+    struct vo_tap_slot *s = &shm->slot[idx % VO_TAP_SLOTS];
+    uint8_t *dst = shm->data[idx % VO_TAP_SLOTS];
     s->seq = 0;
     __sync_synchronize();
     for (uint32_t i = 0; i < n; i++) {
@@ -263,7 +263,7 @@ static int publish_one(uint32_t w, uint32_t h)
         uint32_t len = *(uint32_t *)(p + 0x10), off = *(uint32_t *)(p + 0x28);
         if (!addr || off > len) continue;
         uint32_t chunk = len - off;
-        if (total + chunk > VRX_SLOT_MAX) { total = 0; break; } /* too big: drop frame */
+        if (total + chunk > VO_TAP_SLOT_MAX) { total = 0; break; } /* too big: drop frame */
         memcpy(dst + total, addr + off, chunk);
         total += chunk;
     }
@@ -312,7 +312,7 @@ static void *worker(void *arg)
             int r = reserve_ring();
             if (r) {
                 if (fails++ % 30 == 0)
-                    lg("ring: can't reserve %u KB (%s), no video; retrying", (unsigned)(sizeof(struct vrx_shm) / 1024), strerror(r));
+                    lg("ring: can't reserve %u KB (%s), no video; retrying", (unsigned)(sizeof(struct vo_tap_ring) / 1024), strerror(r));
                 sleep(2);
                 continue;
             }

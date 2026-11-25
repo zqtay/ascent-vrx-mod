@@ -6,7 +6,7 @@
  * no router and no DNS, so the phone keeps using Wi-Fi / mobile data for the internet.
  *
  * Usage: dhcpd [ifname]      (default usb0; waits for the interface to exist)
- * Build: python -m ziglang cc -target aarch64-linux-gnu.2.25 -O2 -o mods_dhcpd vrx_dhcpd.c
+ * Build: python -m ziglang cc -target aarch64-linux-gnu.2.25 -O2 -o mods_dhcpd dhcpd.c
  */
 #include <arpa/inet.h>
 #include <errno.h>
@@ -99,7 +99,7 @@ int main(int argc, char **argv)
     setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
     setsockopt(s, SOL_SOCKET, SO_BROADCAST, &one, sizeof(one));
     while (setsockopt(s, SOL_SOCKET, SO_BINDTODEVICE, ifname, strlen(ifname) + 1) < 0) {
-        fprintf(stderr, "vrx_dhcpd: waiting for %s (%s)\n", ifname, strerror(errno));
+        fprintf(stderr, "dhcpd: waiting for %s (%s)\n", ifname, strerror(errno));
         sleep(2);
     }
     struct sockaddr_in a = {0};
@@ -107,10 +107,10 @@ int main(int argc, char **argv)
     a.sin_port = htons(67);
     a.sin_addr.s_addr = htonl(INADDR_ANY);
     if (bind(s, (struct sockaddr *)&a, sizeof(a)) < 0) {
-        perror("vrx_dhcpd: bind :67");
+        perror("dhcpd: bind :67");
         return 1;
     }
-    printf("vrx_dhcpd: serving %s, pool 192.168.3.%d-%d\n", ifname, POOL_BASE, POOL_BASE + POOL_SIZE - 1);
+    printf("dhcpd: serving %s, pool 192.168.3.%d-%d\n", ifname, POOL_BASE, POOL_BASE + POOL_SIZE - 1);
 
     struct in_addr srv, mask;
     inet_aton(SERVER_IP, &srv);
@@ -177,7 +177,7 @@ int main(int argc, char **argv)
             to.sin_addr.s_addr = htonl(INADDR_BROADCAST);
         }
         sendto(s, &rep, len, 0, (struct sockaddr *)&to, sizeof(to));
-        printf("vrx_dhcpd: %s from %02x:%02x:%02x:%02x:%02x:%02x -> %s %s\n",
+        printf("dhcpd: %s from %02x:%02x:%02x:%02x:%02x:%02x -> %s %s\n",
                type == DHCPDISCOVER ? "DISCOVER" : type == DHCPREQUEST ? "REQUEST" : "INFORM",
                req.chaddr[0], req.chaddr[1], req.chaddr[2], req.chaddr[3], req.chaddr[4], req.chaddr[5],
                reply_type == DHCPOFFER ? "OFFER" : reply_type == DHCPACK ? "ACK" : "NAK",

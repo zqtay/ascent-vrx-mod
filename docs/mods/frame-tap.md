@@ -29,7 +29,7 @@ flowchart LR
         tap -->|"a. same call, same frame"| vo2["libmpi_vo.so"] --> disp2["display → goggles"]
         tap -.->|"b. every 2nd frame, timeout 0,<br/>only while someone watches"| enc["encoder channel 12"]
         loop2 -->|"Step 2: VENC_SendFrame(chn 0, 100 ms)<br/>only while recording"| dvr2["DVR (channel 0)"]
-        enc --> worker["vo_tap.so worker thread"] --> ring[("/dev/shm/vrx_h264")]
+        enc --> worker["vo_tap.so worker thread"] --> ring[("/dev/shm/vo_tap_h264")]
     end
     ring --> readers["uvc_stream (webcam)<br/>agent (RTSP, Live tab)"]
 ```
@@ -65,9 +65,9 @@ The encoder's status, stream and attribute structures are reverse engineered, so
 
 Channel 12 is the mod's own: Caddx uses channel 0 for the DVR and its RTSP server, so the DVR keeps recording while the mod streams ([../stock/video-encoder.md](../stock/video-encoder.md#encoder-channels)).
 
-## The ring buffer (`/dev/shm/vrx_h264`)
+## The ring buffer (`/dev/shm/vo_tap_h264`)
 
-`/dev/shm` is a RAM filesystem: nothing goes to flash, and the ring is gone at power-off. Layout in [`vrx_shm.h`](../../mods/vo_tap/vrx_shm.h): 8 slots of up to 512 KB (4 MB), each holding one encoded picture with a sequence number, length, keyframe flag and size, plus the readers' `want_ms` heartbeat and `want_idr` request.
+`/dev/shm` is a RAM filesystem: nothing goes to flash, and the ring is gone at power-off. Layout in [`vo_tap_ring.h`](../../mods/vo_tap/vo_tap_ring.h): 8 slots of up to 512 KB (4 MB), each holding one encoded picture with a sequence number, length, keyframe flag and size, plus the readers' `want_ms` heartbeat and `want_idr` request.
 
 The kernel gives a mapped file its RAM only when a page is first written, and if it can't (the RAM filesystem full, memory short), the writing process gets `SIGBUS` and dies, which here would be `ar_ldy_gnd`. So the worker reserves the memory with `posix_fallocate` first, which reports a shortage as an error instead: the header page at start-up, the whole 4 MB on the first demand (a VRX where nobody watches doesn't spend it). If that fails, it logs it, encodes nothing and tries again every 2 s.
 

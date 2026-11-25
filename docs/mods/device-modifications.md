@@ -18,7 +18,7 @@ All changes are in **internal flash**, in the `/usrdata` partition (UBIFS on `ub
 |---|---|---|---|
 | `mods_new_agent` | `agent` | Status over the serial port, network server on port 8080 (Live tab: video, terminal), RTSP on port 554, log trimming ([agent.md](agent.md)) | [`mods/agent/mods_agent`](../../mods/agent/README.md) |
 | `mods_new_vo_tap.so` | `vo_tap.so` | Frame tap, preloaded into `ar_ldy_gnd` in the `both`/`rtsp` modes: takes over its display call `AR_MPI_VO_SendFrame` (passing every frame on to Caddx's function first) and encodes H.264 on encoder channel 12 for the webcam, RTSP and the Live tab; idle until someone watches ([frame-tap.md](frame-tap.md)) | [`mods/vo_tap/mods_vo_tap.so`](../../mods/vo_tap/README.md) |
-| `mods_new_dhcpd` | `dhcpd` | DHCP server on `usb0` | [`mods/dhcpd/mods_dhcpd`](../../mods/dhcpd/vrx_dhcpd.c) |
+| `mods_new_dhcpd` | `dhcpd` | DHCP server on `usb0` | [`mods/dhcpd/mods_dhcpd`](../../mods/dhcpd/dhcpd.c) |
 | `mods_new_uvc_stream` | `uvc_stream` | Webcam streamer | [`mods/uvc/mods_uvc_stream`](../../mods/uvc/uvc_stream.c) |
 | `mods_new_uvc_gadget.sh` | `uvc_gadget.sh` | Adds the webcam to the USB gadget | [`mods/uvc/mods_uvc_gadget.sh`](../../mods/uvc/mods_uvc_gadget.sh) |
 | `mods_new_uvc_start.sh` | `uvc_start.sh` | Starts the webcam at boot in mode `both`; writes the safeguard flag if the streamer exits | [`mods/uvc/mods_uvc_start.sh`](../../mods/uvc/mods_uvc_start.sh) |
@@ -54,7 +54,7 @@ No other Caddx file is written, by Patch or by Restore.
   - `agent.lock`;
   - the logs `boot.log`, `agent.log` (also network and RTSP viewers), `uvc.log`, `vo_tap.log` and `dhcpd.log`. The agent cuts each one back to its newest 48 KB once it passes 96 KB.
 - The status request `/tmp/mods_req` (deleted by the agent).
-- The frame ring buffer `/dev/shm/vrx_h264`.
+- The frame ring buffer `/dev/shm/vo_tap_h264`.
 - The USB gadget changes made by the webcam script, and `/tmp/gadget_class.orig` (the USB device class it saves before adding the webcam).
 
 ## Restore, USB mode, Status

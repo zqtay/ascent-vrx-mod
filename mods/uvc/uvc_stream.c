@@ -2,7 +2,7 @@
  * UVC gadget streamer for the Caddx Ascent VRX (Artosyn Linux 4.9 f_uvc, configfs gadget).
  *
  * Formats offered (must match mods_uvc_gadget.sh, in header link order):
- *   1 = H.264 (frame-based) 1280x720 - live video from vo_tap.so (mods/vo_tap) via /dev/shm/vrx_h264
+ *   1 = H.264 (frame-based) 1280x720 - live video from vo_tap.so (mods/vo_tap) via /dev/shm/vo_tap_h264
  *   2 = MJPEG 1280x720               - test pattern (directory of .jpg files), for diagnosis
  *
  * Usage: uvc_stream [-d /dev/videoN] [-w] [dir_with_test_jpgs]
@@ -29,7 +29,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#include "../vo_tap/vrx_shm.h"
+#include "../vo_tap/vo_tap_ring.h"
 
 /* ---- f_uvc userspace ABI (drivers/usb/gadget/function/uvc.h in Linux 4.9) ---- */
 #define UVC_EVENT_CONNECT    (V4L2_EVENT_PRIVATE_START + 0)
@@ -85,7 +85,7 @@ struct uvc_streaming_control {
 #define FMT_MJPEG 2
 #define NFORMATS  2
 #define MJPEG_MAX_FRAME (WIDTH * HEIGHT * 2)
-#define H264_MAX_FRAME  VRX_SLOT_MAX
+#define H264_MAX_FRAME  VO_TAP_SLOT_MAX
 #define NBUFS 4
 static const uint32_t intervals[] = {166666, 333333}; /* 60, 30 fps */
 static uint32_t max_payload = 1024;
@@ -144,7 +144,7 @@ static int load_frames(const char *dir)
 }
 
 /* ---- live H.264 ring ---- */
-static struct vrx_shm *shm;
+static struct vo_tap_ring *shm;
 static int64_t shm_retry_ms;
 /* Host-activity tracking: in BULK mode the host never sends "stream off" when an app stops
  * reading, so the producer heartbeat must follow actual buffer consumption (DQBUF). */
@@ -164,13 +164,13 @@ static void shm_try_open(void)
 {
     if (shm || mono_ms() < shm_retry_ms) return;
     shm_retry_ms = mono_ms() + 1000;
-    int f = open(VRX_SHM_PATH, O_RDWR);
+    int f = open(VO_TAP_RING_PATH, O_RDWR);
     if (f < 0) return;
-    void *p = mmap(NULL, sizeof(struct vrx_shm), PROT_READ | PROT_WRITE, MAP_SHARED, f, 0);
+    void *p = mmap(NULL, sizeof(struct vo_tap_ring), PROT_READ | PROT_WRITE, MAP_SHARED, f, 0);
     close(f);
     if (p == MAP_FAILED) return;
     shm = p;
-    printf("uvc_stream: live source %s attached\n", VRX_SHM_PATH);
+    printf("uvc_stream: live source %s attached\n", VO_TAP_RING_PATH);
 }
 
 static void h264_reset(void)
@@ -186,25 +186,25 @@ static void h264_reset(void)
 static size_t h264_take(uint8_t *dst, size_t cap)
 {
     shm_try_open();
-    if (!shm || shm->magic != VRX_SHM_MAGIC) return 0;
+    if (!shm || shm->magic != VO_TAP_RING_MAGIC) return 0;
     if (host_reading()) shm->want_ms = (uint64_t)mono_ms(); /* heartbeat: keep the producer encoding */
     for (;;) {
         uint32_t written = shm->written;
         if (written == h264_next) return 0;
-        if (written - h264_next >= VRX_SLOTS - 1) { /* fell behind: resync on a keyframe */
+        if (written - h264_next >= VO_TAP_SLOTS - 1) { /* fell behind: resync on a keyframe */
             h264_next = written - 1;
             h264_need_key = 1;
             shm->want_idr = 1;
             h264_skipped++;
         }
-        struct vrx_slot *s = &shm->slot[h264_next % VRX_SLOTS];
+        struct vo_tap_slot *s = &shm->slot[h264_next % VO_TAP_SLOTS];
         uint32_t want = h264_next + 1;
         if (s->seq != want) { h264_next++; h264_skipped++; continue; }
         __sync_synchronize();
         uint32_t len = s->len, key = s->key, w = s->width, h = s->height;
         if (w != WIDTH || h != HEIGHT || len > cap) { h264_next++; h264_skipped++; continue; }
         if (h264_need_key && !key) { h264_next++; continue; }
-        memcpy(dst, shm->data[h264_next % VRX_SLOTS], len);
+        memcpy(dst, shm->data[h264_next % VO_TAP_SLOTS], len);
         __sync_synchronize();
         if (s->seq != want) { h264_next++; h264_skipped++; continue; } /* overwritten meanwhile */
         h264_next++;

@@ -1,5 +1,5 @@
 /*
- * h264dump - debug tool: read the live H.264 ring (/dev/shm/vrx_h264) in order, starting at a
+ * h264dump - debug tool: read the live H.264 ring (/dev/shm/vo_tap_h264) in order, starting at a
  * keyframe, and write N seconds of Annex-B H.264 to a file (playable with ffplay/VLC/OpenCV).
  * Usage (on the VRX): h264dump <out.h264> [seconds]
  *
@@ -16,7 +16,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#include "../../../mods/vo_tap/vrx_shm.h"
+#include "../../../mods/vo_tap/vo_tap_ring.h"
 
 static long long ms(void)
 {
@@ -29,13 +29,13 @@ int main(int argc, char **argv)
 {
     if (argc < 2) { fprintf(stderr, "usage: %s out.h264 [seconds]\n", argv[0]); return 1; }
     int secs = argc > 2 ? atoi(argv[2]) : 5;
-    int fd = open(VRX_SHM_PATH, O_RDWR);
-    if (fd < 0) { perror(VRX_SHM_PATH); return 1; }
-    struct vrx_shm *s = mmap(NULL, sizeof(*s), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    int fd = open(VO_TAP_RING_PATH, O_RDWR);
+    if (fd < 0) { perror(VO_TAP_RING_PATH); return 1; }
+    struct vo_tap_ring *s = mmap(NULL, sizeof(*s), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
     if (s == MAP_FAILED) { perror("mmap"); return 1; }
     FILE *out = fopen(argv[1], "wb");
     if (!out) { perror(argv[1]); return 1; }
-    static unsigned char buf[VRX_SLOT_MAX];
+    static unsigned char buf[VO_TAP_SLOT_MAX];
     unsigned next = s->written, frames = 0, keys = 0, skipped = 0, bytes = 0;
     int need_key = 1;
     s->want_idr = 1;
@@ -44,13 +44,13 @@ int main(int argc, char **argv)
         s->want_ms = ms();
         unsigned written = s->written;
         if (written == next) { usleep(2000); continue; }
-        if (written - next >= VRX_SLOTS - 1) { next = written - 1; need_key = 1; skipped++; }
-        struct vrx_slot *sl = &s->slot[next % VRX_SLOTS];
+        if (written - next >= VO_TAP_SLOTS - 1) { next = written - 1; need_key = 1; skipped++; }
+        struct vo_tap_slot *sl = &s->slot[next % VO_TAP_SLOTS];
         unsigned want = next + 1;
         if (sl->seq != want) { next++; skipped++; continue; }
         unsigned len = sl->len, key = sl->key;
         if (len > sizeof(buf)) { next++; continue; }
-        memcpy(buf, s->data[next % VRX_SLOTS], len);
+        memcpy(buf, s->data[next % VO_TAP_SLOTS], len);
         if (sl->seq != want) { next++; skipped++; continue; }
         next++;
         if (need_key && !key) continue;

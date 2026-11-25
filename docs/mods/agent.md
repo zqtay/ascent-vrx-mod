@@ -61,11 +61,11 @@ Each connection (HTTP or RTSP) runs in its own forked process (up to 10 at a tim
 
 ## Video source
 
-The mod's frame tap in `ar_ldy_gnd` (`mods/vo_tap.so`, see [frame-tap.md](frame-tap.md)) encodes the display picture on hardware encoder channel 12 into a ring buffer, `/dev/shm/vrx_h264`. There is one producer and several readers:
+The mod's frame tap in `ar_ldy_gnd` (`mods/vo_tap.so`, see [frame-tap.md](frame-tap.md)) encodes the display picture on hardware encoder channel 12 into a ring buffer, `/dev/shm/vo_tap_h264`. There is one producer and several readers:
 
 ```mermaid
 flowchart LR
-    tap["vo_tap.so in ar_ldy_gnd"] --> enc["encoder channel 12"] --> ring[("/dev/shm/vrx_h264<br/>8 frames")]
+    tap["vo_tap.so in ar_ldy_gnd"] --> enc["encoder channel 12"] --> ring[("/dev/shm/vo_tap_h264<br/>8 frames")]
     ring --> uvc["uvc_stream"] --> phone["USB webcam (phone)"]
     ring --> api["agent /api/video"] --> web["web app Live tab (WebSocket)"]
     ring --> rtsp["agent RTSP"] --> vlc["VLC, ffmpeg"]
