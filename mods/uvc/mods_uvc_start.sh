@@ -14,6 +14,9 @@ VL=/tmp/mods
 L=$VL/uvc.log
 mkdir -p $VL
 exec >>"$L" 2>&1
+# no core dumps (the stock init allows them, written to the working folder in flash): a crash of
+# the streamer is reported by the safeguard below instead
+ulimit -c 0
 up() { cut -d' ' -f1 /proc/uptime; }
 log() { echo "[$(up)] uvc_start: $*"; }
 BOOT=$(sed -n 's/^boot=//p' $VL/state 2>/dev/null)

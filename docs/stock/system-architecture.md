@@ -28,12 +28,52 @@ Note the unusual 1,152,000-baud UART console, which has a `getty` login (root pa
 
 | Mount | Device | Type | Writable | Notes |
 |---|---|---|---|---|
-| `/` | `ubiblock0_0` | squashfs | ❌ | Root filesystem from `userapp` (17.3 MB, full) |
-| `/usrdata` | `ubi7_0` | UBIFS | ✅ | 15.2 MB, ~6.4 MB free. Holds the FPV apps and their start-up scripts (and the mod, see [../mods/device-modifications.md](../mods/device-modifications.md)) |
-| `/tmp/fpvdata` | `ubi8_0` | UBIFS | ✅ | `GlassesUI` (from `fpv_data`) |
-| `/factory` | `ubi10_0` | UBIFS | ✅ | Factory config (JSON files) |
+| `/` | `ubiblock0_0` | squashfs | ❌ | Root filesystem from `userapp` (17.3 MiB; always shows full, being read-only) |
+| `/usrdata` | `ubi7_0` | UBIFS | ✅ | 15.2 MiB, 6.1 MiB free (with the mod installed). Holds the FPV apps and their start-up scripts (and the mod, see [../mods/device-modifications.md](../mods/device-modifications.md)) |
+| `/tmp/fpvdata` | `ubi8_0` | UBIFS | ✅ | 15.2 MiB, 2.7 MiB free. `GlassesUI` (from `fpv_data`) |
+| `/factory` | `ubi10_0` | UBIFS | ✅ | 1.0 MiB, 0.9 MiB free. Factory config (JSON files) |
 | `/usrdata/record` | `mmcblk2p1` | vfat | ✅ | DVR SD card |
-| `/tmp`, `/dev`, `/dev/shm` | tmpfs | RAM | ✅ | Cleared on reboot |
+| `/tmp`, `/dev`, `/dev/shm` | tmpfs | RAM | ✅ | Cleared on reboot. Each may grow to 114.6 MiB, all sharing the same RAM |
+
+Sizes and free space as `df` showed them on 2026-11-25. The flash chip is 128 MiB of SPI NAND (`/proc/mtd`); `userapp` and `usr_data` each have two copies on it, only one of which is mounted (partition table: [firmware-image-format.md](firmware-image-format.md#partition-table-0x402a0)).
+
+### Flash compression (UBIFS)
+
+UBIFS compresses file data as it stores it, so file sizes don't add up to the space used. On `/usrdata` (2026-11-25):
+
+| | KiB |
+|---|---|
+| Files, uncompressed (`du -skx /usrdata`, 76 files) | 25,288 |
+| … of which `fpv/logo` | 9,184 |
+| … of which `fpv/font` | 3,544 |
+| … of which `fpv/boot_ar8030` | 3,176 |
+| … of which `fpv/ar_ldy_gnd` | 4,066 |
+| … of which the mod (`fpv/mods/`) | 192 |
+| Space used on flash (`df`) | 9,356 |
+
+So the data takes about 37% of its size on flash, and 24.7 MiB of files fit in a 15.2 MiB partition. What that means in practice:
+- `ls` and `du` show uncompressed sizes; only `df` shows what is stored. UBIFS can't report the stored size of a single file.
+- How much more fits depends on how well the new data compresses. Data that is already compressed (pictures, video) takes about its full size; data full of zeros takes very little.
+- The compressor wasn't checked (the mount messages in `dmesg` don't name it; UBIFS defaults to LZO).
+
+### Core dumps
+
+The stock firmware has crash dumps switched on, and they go to the flash:
+- `/etc/init.d/start_common.sh` line 13 runs `ulimit -c unlimited`. Every program started by the boot chain below inherits it: `run.sh`, `fpv_gnd_run.sh`, `ar_ldy_gnd`, `GlassesUI` and anything they start.
+- Nothing sets `/proc/sys/kernel/core_pattern`; it is the kernel default `core` (read on the VRX). So when a program crashes, the kernel writes a file named `core` into that program's **working folder**. Checked on the VRX: `ar_ldy_gnd` runs in `/usrdata` (its dump would be `/usrdata/core`), and programs started from `fpv_gnd_run.sh` run in `/usrdata/fpv`.
+- Caddx had planned dumps in RAM, but left it commented out in `/etc/init.d/start_clean_system_fpv_upgrade.sh` lines 166–167:
+  ```sh
+  #ulimit -c unlimited
+  #echo "/tmp/coredump-%e-%p-%t" > /proc/sys/kernel/core_pattern
+  ```
+- Nothing deletes dumps. No script, and none of the binaries in the firmware (`ar_ldy_gnd`, `GlassesUI`, `ar_fpv_upgrade` and the others), mentions `core` files or `core_pattern`. A dump stays in the flash across reboots until someone deletes it.
+
+**What goes into a dump:** `/proc/<pid>/coredump_filter` is `0x33`, so a dump holds the process's anonymous memory (private and shared) and the ELF headers. File-backed code isn't included, and neither are the media buffers mapped from `/dev/mmz_userdev` and `/dev/mem`: those are device mappings, which the kernel skips. Memory that was reserved but never touched is left out as holes.
+
+**Size:** `ar_ldy_gnd` has about 19 MB of anonymous memory in use (`RssAnon`; `VmData` is 412 MiB, mostly never touched), so its dump would be at least that big before compression, with 6.1 MiB free on `/usrdata`. How much of the flash it would take depends on the compression; that wasn't measured. The one real example is small:
+- On 2026-11-25 the mod's webcam safeguard test (`kill -SEGV` of the mod's `uvc_stream`) left `/usrdata/fpv/core`: an AArch64 core of `uvc_stream` (process 776, signal 11), 372,736 bytes. 64 of its 91 blocks of 4 KiB are zeros, and compressing it in 4 KiB blocks with zlib gives about 21 KB (6%). Deleting it from the VRX freed 32 KiB on flash (`df`, 9,356 → 9,324 KiB used), about 9% of its size.
+
+The mod turns dumps off for its own programs, and for `ar_ldy_gnd` when its frame tap catches a crash ([../mods/frame-tap.md](../mods/frame-tap.md#crash-safeguard)); everything else keeps this stock behaviour.
 
 ## Startup sequence
 

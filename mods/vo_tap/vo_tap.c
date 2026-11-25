@@ -36,6 +36,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/resource.h>
 #include <sys/syscall.h>
 #include <time.h>
 #include <unistd.h>
@@ -290,7 +291,7 @@ static void *worker(void *arg)
     /* the web-app install's log folder (created by the boot hook), else a file of our own in /tmp */
     logf_ = fopen("/tmp/mods/vo_tap.log", "a");
     if (!logf_) logf_ = fopen("/tmp/mods_vo_tap.log", "a");
-    lg("vrx (H.264 tap) starting");
+    lg("vo_tap (frame tap) starting");
     if (resolve() < 0 || open_shm() < 0) { lg("init failed, giving up"); return NULL; }
 
     uint32_t cw = 0, ch = 0, published = 0, fails = 0;
@@ -412,6 +413,10 @@ static void on_crash(int sig, siginfo_t *si, void *ctx)
         fsync(fd);
         close(fd);
     }
+    /* No core dump: the stock init sets "ulimit -c unlimited" and the kernel writes "core" to the
+     * working folder /usrdata: ~19 MB of memory before compression, with ~6 MB free in that flash. */
+    struct rlimit no_core = {0, 0};
+    setrlimit(RLIMIT_CORE, &no_core);
     /* Let the crash happen as it would have: SA_RESETHAND has restored the default action, and
      * re-raising also ends the process when the signal was sent with kill (not a real fault). */
     signal(sig, SIG_DFL);

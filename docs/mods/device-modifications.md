@@ -39,6 +39,28 @@ No other Caddx file is written, by Patch or by Restore.
 
 **Older manual install:** if its files are found in internal flash, the hook deletes them at its first boot (`uvc/`, `libvrx_jpeg.so`, `librtsp_start.so`, `vrx_dhcpd`, `fpv_gnd_run.sh.orig`).
 
+### Space on the flash
+
+`/usrdata` is a 15.2 MiB UBIFS partition that compresses what it stores, with 6.1 MiB free with the mod installed ([../stock/system-architecture.md](../stock/system-architecture.md#flash-compression-ubifs)). The installed mod as of 2026-11-25:
+
+| File | Size | On flash (estimate) |
+|---|---|---|
+| `mods/agent` | 50,304 B | ~38.3 KB (76%) |
+| `mods/uvc_stream` | 51,032 B | ~31.5 KB (62%) |
+| `mods/vo_tap.so` | 48,984 B | ~29.8 KB (61%) |
+| `mods/dhcpd` | 25,312 B | ~15.1 KB (60%) |
+| `mods/uvc_gadget.sh` | 3,100 B | ~2.0 KB (65%) |
+| `mods/uvc_start.sh` | 2,730 B | ~2.1 KB (76%) |
+| `mods/events.log` | 173 B (grows; trimmed past 16 KB) | ~0.5 KB |
+| **`mods/` folder** | **181,635 B (177 KiB)** | **~119 KB (117 KiB, 66%)** |
+| `fpv_gnd_run.sh`: the hook's addition | +6,042 B (6,748 B instead of 706 B) | +3.6 KB |
+| **The mod in total** | **about 183 KiB** | **about 120 KiB**, 2% of the free space |
+
+- **How the estimate was made:** UBIFS can't report a single file's stored size. Each file pulled from the VRX was compressed the way UBIFS stores it: 4 KiB blocks, each a data node with a 48-byte header, compressed with LZO in the kernel's fast mode (`lzo1x_1`) unless that saves less than 64 bytes, aligned to 8 bytes, plus about 0.3 KB per file for its inode and directory entry. The same model, with `mkfs.ubifs`'s settings (best-compression LZO, all-zero blocks skipped), gives the data stored in the stock `usr_data` image to within 96 bytes of 9.5 MB.
+- **Program code compresses less than Caddx's data:** 60–76% of its size, while `/usrdata` as a whole is at 37%, mostly thanks to the logos and fonts.
+- **A Patch briefly needs about twice the space.** The `mods_new_*` uploads sit next to the installed files until the next power-on installs them: about 120 KiB more in between.
+- `vo_tap.so` and `uvc_stream` are built with debug information. Stripping it would make them smaller.
+
 ## Files the mod creates while it runs
 
 | Path | When | What |
