@@ -42,7 +42,7 @@ ar_ldy_gnd (video app)                                   separate process
 | [`uvc_start.sh`](../tools/uvc/uvc_start.sh) | **Production start** at boot (from `fpv_gnd_run.sh`): reads `usb_mode.txt`, waits for the producer, gadget on, runs `uvc_stream`; logs to `/tmp/uvc.log`, never reboots |
 | [`usb_mode.txt`](../tools/uvc/usb_mode.txt) | Template of the SD-card setting file |
 | [`uvc_run.sh`](../tools/uvc/uvc_run.sh) | Bench harness: kernel log → SD, gadget on, run the streamer with the 20 s watchdog (`-w`); if it exits, log and reboot (with `reboot_on_fail`) |
-| [`h264dump.c`](../tools/uvc/h264dump.c) | Debug: dump N seconds of the live ring as Annex-B `.h264` (pull with `vrx_sh.py pull`, play/decode on the PC) |
+| [`h264dump.c`](../tools/uvc/h264dump.c) | Debug: dump N seconds of the live ring as Annex-B `.h264` (pull with `vrx_http.py pull`, play/decode on the PC) |
 | `testframes/` | 30 generated 1280×720 test JPEGs (colour bars, frame counter, moving box) |
 | `uvc_restart.sh` | Obsolete (restart without reboot can't work, see quirk 2) |
 
@@ -94,6 +94,17 @@ Boot sequence: `fpv_gnd_run.sh` reads `usb_mode.txt` (RTSP preload only for `bot
 - While the flag says `disabled`, the boot hook skips the webcam: `both` runs as `rtsp`, so network video keeps working. Serial therefore stays reachable from the next power-on, without the SD card.
 - The web app shows the crash on connect. Its **Re-enable webcam** button uploads `cleared`, which the hook moves over the flag and deletes at the next power-on. Installing a new patch also clears the flag.
 - A stop by `SIGTERM`, `SIGHUP` or `SIGINT` (exit codes 143, 129, 130; for example a reboot, or `kill` over telnet) is not treated as a crash.
+
+#### Crash safeguard tested on the VRX
+
+Tested on 2026-11-25 with the web-app install, mode `both`:
+
+| Step | Result |
+|---|---|
+| Crash: `kill -SEGV $(pidof uvc_stream)` over the agent (delayed 2 s, so the reply arrives first) | USB (COM port and network) gone about 2 s later; goggles unaffected |
+| Flag written before USB dropped | `disabled`, `boot=3`, `rc=139`, `uptime=292.73`, log tails with `Segmentation fault`; event log line `boot 3: webcam streamer exited (rc=139) … webcam disabled by the safeguard` |
+| Next boot | Boot log `webcam skipped: disabled by the crash safeguard`; `usb_mode=both`, `usb_mode_run=rtsp`; gadget without `f3`; serial and network work; RTSP listening; the app shows the banner and the details |
+| Re-enable webcam in the app, power-cycle | Boot log `new setting: uvc_fault.txt`, `webcam re-enabled by the app`; flag gone; `f3` back, streamer running |
 
 The logs are in `/tmp/vrxmod/uvc.log` and `h264.log`. The web app's Status tab reads them through the mod's agent (see [upgrade-serial-protocol.md](upgrade-serial-protocol.md#reading-back-the-mods-status-agent)).
 

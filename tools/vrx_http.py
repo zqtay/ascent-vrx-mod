@@ -57,7 +57,12 @@ def serial_status():
         sys.exit("VRX serial port not found (set VRX_PORT)")
     nonce = secrets.token_hex(8)
     req = ("vrxmod-req 1 %s\nstatus\nend\n" % nonce).encode()
-    with serial.Serial(dev, 115200, timeout=5) as port:
+    try:
+        port = serial.Serial(dev, 115200, timeout=5)
+    except serial.SerialException as e:
+        sys.exit("cannot open %s to read the access key: %s\n"
+                 "Another program has the port: click Disconnect in the web app, close the Caddx PC Tool, then try again." % (dev, e))
+    with port:
         port.reset_input_buffer()
         seq = 0x20000 + (int(time.time()) & 0xFFFF) * 0x100
         otra.send(port, otra.build(0x72, b"", seq=seq))

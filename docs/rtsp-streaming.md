@@ -30,7 +30,7 @@ viewer disconnects -> IPC_NET_RTSP_OPS_Close -> live555_ar_stream_close -> uav_a
 
 ## The launcher: `librtsp_start.so`
 
-Source: [`tools/rtsp_start/rtsp_start.c`](../tools/rtsp_start/rtsp_start.c). Binary: `tools/rtsp_start/librtsp_start.so` (9 KB, aarch64, needs only GLIBC_2.17).
+Source: [`tools/legacy/rtsp_start/rtsp_start.c`](../tools/legacy/rtsp_start/rtsp_start.c). Binary: `tools/legacy/rtsp_start/librtsp_start.so` (9 KB, aarch64, needs only GLIBC_2.17).
 
 It's an `LD_PRELOAD` library. Its constructor:
 1. Returns immediately unless `/proc/self/exe` contains `ar_ldy_gnd`.
@@ -61,7 +61,7 @@ The `.so` file is the on/off switch.
 ### Installation (as done)
 
 ```powershell
-cd tools
+cd tools/legacy
 python vrx_sh.py "cp -p /usrdata/fpv/fpv_gnd_run.sh /usrdata/fpv/fpv_gnd_run.sh.orig"
 python vrx_sh.py push rtsp_start/librtsp_start.so /usrdata/fpv/librtsp_start.so 755
 python vrx_sh.py push payloads/fpv_gnd_run.sh /usrdata/fpv/fpv_gnd_run.sh 775
@@ -73,7 +73,7 @@ Before overwriting, the device's `fpv_gnd_run.sh` was confirmed to match the ext
 ### Verifying it's running
 
 ```
-python tools/vrx_sh.py 'P=$(pidof ar_ldy_gnd); tr "\0" "\n" < /proc/$P/environ | grep LD_PRE; grep -c librtsp /proc/$P/maps; grep ":022A " /proc/net/tcp'
+python tools/legacy/vrx_sh.py 'P=$(pidof ar_ldy_gnd); tr "\0" "\n" < /proc/$P/environ | grep LD_PRE; grep -c librtsp /proc/$P/maps; grep ":022A " /proc/net/tcp'
 ```
 Expect the `LD_PRELOAD=...` line, a non-zero count, and a socket listening on port 554 (`0x022A`).
 

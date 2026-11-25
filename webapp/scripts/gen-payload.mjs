@@ -12,7 +12,7 @@ const out = resolve(here, "../src/core/payload.gen.ts");
 
 /**
  * name on the VRX (in /usrdata/fpv/vrxmod/), source file, optional text transform.
- * No RTSP launcher (tools/rtsp_start) any more: the agent serves RTSP itself.
+ * No RTSP launcher (tools/legacy/rtsp_start) any more: the agent serves RTSP itself.
  */
 const FILES = [
   { name: "agent", src: "vrxmod_agent/vrxmod_agent", what: "Agent: status over serial, network server (Live tab, RTSP)" },

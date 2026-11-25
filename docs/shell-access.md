@@ -1,5 +1,7 @@
 # Root shell on the VRX
 
+> **Today:** the web-app install has no telnet. Its shell is the agent's terminal: the web app's **Live** tab, or `python tools/vrx_http.py term` ([network-server.md](network-server.md)). Telnet is kept as **emergency access** for when the agent isn't available: `python tools/legacy/enable_telnet.py on`, wait 60 s, power-cycle; `… off` to remove it again ([tools/legacy](../tools/legacy/README.md)). This page documents how the shell was first installed on the manual development install.
+
 ## Result
 
 A password-less **root shell over telnet** on port 23 of the USB network link:
@@ -32,17 +34,17 @@ PuTTY: host `192.168.3.102`, connection type **Telnet**, port 23. The window can
    Overwriting the existing file kept its executable permission. `telnetd` is a busybox applet.
 3. Steps:
    - Dry run to `/tmp` (RAM) first.
-   - Then `python tools/otra_client.py COM7 put tools/payloads/fpv_sync_mp_cfg.sh /usrdata/fpv/fpv_sync_mp_cfg.sh`. The device confirmed 5273/5273 bytes.
+   - Then `python tools/otra_client.py COM7 put tools/legacy/payloads/fpv_sync_mp_cfg.sh /usrdata/fpv/fpv_sync_mp_cfg.sh`. The device confirmed 5273/5273 bytes.
    - Waited 60 s, then power-cycled.
 
 Why it's safe: if the script were corrupted, `run.sh` would continue (it doesn't stop on errors). The updater would still start, and the file could be rewritten over COM7.
 
 ## Using the shell from scripts
 
-[`tools/vrx_sh.py`](../tools/vrx_sh.py):
+[`tools/legacy/vrx_sh.py`](../tools/legacy/vrx_sh.py):
 ```
-python tools/vrx_sh.py "ps; free; df -h"                          # run commands, print output
-python tools/vrx_sh.py push <local_file> <remote_path> [mode]     # copy a file to the VRX, verified by md5
+python tools/legacy/vrx_sh.py "ps; free; df -h"                          # run commands, print output
+python tools/legacy/vrx_sh.py push <local_file> <remote_path> [mode]     # copy a file to the VRX, verified by md5
 ```
 - `push` streams base64 through the telnet session into busybox `uudecode`. It doesn't need the COM port or any firewall rule.
 - Busybox applets available for transfers: `uudecode`, `wget`, `tftp`, `od`. There's no `base64`, `nc` or `httpd`.

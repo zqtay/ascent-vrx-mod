@@ -19,7 +19,7 @@
   - running commands;
   - a WebSocket terminal (pty);
   - WebSocket H.264 video from the webcam encoder's frame buffer (`/dev/shm/vrx_h264`), decoded in the page with WebCodecs.
-- **Replaces telnet.** Patch drops the telnet option and then modifies only `fpv_gnd_run.sh`. `tools/vrx_http.py` replaces `tools/vrx_sh.py`.
+- **Replaces telnet.** Patch drops the telnet option and then modifies only `fpv_gnd_run.sh`. `tools/vrx_http.py` replaces `vrx_sh.py` (now in `tools/legacy/`, with `enable_telnet.py` for emergency access).
 - **RTSP moves into the agent (decided later the same day).** The agent serves RTSP at the same address from the webcam encoder's ring, so Caddx's RTSP server and `vrxmod_rtsp.so` are no longer needed. Nothing new runs inside the video app, and the DVR doesn't pause. ✅ Built and tested on the device ([network-server.md](network-server.md#rtsp)).
 - **Stays on serial** (no driver needed): Patch, Restore, USB mode, status, the staged install, `vrxmod_dhcpd`, the webcam, the crash safeguard and the logs.
 - **Web app changes, alongside the above:**
@@ -43,21 +43,29 @@
    - **At boot:** the agent, DHCP and the webcam started, with the agent on 8080 and 554.
    - **Checks:** `test_on_device.py` passed all 30, including RTSP on port 554 (ffmpeg TCP/UDP about 30 fps; VLC on `rtsp://192.168.3.102/live.ch01`).
 
-   Not yet on the device: Restore, and the webcam crash safeguard (it needs a streamer crash, which takes USB down until a power-cycle).
-4. **Measure later:** the load with RTSP served by the agent (with and without the DVR recording), to update [performance.md](performance.md). Keep air-unit-on time short: it overheats.
+   Since then: `fpv_sync_mp_cfg.sh` is no longer written by Patch or Restore, the Status tab shows real CPU use, and the app's texts were cleaned up.
+4. ✅ **Device tests (2026-11-25):**
+   - Restore, then Patch again: works;
+   - phone webcam and the Live tab in the user's browser: work;
+   - **webcam crash safeguard, end to end** (procedure and logs in [uvc-webcam.md](uvc-webcam.md#crash-safeguard-tested-on-the-vrx)):
+     - streamer crashed with `kill -SEGV`, and USB (serial and network) dropped 2 s later as expected;
+     - after the power-cycle: flag with `rc=139`, the webcam skipped, `both` running as `rtsp`, serial and network back, the app's banner and details shown;
+     - Re-enable webcam + power-cycle brought the webcam back.
+5. **Measure:** the load with RTSP served by the agent (with and without the DVR recording), to update [performance.md](performance.md). Keep air-unit-on time short: it overheats.
+6. **Optional:** the Status tab reads over HTTP when the USB network is up, and over serial otherwise (faster, no leaked updater file handle, no 64 KB log limit).
 
 ## 2. Hardening and cleanup
 
-- **Long-duration test** (> 30 min) with DVR + webcam: temperature trend, free memory (~31 MB while recording, `kswapd` active), goggle smoothness.
+- **Long-duration test** (> 30 min) with DVR + webcam: temperature trend, free memory (~31 MB while recording, `kswapd` active), goggle smoothness. Limited by the air unit overheating on the bench: needs cooling (a fan) first.
 - Remove the MJPEG test-pattern path and test frames once they're no longer needed for diagnosis (currently only offered with the `offer_mjpeg` flag).
-- Rename `libvrx_jpeg.so` (it produces H.264), updating the boot hook at the same time.
-- RTSP: the firmware's server stops the DVR. Options: leave as is (the webcam route keeps the DVR), or patch the RTSP functions to use their own channel (same technique as the webcam).
-- Optional: also offer 60 fps or a lower bitrate in the webcam encoder; show the no-signal state (currently the stream just pauses while the source is the 1920×1080 logo).
+- Rename the source of the encoder library (`tools/uvc/vrx_jpeg.c` → `libvrx_jpeg.so`; it produces H.264). On the VRX it is already installed as `vrxmod/h264.so`.
+- ✅ Tools only the manual install uses moved to `tools/legacy/` (`rtsp_start/`, `vrx_sh.py`, `payloads/`), with `enable_telnet.py` for emergency shell access (2026-11-25).
+- Optional: 60 fps or a lower bitrate in the encoder; show the no-signal state (the stream pauses while the goggles show the 1920×1080 logo: the Live tab then waits, and VLC may time out).
 
 ## 3. Open questions
 
 - **Image signature:** the 288 bytes at `0x180` don't verify against `/etc/artosyn_upgrade_public_rsa2048.pem` with standard padding. The verifier is `do_verify_image` in `ar_fpv_upgrade`/`artosyn_upgrade`. Only matters for building full modified firmware images.
-- **Root password:** the MD5-crypt hash `$1$SIkMVjLY$AH8zRE.jxuQ5NP3lYBDq..` isn't cracked. Not needed (telnet shell).
+- **Root password:** the MD5-crypt hash `$1$SIkMVjLY$AH8zRE.jxuQ5NP3lYBDq..` isn't cracked. Not needed (the agent's terminal).
 - **OSD in the stream:** the OSD is a separate framebuffer layer drawn by `GlassesUI`; the stream carries the clean video. Including it would mean compositing `/dev/fb0` before encoding.
 - **Unknown ports:** 2765, 2767, 5809, 6835, 8060 (probably RTSP-over-HTTP), 50000.
 - **Other upgrader commands** (`0x76`–`0x7a`, the `7e 04 01 05 00 7e` frame): not investigated.

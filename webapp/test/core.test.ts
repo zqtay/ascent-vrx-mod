@@ -307,8 +307,8 @@ if (img) {
   });
 }
 // without an image, fall back to the local copies of the originals (dev only)
-if (!stock && existsSync("../tools/payloads/fpv_gnd_run.sh.orig")) {
-  stock = { gndRun: new Uint8Array(readFileSync("../tools/payloads/fpv_gnd_run.sh.orig")) };
+if (!stock && existsSync("../tools/legacy/payloads/fpv_gnd_run.sh.orig")) {
+  stock = { gndRun: new Uint8Array(readFileSync("../tools/legacy/payloads/fpv_gnd_run.sh.orig")) };
 }
 
 console.log("recipes");

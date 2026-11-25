@@ -70,7 +70,7 @@ On the VRX, after patching:
 | `vrxmod/uvc_gadget.sh` | `tools/uvc/uvc_gadget_on.sh` |
 | `vrxmod/uvc_start.sh` | `tools/uvc/vrxmod_uvc_start.sh` (web-app version with the crash safeguard) |
 
-The H.264 library is preloaded in the `both` and `rtsp` modes (not in `off`); the webcam runs only in `both`. Caddx's RTSP launcher (`tools/rtsp_start`) is no longer installed: the agent serves RTSP.
+The H.264 library is preloaded in the `both` and `rtsp` modes (not in `off`); the webcam runs only in `both`. Caddx's RTSP launcher (`tools/legacy/rtsp_start`) is no longer installed: the agent serves RTSP.
 
 ## No Caddx code inside
 

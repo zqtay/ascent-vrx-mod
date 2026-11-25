@@ -48,7 +48,6 @@ Security habit: run Python on extracted firmware with `-I` (isolated mode), and 
 |---|---|
 | [`otra_client.py`](../tools/otra_client.py) | USB-serial protocol client: `info`, `put <local> <remote>` (see [upgrade-serial-protocol.md](upgrade-serial-protocol.md)) |
 | [`vrx_http.py`](../tools/vrx_http.py) | Client for the mod's network server ([network-server.md](network-server.md)): `token` (read over serial), `status`, `logs`, `run`, `push`, `pull`, `rm`, `term` (interactive shell), `video` (save the webcam encoder's H.264). Needs agent version 2 on the VRX and `pyserial` |
-| [`vrx_sh.py`](../tools/vrx_sh.py) | Run commands over the telnet root shell; `push <local> <remote> [mode]` copies files to the VRX, `pull <remote> <local>` copies files from it (busybox `uuencode -m`), both verified by md5 |
 | [`measure/vrx_snap.sh`](../tools/measure/vrx_snap.sh), [`measure/analyze.py`](../tools/measure/analyze.py) | Read-only load measurement (CPU, per-process CPU, interrupts, temperature, memory), see [performance.md](performance.md) |
 | `uvc/` | USB webcam: producer library, streamer, gadget scripts, `h264dump` debug tool, see [uvc-webcam.md](uvc-webcam.md) |
 
@@ -56,11 +55,20 @@ Security habit: run Python on extracted firmware with `-I` (isolated mode), and 
 
 | Path | Purpose |
 |---|---|
-| `payloads/fpv_sync_mp_cfg.sh` (+ `.orig`) | Boot script with the telnetd line (and the stock original) |
-| `payloads/fpv_gnd_run.sh` (+ `.orig`) | Boot script with the RTSP preload hook (and the stock original) |
-| `rtsp_start/rtsp_start.c`, `librtsp_start.so` | RTSP launcher source and the built library (logs to `/tmp/vrxmod/rtsp.log`, else stderr) |
 | `vrxmod_agent/` (sources, [README](../tools/vrxmod_agent/README.md)), `vrxmod_agent` | Status agent and network server of the web-app install: answers status/log requests over the serial port, serves the HTTP/WebSocket API on port 8080 and RTSP on port 554 ([network-server.md](network-server.md)), trims the RAM logs. Build: `python tools/vrxmod_agent/build.py`. Device check: `python tools/vrxmod_agent/test_on_device.py` |
 | `uvc/vrxmod_uvc_start.sh` | Webcam start script of the web-app install, with the crash safeguard (`uvc_start.sh` is the manual install's) |
+
+### Legacy: manual install (`tools/legacy/`)
+
+Not used by the web app; kept for reference and for emergency shell access ([README](../tools/legacy/README.md)).
+
+| Path | Purpose |
+|---|---|
+| [`enable_telnet.py`](../tools/legacy/enable_telnet.py) | Emergency shell access: `on` / `off` turns the telnet root shell on or off through the Caddx updater only (for when the agent isn't available). Then wait 60 s and power-cycle |
+| [`vrx_sh.py`](../tools/legacy/vrx_sh.py) | Run commands over the telnet root shell; `push <local> <remote> [mode]` / `pull <remote> <local>` copy files (base64 through the shell), verified by md5. Replaced by `vrx_http.py` |
+| `payloads/fpv_sync_mp_cfg.sh` (+ `.orig`) | Boot script with the telnetd line (and the stock original); used by `enable_telnet.py` |
+| `payloads/fpv_gnd_run.sh` (+ `.orig`) | The manual install's boot script with its hook (and the stock original, also used by the web app's tests) |
+| `rtsp_start/rtsp_start.c`, `librtsp_start.so` | Launcher of Caddx's built-in RTSP server, replaced by the agent's RTSP server |
 
 ### Analysis helpers (`tools/analysis/`)
 

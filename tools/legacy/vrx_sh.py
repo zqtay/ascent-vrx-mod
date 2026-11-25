@@ -1,6 +1,9 @@
 """Run shell commands on the VRX through the telnet root shell (port 23).
 
-Usage: python vrx_sh.py "command; another"     (or pipe a script on stdin)
+Usage: python tools/legacy/vrx_sh.py "command; another"     (or pipe a script on stdin)
+
+Legacy: needs the telnet shell of the manual install (tools/legacy/enable_telnet.py on). With the
+web-app install, use tools/vrx_http.py instead.
 """
 import socket
 import sys
