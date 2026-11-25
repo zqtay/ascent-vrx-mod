@@ -4,8 +4,7 @@
 // /tmp/mods_req (RAM) with it. The agent sees the file, deletes it and writes the answer
 // straight to the same serial port, framed as ASCII:
 //   "VMRSP1 <nonce> <payload bytes> <crc32 hex>" <base64 payload with line breaks> "VMEND <nonce>"
-// Nothing is written to flash. A VRX without the agent (stock, or an older patch) never answers; an
-// agent before version 4 watches /tmp/vrxmod_req instead, so it needs a new Patch.
+// Nothing is written to flash. A VRX without the agent (stock) never answers.
 
 import { crc32, fromBase64, textToBytes } from "./bytes";
 import type { OtraClient, Transport } from "./otra";

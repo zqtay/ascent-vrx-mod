@@ -12,17 +12,6 @@ VM=/usrdata/fpv
 #@ section dir
 VD=$VM/mods  # the mod's files
 mkdir -p $VD
-VM_MOVED=
-# the folder of older versions was vrxmod: move its files over (they replace older copies), once
-if [ -d $VM/vrxmod ]; then
-    for f in $VM/vrxmod/*; do [ -f "$f" ] && mv -f "$f" $VD/; done
-    rmdir $VM/vrxmod 2>/dev/null && VM_MOVED=" vrxmod/"
-fi
-# before the folder, an install kept its files directly in $VM: move them in, once
-for n in agent dhcpd h264.so uvc_stream uvc_gadget.sh uvc_start.sh usb_mode.txt uvc_fault.txt events.log; do
-    [ -f $VM/vrxmod_$n ] && mv -f $VM/vrxmod_$n $VD/$n && VM_MOVED="$VM_MOVED $n"
-done
-rm -f $VM/vrxmod_rtsp.so  # Caddx's RTSP launcher of older installs: the agent serves RTSP now
 #@ section log
 VL=/tmp/mods
 mkdir -p $VL
@@ -32,9 +21,7 @@ VM_BOOT=$(sed -n 's/^boot \([0-9][0-9]*\) .*/\1/p' $VE 2>/dev/null | tail -n 1)
 VM_BOOT=$((${VM_BOOT:-0} + 1))
 mods_log() { echo "[$(cut -d' ' -f1 /proc/uptime 2>/dev/null)] $*" >>$VL/boot.log; }
 mods_log "boot $VM_BOOT: mods boot hook"
-[ -n "$VM_MOVED" ] && mods_log "moved an older install into $VD:$VM_MOVED" && echo "boot $VM_BOOT: moved an older install into $VD" >>$VE
 #@ section install
-rm -f $VM/librtsp_start.so $VM/libvrx_jpeg.so $VM/vrx_dhcpd $VM/fpv_gnd_run.sh.orig; rm -rf $VM/uvc  # old manual install
 # install files uploaded by the app, but only if the upload finished: the manifest is written last
 mods_staged_ok() {
     grep -qx end $VM/mods_staged.lst 2>/dev/null || return 1
@@ -58,13 +45,11 @@ elif [ -n "$VM_X" ]; then
     echo "boot $VM_BOOT: discarded an incomplete upload" >>$VE
 fi
 rm -f $VM/mods_new_* $VM/mods_staged.lst  # installed, or an incomplete upload
-# the frame tap was called h264.so until 2026-11-25: keep the newer vo_tap.so, else rename the old one
-if [ -f $VD/h264.so ]; then if [ -f $VD/vo_tap.so ]; then rm -f $VD/h264.so; else mv -f $VD/h264.so $VD/vo_tap.so; fi; fi
-rm -f $VM/vrxmod_new_* $VM/vrxmod_staged.lst  # uploads under the names of older versions
-rm -f $VD/vo_tap_fault.tmp  # half of a frame-tap flag (power lost while writing it)
-# settings from the app (USB mode, webcam re-enable): uploaded next to the folder, moved in now
-# (vrxmod_set_*: the name used by older versions of the app; mods_set_* comes second, so it wins)
-for f in $VM/vrxmod_set_* $VM/mods_set_*; do [ -f "$f" ] || continue; VM_N=${f#$VM/vrxmod_set_}; VM_N=${VM_N#$VM/mods_set_}; mv -f "$f" "$VD/$VM_N" && mods_log "new setting: $VM_N"; done
+# half-written files (power lost while crashd, uvc_start.sh or the event log trim was writing): the
+# complete file is only ever renamed into place, so these are never needed
+rm -f $VD/*.tmp $VD/crash/*.tmp
+# settings from the app (USB mode, safeguard re-enable): uploaded next to the folder, moved in now
+for f in $VM/mods_set_*; do [ -f "$f" ] || continue; VM_N=${f#$VM/mods_set_}; mv -f "$f" "$VD/$VM_N" && mods_log "new setting: $VM_N"; done
 for f in $VD/agent $VD/dhcpd $VD/uvc_stream $VD/crashd; do if [ -f $f ] && [ ! -x $f ]; then chmod 755 $f; fi; done
 #@ section crash
 # crashes: the kernel streams every crash dump to the mod's crash collector crashd, which writes a report for the
@@ -78,10 +63,9 @@ if [ -x $VD/crashd ]; then echo 4 >$VK/core_pipe_limit && echo "|$VD/crashd %p %
 #@ section mode
 USB_MODE=both
 if [ -f $VD/usb_mode.txt ]; then
-    m=$(grep -v '^#' $VD/usb_mode.txt | tr -cd 'a-zA-Z\n' | tr 'A-Z' 'a-z' | grep -E '^(both|uvc|rtsp|off)$' | head -1)
+    m=$(grep -v '^#' $VD/usb_mode.txt | tr -cd 'a-zA-Z\n' | tr 'A-Z' 'a-z' | grep -E '^(both|rtsp|off)$' | head -1)
     [ -n "$m" ] && USB_MODE=$m
 fi
-[ "$USB_MODE" = uvc ] && USB_MODE=both  # "webcam only" of older versions: the network video costs nothing until watched
 # webcam crash safeguard: uvc_start.sh writes "disabled" when the streamer exits (USB is then down until
 # a power-cycle). Skip the webcam until the app re-enables it (writes "cleared") or a patch is installed.
 VM_FAULT=none

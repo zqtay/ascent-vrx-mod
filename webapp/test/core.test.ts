@@ -288,8 +288,9 @@ await test("bundled files are our builds", () => {
   assert(!start.includes("/usrdata/record"), "uvc start script reads the SD card");
   const pre = PATCH_PRE.join("\n");
   assert(pre.includes("$VD/usb_mode.txt") && !pre.includes("/usrdata/record"), "boot hook reads the SD card");
-  // Caddx's RTSP launcher is only ever deleted, never loaded: the agent serves RTSP
-  assert(!/PRE=.*rtsp/.test(pre) && pre.includes("rm -f $VM/vrxmod_rtsp.so"), "RTSP launcher still loaded");
+  // nothing but the frame tap is preloaded, and no names of older installs are left in the hook or Restore
+  assert(!/PRE=.*rtsp/.test(pre), "RTSP launcher loaded");
+  for (const t of [pre, PATCH_POST.join("\n"), RESTORE_PRE.join("\n")]) assert(!/vrxmod|libvrx_jpeg|librtsp_start|vrx_dhcpd|h264\.so/.test(t), "older install names");
 });
 
 const img = process.env.VRX_IMG;
@@ -365,7 +366,6 @@ if (stock) {
   const hookLog = (dir: string) => HOOK_LOG.map((l) => l.replace("VL=/tmp/mods", `VL=${dir}/ram`)).join("\n");
   const prep = (name: string, flat: Record<string, string>, inDir: Record<string, string> = {}) => {
     const dir = join(tmp, name);
-    mkdirSync(join(dir, "uvc"), { recursive: true });
     mkdirSync(join(dir, "mods"), { recursive: true });
     for (const [n, c] of Object.entries(flat)) writeFileSync(join(dir, n), c);
     for (const [n, c] of Object.entries(inDir)) writeFileSync(join(dir, "mods", n), c);
@@ -389,14 +389,9 @@ if (stock) {
   const installed = { agent: "old agent", "vo_tap.so": "old tap", dhcpd: "old dhcpd", uvc_stream: "old streamer" };
   const installedNames = Object.keys(installed).sort().join();
 
-  await test("boot hook: complete upload is installed into the folder, old manual install removed, exec bits set (simulated)", () => {
-    const r = runHook(
-      "hook_ok",
-      { ...staged, "mods_staged.lst": fullList, "libvrx_jpeg.so": "x", vrx_dhcpd: "x", "librtsp_start.so": "x", "fpv_gnd_run.sh.orig": "x" },
-      { ...installed, "uvc_fault.txt": "disabled\nrc=1\n" },
-    );
-    assert(r.flat === "uvc" || r.flat === "", `left in /usrdata/fpv: ${r.flat}`);
-    assert(!existsSync(join(r.dir, "uvc")), "old uvc/ folder not removed");
+  await test("boot hook: complete upload is installed into the folder, exec bits set (simulated)", () => {
+    const r = runHook("hook_ok", { ...staged, "mods_staged.lst": fullList }, { ...installed, "uvc_fault.txt": "disabled\nrc=1\n" });
+    assert(r.flat === "", `left in /usrdata/fpv: ${r.flat}`);
     assert(r.mod === installedNames, r.mod); // also: an install resets the safeguard flag
     assert(r.read("agent") === "new agent" && r.read("vo_tap.so") === "new tap lib", "staged files did not replace the old ones");
     assert(/^boot 1: installed the uploaded files/.test(r.read("events.log")), r.read("events.log"));
@@ -420,21 +415,6 @@ if (stock) {
       assert(r.read("events.log").includes("discarded an incomplete upload"), `${what}: not logged`);
     });
   });
-  await test("boot hook: an install from before the folder is moved in, the RTSP launcher deleted (simulated)", () => {
-    const old = {
-      vrxmod_agent: "old agent", "vrxmod_h264.so": "old h264", "vrxmod_rtsp.so": "caddx rtsp launcher", "vrxmod_uvc_start.sh": "old start",
-      "vrxmod_usb_mode.txt": "uvc\n", "vrxmod_uvc_fault.txt": "disabled\n", "vrxmod_events.log": "boot 6 mode=both run=both webcam_fault=none\n",
-      "vrxmod_stock_gnd_run.sh": "kept: belongs to Restore",
-    };
-    // together with a new upload in the same boot: the upload wins
-    const r = runHook("hook_migrate", { ...old, ...staged, "mods_staged.lst": fullList }, {}, HOOK_MODE.join("\n") + '\necho "$USB_MODE $USB_RUN $VM_FAULT" >$VL/mode');
-    assert(r.flat === "vrxmod_stock_gnd_run.sh", `left in /usrdata/fpv: ${r.flat}`);
-    assert(r.mod === "agent,dhcpd,usb_mode.txt,uvc_start.sh,uvc_stream,vo_tap.so", r.mod); // fault flag: reset by the install
-    assert(r.read("agent") === "new agent" && r.read("uvc_start.sh") === "old start" && r.read("usb_mode.txt") === "uvc\n", "moved files");
-    const ev = r.read("events.log").trim().split("\n");
-    assert(ev[0].startsWith("boot 6 ") && ev[1].startsWith("boot 7: moved an older install"), ev.join(" | ")); // boot number continues
-    assert(readFileSync(join(r.dir, "ram", "mode"), "latin1").trim() === "both both none", "old uvc setting must run as both");
-  });
   await test("boot hook: settings from the app are moved in at boot (simulated)", () => {
     const r = runHook(
       "hook_settings",
@@ -448,33 +428,15 @@ if (stock) {
     assert(r.read("events.log").includes("webcam re-enabled by the app"), "re-enable not logged");
     assert(readFileSync(join(r.dir, "ram", "mode"), "latin1").trim() === "off off none", "mode after the settings");
   });
-  await test("boot hook: the folder of older versions (vrxmod/) is moved to mods/ (simulated)", () => {
-    const { dir, u } = prep("hook_folder", { ...staged, "mods_staged.lst": fullList });
-    mkdirSync(join(dir, "vrxmod"), { recursive: true });
-    const old: Record<string, string> = { ...installed, "uvc_start.sh": "old start", "usb_mode.txt": "rtsp\n", "uvc_fault.txt": "disabled\n", "events.log": "boot 9 mode=rtsp run=rtsp webcam_fault=none\n" };
-    for (const [n, c] of Object.entries(old)) writeFileSync(join(dir, "vrxmod", n), c);
-    sh(`VM=${u}\n${HOOK_DIR.join("\n")}\n${hookLog(u)}\n${HOOK_INSTALL.join("\n")}\n${HOOK_MODE.join("\n")}\necho "$USB_MODE $USB_RUN $VM_FAULT" >$VL/mode`, tmp);
-    assert(!existsSync(join(dir, "vrxmod")), "old folder not removed");
-    const read = (n: string) => readFileSync(join(dir, "mods", n), "latin1");
-    assert(read("agent") === "new agent" && read("uvc_start.sh") === "old start" && read("usb_mode.txt") === "rtsp\n", "moved files");
-    assert(!existsSync(join(dir, "mods", "uvc_fault.txt")), "the install resets the safeguard");
-    const ev = read("events.log").trim().split("\n");
-    assert(ev[0].startsWith("boot 9 ") && ev[1].startsWith("boot 10: moved an older install"), ev.join(" | "));
-    assert(readFileSync(join(dir, "ram", "mode"), "latin1").trim() === "rtsp rtsp none", "setting kept");
-  });
-  await test("boot hook: settings under the old upload name are taken, the new name wins (simulated)", () => {
-    const off = text(usbModeFile("off"));
-    const r1 = runHook("hook_set_old", { "vrxmod_set_usb_mode.txt": text(usbModeFile("rtsp")) }, { ...installed });
-    assert(r1.flat === "" && r1.read("usb_mode.txt").trimEnd().endsWith("\nrtsp"), `old name: ${r1.flat}`);
-    const r2 = runHook("hook_set_both", { "vrxmod_set_usb_mode.txt": text(usbModeFile("rtsp")), "mods_set_usb_mode.txt": off }, { ...installed });
-    assert(r2.flat === "" && r2.read("usb_mode.txt") === off, `both names: ${r2.flat}`);
-  });
-  await test("boot hook: the frame tap's old name h264.so becomes vo_tap.so (simulated)", () => {
-    const { "vo_tap.so": _tap, ...noTap } = installed;
-    const r1 = runHook("hook_tap_old", {}, { ...noTap, "h264.so": "old tap" });
-    assert(r1.mod === installedNames && r1.read("vo_tap.so") === "old tap", `no upload: ${r1.mod}`);
-    const r2 = runHook("hook_tap_new", { ...staged, "mods_staged.lst": fullList }, { ...noTap, "h264.so": "old tap" });
-    assert(r2.mod === installedNames && r2.read("vo_tap.so") === newFiles["vo_tap.so"], `with an upload: ${r2.mod}`);
+  await test("boot hook: half-written files of a power loss are deleted, complete ones kept (simulated)", () => {
+    const { dir, u } = prep("hook_tmp", {}, { ...installed, "vo_tap_fault.txt.tmp": "dis", "uvc_fault.tmp": "dis", "events.log.tmp": "x" });
+    mkdirSync(join(dir, "mods", "crash"), { recursive: true });
+    writeFileSync(join(dir, "mods", "crash", "agent.txt"), "report");
+    writeFileSync(join(dir, "mods", "crash", "agent.txt.tmp"), "half");
+    sh(`VM=${u}\n${HOOK_DIR.join("\n")}\n${hookLog(u)}\n${HOOK_INSTALL.join("\n")}`, tmp);
+    const left = readdirSync(join(dir, "mods")).filter((f) => f.endsWith(".tmp"));
+    assert(left.length === 0, `left: ${left.join()}`);
+    assert(readdirSync(join(dir, "mods", "crash")).join() === "agent.txt", "crash reports");
   });
   await test("boot hook: the text from mods/hook/*.sh, without its headers and markers, with the app's paths", () => {
     // every part of hook_pre.sh, in order, makes PATCH_PRE
@@ -503,14 +465,12 @@ if (stock) {
       // usb_mode file, fault file, expected "USB_MODE USB_RUN VM_FAULT"
       ["both", null, "both both none"],
       ["both", "disabled\nrc=139\n", "both rtsp disabled"],
-      ["uvc", null, "both both none"], // older "webcam only"
-      ["uvc", "disabled\n", "both rtsp disabled"],
       ["rtsp", "disabled\n", "rtsp rtsp disabled"],
       ["off", null, "off off none"],
       ["junk", null, "both both none"],
     ];
     cases.forEach(([mode, fault, want], i) => {
-      const { u } = prep(`mode${i}`, {}, { "usb_mode.txt": mode === "junk" ? "# nothing\n" : mode === "uvc" ? "uvc\n" : text(usbModeFile(mode as "both")), ...(fault ? { "uvc_fault.txt": fault } : {}) });
+      const { u } = prep(`mode${i}`, {}, { "usb_mode.txt": mode === "junk" ? "# nothing\nuvc\n" : text(usbModeFile(mode as "both")), ...(fault ? { "uvc_fault.txt": fault } : {}) });
       const out = sh(`VM=${u}\nVD=$VM/mods\n${hookLog(u)}\n${HOOK_MODE.join("\n")}\necho "$USB_MODE $USB_RUN $VM_FAULT"`, tmp).trim();
       assert(out === want, `${mode}/${fault?.split("\n")[0]}: ${out}`);
       if (fault) assert(existsSync(join(tmp, `mode${i}`, "mods", "uvc_fault.txt")), "disabled flag must stay");
@@ -533,8 +493,8 @@ if (stock) {
     const both = run("tap_both_flags", { "uvc_fault.txt": "disabled\n", "vo_tap_fault.txt": flag });
     assert(both.state.includes("usb_mode_run=off\nuvc_fault=disabled\ntap_fault=disabled\npreload=\n"), both.state);
     // re-enabled by the app: the hook deletes the flag, logs it, and loads the frame tap again
-    const re = run("tap_cleared", { "vo_tap_fault.txt": text(reenableTapStep().data), "vo_tap_fault.tmp": "half" });
-    assert(!existsSync(join(re.dir, "mods", "vo_tap_fault.txt")) && !existsSync(join(re.dir, "mods", "vo_tap_fault.tmp")), "flag or half-written flag left");
+    const re = run("tap_cleared", { "vo_tap_fault.txt": text(reenableTapStep().data), "vo_tap_fault.txt.tmp": "half" });
+    assert(!existsSync(join(re.dir, "mods", "vo_tap_fault.txt")) && !existsSync(join(re.dir, "mods", "vo_tap_fault.txt.tmp")), "flag or half-written flag left");
     assert(re.state.includes("usb_mode_run=both\nuvc_fault=none\ntap_fault=none\npreload=") && re.ev.includes("frame tap re-enabled by the app"), re.state);
   });
   await test("boot hook: an install clears both safeguard flags (simulated)", () => {
@@ -609,18 +569,12 @@ if (stock) {
   await test("restore prefix: puts stock script back and removes everything (simulated)", () => {
     const fpv = join(tmp, "fpv");
     const u = fpv.replace(/\\/g, "/");
-    mkdirSync(join(fpv, "uvc"), { recursive: true });
-    mkdirSync(join(fpv, "mods"), { recursive: true });
+    mkdirSync(join(fpv, "mods", "crash"), { recursive: true });
     writeFileSync(join(fpv, "mods_stock_gnd_run.sh"), s.gndRun);
     writeFileSync(join(fpv, "fpv_gnd_run.sh"), restoreGndRun(s.gndRun));
-    // today's names and those of older versions (vrxmod_*, the folder vrxmod/)
-    for (const n of ["mods_new_agent", "mods_staged.lst", "mods_set_usb_mode.txt", "vrxmod_new_agent", "vrxmod_staged.lst", "vrxmod_set_usb_mode.txt", "vrxmod_stock_gnd_run.sh", "vrxmod_rtsp.so", "vrxmod_agent"])
-      writeFileSync(join(fpv, n), "x");
-    mkdirSync(join(fpv, "vrxmod"), { recursive: true });
-    for (const n of ["agent", "vo_tap.so", "events.log", "uvc_fault.txt", "usb_mode.txt"]) {
-      writeFileSync(join(fpv, "mods", n), "x");
-      writeFileSync(join(fpv, "vrxmod", n), "x");
-    }
+    // uploads of an interrupted Patch, and the installed mod
+    for (const n of ["mods_new_agent", "mods_staged.lst", "mods_set_usb_mode.txt"]) writeFileSync(join(fpv, n), "x");
+    for (const n of ["agent", "vo_tap.so", "crashd", "events.log", "uvc_fault.txt", "usb_mode.txt", "crash/agent.txt"]) writeFileSync(join(fpv, "mods", n), "x");
     writeFileSync(join(fpv, "ar_ldy_gnd"), "stock binary");
     sh(RESTORE_PRE.slice(1).join("\n").replace(/\/usrdata\/fpv/g, u), tmp);
     const left = readdirSync(fpv).sort();

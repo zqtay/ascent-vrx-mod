@@ -5,18 +5,15 @@
 //  * every upload goes flat into /usrdata/fpv, which always exists, under a staging name:
 //      mods_new_<name>  payload files, followed by a manifest (mods_staged.lst: "<name> <size>"
 //                       per file, then "end");
-//      mods_set_<name>  settings (USB mode, webcam re-enable);
+//      mods_set_<name>  settings (USB mode, safeguard re-enable);
 //  * the boot hook in fpv_gnd_run.sh creates the folder and moves them in at the next boot, before
 //    anything uses them, and sets the exec bits. A re-patch therefore never overwrites a library or
 //    program that is currently running;
 //  * payload files are installed only if the manifest is complete and every file has its listed
 //    size. Otherwise (upload interrupted) the hook deletes them and keeps the installed version;
-//  * older installs are moved into the folder once: the folder vrxmod/ (until 2026-11-25), and
-//    before it vrxmod_* files directly in /usrdata/fpv; settings still uploaded under the old
-//    name (vrxmod_set_*) are taken too. Caddx's RTSP launcher (vrxmod_rtsp.so) is deleted: the
-//    agent serves RTSP now;
 //  * restore writes a one-time cleanup version of fpv_gnd_run.sh that deletes the folder and any
-//    leftovers at the next boot and then replaces itself with the stock script.
+//    uploads left over at the next boot and then replaces itself with the stock script.
+//  * the boot hook's text is in mods/hook/ (see hookSections below).
 //
 // The stock scripts come from the user's own firmware image and are verified by SHA-256, so the
 // app ships no Caddx code.
@@ -65,7 +62,7 @@ export interface StockScripts { gndRun: Uint8Array }
 /**
  * What a patched VRX outputs. The frame tap (vo_tap.so in ar_ldy_gnd, with its encoder) runs in "both" and
  * "rtsp"; the agent then serves RTSP and the Live video, and in "both" the webcam is also in the
- * USB device. Older versions also had "uvc" (webcam only); the hook reads it as "both".
+ * USB device.
  */
 export type UsbMode = "both" | "rtsp" | "off";
 export const USB_MODES: { mode: UsbMode; title: string; detail: string }[] = [
@@ -75,7 +72,7 @@ export const USB_MODES: { mode: UsbMode; title: string; detail: string }[] = [
 ];
 
 /** Title of a USB mode as reported by the VRX (older settings included). */
-export const usbModeTitle = (m: string | undefined) => (m === "uvc" ? USB_MODES[0].title : USB_MODES.find((x) => x.mode === m)?.title ?? m ?? "?");
+export const usbModeTitle = (m: string | undefined) => USB_MODES.find((x) => x.mode === m)?.title ?? m ?? "?";
 
 /**
  * A file an action writes, for disclosure in the UI. `kind`:
@@ -99,17 +96,14 @@ export interface WriteStep extends FileChange {
 /** What the boot hook does after an upload, for disclosure in the UI. */
 export interface BootActions { nextBoot: string[]; everyBoot: string[] }
 
-const OLD_INSTALL = "uvc/, libvrx_jpeg.so, librtsp_start.so, vrx_dhcpd, fpv_gnd_run.sh.orig";
-
 export function patchBootActions(): BootActions {
   return {
     nextBoot: [
-      `Creates the folder ${MOD_DIR} if needed, and moves an older install into it (the folder vrxmod, or vrxmod_* files).`,
+      `Creates the folder ${MOD_DIR} if needed.`,
       `Checks the manifest. If every file arrived complete, moves the ${PAYLOAD_FILES.length} uploaded files into the folder; otherwise discards them and keeps the current version.`,
       "Makes agent, dhcpd, uvc_stream and crashd executable.",
       "After an install: clears both crash safeguards (webcam and frame tap), so they get another chance.",
-      "Deletes the manifest and any leftover uploads.",
-      `Deletes leftovers of the manual development install, if present (${OLD_INSTALL}).`,
+      "Deletes the manifest, any leftover uploads, and half-written files of a power loss.",
     ],
     everyBoot: [
       `Writes logs to ${RAM_LOGS} (RAM), plus one line per boot to mods/events.log (internal flash, kept under 16 KB).`,
@@ -127,7 +121,7 @@ export function patchBootActions(): BootActions {
 export const RESTORE_BOOT_ACTIONS: BootActions = {
   nextBoot: [
     "Moves the stock copy over fpv_gnd_run.sh, so the cleanup runs only once.",
-    `Deletes the folder ${MOD_DIR} (including the USB mode setting, the event log and the safeguard flags), any mods_* or vrxmod_* files left in ${FPV} (older installs and uploads), and leftovers of the manual development install.`,
+    `Deletes the folder ${MOD_DIR} (including the USB mode setting, the event log, the safeguard flags and the crash reports) and any mods_* uploads left in ${FPV}.`,
   ],
   everyBoot: ["Nothing: fpv_gnd_run.sh is stock again."],
 };
@@ -176,7 +170,7 @@ function sections(text: string, file: string, order: string[]): Map<string, stri
 export const HOOK_PRE_SECTIONS = ["head", "dir", "log", "install", "crash", "programs", "mode", "preload"];
 const PRE = sections(HOOK_TEXT.pre, "hook_pre.sh", HOOK_PRE_SECTIONS);
 
-/** The mod's folder, and moving an older install into it. Sets VD. */
+/** The mod's folder. Sets VD. */
 export const HOOK_DIR = PRE.get("dir")!;
 /** RAM log folder, persistent event log (trimmed), boot number. */
 export const HOOK_LOG = PRE.get("log")!;

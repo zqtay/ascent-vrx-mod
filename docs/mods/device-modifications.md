@@ -34,13 +34,11 @@ Upload order: the seven staged files, then the manifest, then `fpv_gnd_run.sh`, 
 
 No other Caddx file is written, by Patch or by Restore.
 
-**Installs by older web app versions** used other names: until 2026-11-25 the folder was `/usrdata/fpv/vrxmod/` (uploads `vrxmod_new_*`, `vrxmod_set_*`, `vrxmod_staged.lst`; RAM folder `/tmp/vrxmod`, status request `/tmp/vrxmod_req`), and before that the files lay directly in `/usrdata/fpv` as `vrxmod_*`. On its first boot the new hook moves either into `mods/` (`vrxmod/agent` or `vrxmod_agent` → `mods/agent`, …, including the setting, the event log and the safeguard flag), removes the empty `vrxmod/`, still applies a setting uploaded as `vrxmod_set_*` (a `mods_set_*` of the same name wins) and deletes old staged uploads. The frame tap was called `h264.so` until then: the hook renames an old `h264.so` to `vo_tap.so`, or deletes it once a new `vo_tap.so` is installed. It also deletes `vrxmod_rtsp.so`, the launcher of Caddx's RTSP server, because the agent now serves RTSP. The event log records the move, and the boot number continues. An agent from before the rename (version 3) watches `/tmp/vrxmod_req`, so the web app's Status gets no answer until the VRX is patched again.
+**Older installs are not handled.** The hook and Restore know only today's layout (`mods/`, `mods_*`). The names of earlier development versions (the folder `vrxmod/` or flat `vrxmod_*` files, the frame tap's old name `h264.so`, the manual install's `uvc/`, `libvrx_jpeg.so`, …) were dropped on 2026-11-25, before the mod was published, once the only patched VRX ran the current layout. A VRX with such files would need them deleted by hand.
 
 **Kernel settings (RAM, not files):** at every boot the hook sets `/proc/sys/kernel/core_pattern` to `|/usrdata/fpv/mods/crashd %p %s %c` and `core_pipe_limit` to 4, so that crash dumps go to `crashd` ([crash-reports.md](crash-reports.md)). Both are stock again at every power-on; without the mod nothing sets them.
 
 **Not touched:** bootloader, kernel, root filesystem, `/factory`, `fpv_data`, every Caddx program (`ar_ldy_gnd` is only given the preloaded library), and every other file in `/usrdata`.
-
-**Older manual install:** if its files are found in internal flash, the hook deletes them at its first boot (`uvc/`, `libvrx_jpeg.so`, `librtsp_start.so`, `vrx_dhcpd`, `fpv_gnd_run.sh.orig`).
 
 ### Space on the flash
 
@@ -89,7 +87,7 @@ No other Caddx file is written, by Patch or by Restore.
 
 | Action | Writes | At the next boot |
 |---|---|---|
-| Restore | `mods_stock_gnd_run.sh` (stock copy), `fpv_gnd_run.sh` (one-time cleanup + stock) | The cleanup deletes the folder `mods/` (and an older `vrxmod/`), any `mods_*` or `vrxmod_*` leftovers in `/usrdata/fpv` (from older versions or interrupted uploads) and the old manual install, then moves the stock copy over `fpv_gnd_run.sh`. Afterwards the script is stock and no extra files remain |
+| Restore | `mods_stock_gnd_run.sh` (stock copy), `fpv_gnd_run.sh` (one-time cleanup + stock) | The cleanup deletes the folder `mods/` and any `mods_*` uploads left in `/usrdata/fpv` (from an interrupted Patch), then moves the stock copy over `fpv_gnd_run.sh`. Afterwards the script is stock and no extra files remain |
 | USB mode | `/usrdata/fpv/mods_set_usb_mode.txt` only | The hook moves it to `mods/usb_mode.txt` and reads it |
 | Status | `/tmp/mods_req` (RAM) only | Nothing: the agent answers right away |
 | Re-enable webcam | `/usrdata/fpv/mods_set_uvc_fault.txt` (`cleared`) | The hook moves it over the flag, deletes it and starts the webcam again |

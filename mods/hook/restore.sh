@@ -6,7 +6,7 @@
 # >>> mods restore (runs once at the next boot): remove the USB output mod, then put the stock script back
 VM=/usrdata/fpv
 if [ -f $VM/mods_stock_gnd_run.sh ]; then mv -f $VM/mods_stock_gnd_run.sh $VM/fpv_gnd_run.sh && chmod 755 $VM/fpv_gnd_run.sh; fi
-rm -rf $VM/mods $VM/vrxmod $VM/uvc
-rm -f $VM/mods_* $VM/vrxmod_* $VM/librtsp_start.so $VM/libvrx_jpeg.so $VM/vrx_dhcpd $VM/fpv_gnd_run.sh.orig
+rm -rf $VM/mods
+rm -f $VM/mods_*  # uploads and settings not yet moved in (an interrupted Patch)
 sync
 # <<< mods restore
