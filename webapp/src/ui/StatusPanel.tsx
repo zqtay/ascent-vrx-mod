@@ -30,6 +30,7 @@ const LOGS: [string, string][] = [
   ["uvc.log", "Webcam start script and streamer"],
   ["vo_tap.log", "Frame tap and encoder inside ar_ldy_gnd"],
   ["dhcpd.log", "DHCP server"],
+  ["crashd.log", "Crash collector: what it did with each crash"],
   ["events.log", "Event log in flash: every boot, installs, crashes"],
   ["uvc_fault.txt", "Webcam safeguard flag"],
   ["vo_tap_fault.txt", "Frame-tap safeguard flag"],
@@ -54,10 +55,18 @@ export function StatusPanel({ agent, connected, canQuery, canWrite, blocked, onQ
   const tap = reply?.tapFault ?? null;
   const hasLogs = !!reply && reply.files.has("boot.log");
   const file = reply?.files.get(log);
+  // the crash collector's reports (mods/crash/<program>.txt), the latest per program
+  const logs: [string, string][] = [
+    ...LOGS,
+    ...[...(reply?.files.keys() ?? [])]
+      .filter((n) => n.startsWith("crash/"))
+      .sort()
+      .map((n): [string, string] => [n, `Crash report: ${n.slice(6, -4)}`]),
+  ];
 
   const save = () => {
     if (!reply) return;
-    const parts = LOGS.map(([name]) => {
+    const parts = logs.map(([name]) => {
       const f = reply.files.get(name);
       return `===== ${name}${f?.truncated ? ` (newest ${f.text.length} of ${f.size} bytes)` : ""} =====\n${f ? f.text : "(not present)"}\n`;
     });
@@ -91,10 +100,10 @@ export function StatusPanel({ agent, connected, canQuery, canWrite, blocked, onQ
             {tap.boot ? ` on boot ${tap.boot}` : ""}
             {tap.uptime ? `, ${uptimeText(tap.uptime)} after power-on` : ""}, which stopped the goggle video until a power-cycle. The VRX now starts
             it without the frame tap (vo_tap.so), exactly as stock, so the USB mode runs as Off: no webcam, RTSP or Live video.
-            {tap.where ? ` Where: ${tap.where}.` : ""}
+            {tap.where ? ` Where: ${tap.where}${tap.pc ? `, at ${tap.pc}` : ""}.` : ""}
           </p>
           <p className="small muted">
-            Save the logs first if you want to report it. Re-enabling loads the frame tap again at the next power-on; if the video app crashes
+            Save the logs first if you want to report it{tap.pc ? ": the details below include a crash report (registers and code addresses)" : ""}. Re-enabling loads the frame tap again at the next power-on; if the video app crashes
             again, the safeguard turns it off again. Patching again also re-enables it.
           </p>
           <div>
@@ -110,7 +119,7 @@ export function StatusPanel({ agent, connected, canQuery, canWrite, blocked, onQ
           {tap.details && (
             <details className="plan">
               <summary>Details saved at the crash</summary>
-              <pre className="logtext">{[tap.addr ? `addr=${tap.addr}` : "", tap.details].filter(Boolean).join("\n")}</pre>
+              <pre className="logtext">{[tap.addr ? `addr=${tap.addr}` : "", tap.pc ? `pc=${tap.pc}` : "", tap.details].filter(Boolean).join("\n")}</pre>
             </details>
           )}
         </div>
@@ -122,12 +131,13 @@ export function StatusPanel({ agent, connected, canQuery, canWrite, blocked, onQ
           <b>Webcam disabled by the crash safeguard</b>
           <p>
             The webcam streamer exited{fault.rc ? ` (exit code ${fault.rc})` : ""}
+            {fault.pc ? `, crashing at ${fault.pc}` : ""}
             {fault.boot ? ` on boot ${fault.boot}` : ""}
             {fault.uptime ? `, ${uptimeText(fault.uptime)} after power-on` : ""}. That takes all of USB down until a power-cycle, so the VRX now skips the
             webcam at power-on and the serial port stays reachable. Webcam + network video runs as Network video only.
           </p>
           <p className="small muted">
-            Save the logs first if you want to report it. Re-enabling tries the webcam again at the next power-on; if it crashes again, the safeguard
+            Save the logs first if you want to report it{fault.pc ? ": the details below include a crash report (registers and code addresses)" : ""}. Re-enabling tries the webcam again at the next power-on; if it crashes again, the safeguard
             disables it again. Patching again also re-enables it.
           </p>
           <div>
@@ -221,7 +231,7 @@ export function StatusPanel({ agent, connected, canQuery, canWrite, blocked, onQ
         <section className="logs">
           <div className="row">
             <select value={log} onChange={(e) => setLog(e.target.value)} aria-label="Log file">
-              {LOGS.map(([name, what]) => (
+              {logs.map(([name, what]) => (
                 <option key={name} value={name}>
                   {name} — {what}
                   {reply.files.get(name) === null ? " (none)" : ""}
@@ -239,7 +249,7 @@ export function StatusPanel({ agent, connected, canQuery, canWrite, blocked, onQ
             </p>
           )}
           <p className="small muted">
-            Logs in <code>{RAM_LOGS}</code> start fresh at every power-on; the event log and the safeguard flag are kept in <code>{MOD_DIR}</code>.{" "}
+            Logs in <code>{RAM_LOGS}</code> start fresh at every power-on; the event log, the safeguard flags and the crash reports are kept in <code>{MOD_DIR}</code>.{" "}
             <button className="link" onClick={onHow}>
               More → How it works
             </button>

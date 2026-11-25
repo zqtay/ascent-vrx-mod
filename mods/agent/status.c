@@ -233,13 +233,28 @@ void reply_build(const char *cmd, buf_t *out)
     char path[256];
     /* in mod_dir: the two safeguard flags and the USB mode (status), plus the event log (dump) */
     static const char *flash[] = {"uvc_fault.txt", "vo_tap_fault.txt", "usb_mode.txt", "events.log"};
-    static const char *ram[] = {"boot.log", "agent.log", "uvc.log", "vo_tap.log", "dhcpd.log"};      /* in ram_dir */
+    static const char *ram[] = {"boot.log", "agent.log", "uvc.log", "vo_tap.log", "dhcpd.log", "crashd.log"}; /* in ram_dir */
     for (size_t i = 0; i < sizeof(flash) / sizeof(flash[0]); i++) {
         if (!strcmp(cmd, "status") && i == 3) break; /* status: flags + mode only */
         snprintf(path, sizeof(path), "%s/%s", cfg.mod_dir, flash[i]);
         add_file(out, flash[i], path);
     }
     if (strcmp(cmd, "dump")) return;
+    /* the crash collector's reports, the latest per program: sent as "crash/<program>.txt" */
+    snprintf(path, sizeof(path), "%s/crash", cfg.mod_dir);
+    DIR *d = opendir(path);
+    if (d) {
+        struct dirent *e;
+        while ((e = readdir(d))) {
+            size_t n = strlen(e->d_name);
+            if (n < 5 || n > 100 || strcmp(e->d_name + n - 4, ".txt") || strchr(e->d_name, ' ')) continue;
+            char name[128];
+            snprintf(name, sizeof(name), "crash/%s", e->d_name);
+            snprintf(path, sizeof(path), "%s/crash/%s", cfg.mod_dir, e->d_name);
+            add_file(out, name, path);
+        }
+        closedir(d);
+    }
     for (size_t i = 0; i < sizeof(ram) / sizeof(ram[0]); i++) {
         snprintf(path, sizeof(path), "%s/%s", cfg.ram_dir, ram[i]);
         add_file(out, ram[i], path);

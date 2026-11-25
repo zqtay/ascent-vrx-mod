@@ -45,8 +45,8 @@ USB modes ([device-modifications.md](device-modifications.md)): `both` (default)
 ## Crash safeguard
 
 If the streamer exits, USB (serial and network too) is gone until a power-cycle. [`mods_uvc_start.sh`](../../mods/uvc/mods_uvc_start.sh) then makes sure the next boot is reachable:
-- The streamer runs with `ulimit -c 0`: the stock firmware allows core dumps, and the kernel would write one into `/usrdata/fpv` ([core dumps](../stock/system-architecture.md#core-dumps)). The safeguard test on 2026-11-25, which came before this change, left a 372 KB `/usrdata/fpv/core`, since deleted.
-- It writes `/usrdata/fpv/mods/uvc_fault.txt`: first line `disabled`, then `boot=`, `rc=`, `uptime=` and the last lines of the webcam and encoder logs. It also adds a line to `mods/events.log`.
+- A crash of the streamer gives a crash report from the mod's crash collector `crashd` instead of a core dump in `/usrdata/fpv` ([crash-reports.md](crash-reports.md)). The safeguard test on 2026-11-25, which came before `crashd`, left a 372 KB `/usrdata/fpv/core`, since deleted.
+- It writes `/usrdata/fpv/mods/uvc_fault.txt`: first line `disabled`, then `boot=`, `rc=`, `uptime=`, after a crash `pc=` and the crash report that `crashd` wrote to `/tmp/mods/crash_uvc_stream.txt` (it's there before the script sees the streamer end, because the kernel waits for `crashd`), and the last lines of the webcam and encoder logs. It also adds a line to `mods/events.log`.
 - While the flag says `disabled`, the boot hook skips the webcam: `both` runs as `rtsp`, so network video keeps working and serial stays reachable.
 - The web app shows the crash on connect. Its **Re-enable webcam** button uploads `cleared`, which the hook moves over the flag and deletes at the next power-on. Installing a new patch also clears the flag.
 - A stop by `SIGTERM`, `SIGHUP` or `SIGINT` (exit codes 143, 129, 130, e.g. at a reboot) is not treated as a crash.

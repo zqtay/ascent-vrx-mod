@@ -322,9 +322,16 @@ export function Guide({ tab, onTab, onBack, focus }: { tab: GuideTab; onTab: (t:
               </p>
               <p>
                 The frame tap (<code>vo_tap.so</code>) runs inside the Caddx video app, so a crash there stops the goggle video until a power-cycle.
-                It has its own safeguard: if the video app crashes while the frame tap is loaded, it writes <code>mods/vo_tap_fault.txt</code>, and
-                from the next power-on the VRX starts the video app without the frame tap, exactly as stock (the USB mode runs as Off). The app shows
-                the crash on connect, and <b>Re-enable video output</b> loads the frame tap again at the next power-on.
+                It has its own safeguard: if the video app crashes while the frame tap is loaded, the mod's crash collector writes{" "}
+                <code>mods/vo_tap_fault.txt</code>, and from the next power-on the VRX starts the video app without the frame tap, exactly as stock
+                (the USB mode runs as Off). The app shows the crash on connect, and <b>Re-enable video output</b> loads the frame tap again at the
+                next power-on.
+              </p>
+              <p>
+                Crash reports: the mod hands every crash dump to its crash collector (<code>crashd</code>). For the mod's own programs, and for the
+                video app while the frame tap is loaded, it writes a short report (registers, code addresses, stack) to{" "}
+                <code>mods/crash/</code> instead of a core dump of up to tens of MB in the small flash; every other program still gets its stock{" "}
+                <code>core</code> file. The reports are listed with the logs in the Status tab.
               </p>
             </section>
             <section className="part">

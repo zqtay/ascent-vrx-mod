@@ -1,23 +1,16 @@
-"""Builds mods_agent for the VRX (AArch64 Linux, glibc 2.25) with Zig's C compiler.
+"""Builds mods_agent (installed on the VRX) and mods_agent.debug (for crash reports) with Zig's C compiler.
 
 Usage (any shell, from anywhere):  python mods/agent/build.py
 Needs the ziglang package in the Python that runs this script (pip install ziglang).
-The result, mods/agent/mods_agent, is what the web app bundles (webapp/scripts/gen-payload.mjs).
+mods_agent is what the web app bundles (webapp/scripts/gen-payload.mjs); see ../build_common.py.
 """
 import glob
 import os
-import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sources = sorted(glob.glob(os.path.join(HERE, "*.c")))
-cmd = [sys.executable, "-m", "ziglang", "cc",
-       "-target", "aarch64-linux-gnu.2.25",  # the VRX's glibc is 2.25
-       "-std=gnu11", "-O2", "-Wall", "-Wextra",
-       "-s",  # strip symbols: smaller upload
-       "-o", os.path.join(HERE, "mods_agent")] + sources
-print("building mods_agent from", ", ".join(os.path.basename(s) for s in sources))
-r = subprocess.run(cmd)
-if r.returncode == 0:
-    print("ok:", os.path.getsize(os.path.join(HERE, "mods_agent")), "bytes")
-sys.exit(r.returncode)
+sys.path.insert(0, os.path.dirname(HERE))
+from build_common import build  # noqa: E402
+
+sources = sorted(os.path.basename(p) for p in glob.glob(os.path.join(HERE, "*.c")))
+build(HERE, "mods_agent", sources, cflags=("-std=gnu11", "-O2", "-Wall", "-Wextra"))

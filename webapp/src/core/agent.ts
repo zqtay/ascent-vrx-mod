@@ -34,6 +34,8 @@ export interface SafeguardFault {
   sig?: string;
   where?: string;
   addr?: string;
+  /** both: the crashing instruction as <file>+0x<offset> (from the crash report) */
+  pc?: string;
   uptime?: string;
   /** everything after the key=value lines (log tails) */
   details: string;
@@ -102,7 +104,7 @@ export function parseFault(text: string | undefined): SafeguardFault | null {
     if (!m) break;
     kv[m[1]] = m[2];
   }
-  return { state, boot: kv.boot || undefined, rc: kv.rc, sig: kv.sig, where: kv.where, addr: kv.addr, uptime: kv.uptime, details: lines.slice(k).join("\n").trim() };
+  return { state, boot: kv.boot || undefined, rc: kv.rc, sig: kv.sig, where: kv.where, addr: kv.addr, pc: kv.pc, uptime: kv.uptime, details: lines.slice(k).join("\n").trim() };
 }
 
 /** Finds a complete reply for nonce in the received text; null while incomplete. Throws on a corrupt reply. */

@@ -6,10 +6,12 @@
  * takes ar_ldy_gnd's calls (symbol interposition), passes each one on to the real function first
  * (found with dlsym(RTLD_NEXT)) and returns its result, so the display is unchanged.
  *
- * Crash safeguard: inside ar_ldy_gnd it also installs handlers for the crash signals (only where
- * the app has none). On a crash they write vo_tap_fault.txt next to this library ("disabled" plus
- * details) and a line in events.log, then let the crash proceed. While that flag says "disabled",
- * the boot hook starts ar_ldy_gnd without this library (USB mode off), so the goggles run stock.
+ * Crash safeguard: a crash of ar_ldy_gnd while this library is loaded is handled by the mod's crash
+ * collector crashd (mods/crashd), which the kernel runs for every crash: it writes a crash report
+ * and the flag vo_tap_fault.txt ("disabled"). This library adds no signal handlers to ar_ldy_gnd;
+ * it only names its worker thread "vo_tap", so that a report can tell it apart. While that flag
+ * says "disabled", the boot hook starts ar_ldy_gnd without this library (USB mode off), so the
+ * goggles run stock.
  *
  * (It started as libvrx_jpeg.so, meant to feed a JPEG encoder for an MJPEG webcam. The VRX has no
  * usable JPEG encoder, so it produces H.264. It was called h264.so until 2026-11-25.)
@@ -36,8 +38,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
-#include <sys/resource.h>
-#include <sys/syscall.h>
+#include <sys/prctl.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -125,7 +126,6 @@ static volatile uint32_t tap_w, tap_h, tap_seen, tap_sent, tap_fail;
 static volatile uint32_t chn_w, chn_h;
 static volatile int64_t tap_last_ms;
 static int (*real_vo_send)(int, int, void *, int);
-static volatile int in_send;          /* the display thread is inside our encoder hand-off */
 
 int AR_MPI_VO_SendFrame(int layer, int chn, void *frame, int timeout)
 {
@@ -142,9 +142,7 @@ int AR_MPI_VO_SendFrame(int layer, int chn, void *frame, int timeout)
             int64_t t = now_ms();
             if (t - tap_last_ms >= 1000 / TARGET_FPS - 3) {
                 tap_last_ms = t;
-                in_send = 1;
                 if (venc_send(ENC_CHN, frame, 0) == 0) tap_sent++; else tap_fail++;
-                in_send = 0;
             }
         }
     }
@@ -281,12 +279,11 @@ static int publish_one(uint32_t w, uint32_t h)
     return 1;
 }
 
-static volatile pid_t worker_tid;
-
 static void *worker(void *arg)
 {
     (void)arg;
-    worker_tid = (pid_t)syscall(SYS_gettid);
+    /* the thread's name: a crash report of the mod's crash collector (crashd) shows it */
+    prctl(PR_SET_NAME, "vo_tap", 0, 0, 0);
     sleep(10); /* let ar_ldy_gnd finish its own MPI / video initialisation */
     /* the web-app install's log folder (created by the boot hook), else a file of our own in /tmp */
     logf_ = fopen("/tmp/mods/vo_tap.log", "a");
@@ -344,125 +341,11 @@ static void *worker(void *arg)
     return NULL;
 }
 
-/* ---- crash safeguard -----------------------------------------------------------------------
- * Everything the handler needs is prepared at start-up: inside a signal handler only a few system
- * calls are safe (no stdio, no malloc), so it formats numbers itself and writes with write(). */
-static char fault_path[300], fault_tmp[300], events_path[300];
-static char boot_no[16] = "?";
-static const int crash_sigs[] = {SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT};
-
-static size_t put_s(char *b, size_t n, size_t cap, const char *s)
-{
-    while (*s && n < cap) b[n++] = *s++;
-    return n;
-}
-static size_t put_u(char *b, size_t n, size_t cap, unsigned long v, unsigned base)
-{
-    char t[24];
-    int k = 0;
-    do { t[k++] = "0123456789abcdef"[v % base]; v /= base; } while (v);
-    while (k && n < cap) b[n++] = t[--k];
-    return n;
-}
-
-static void on_crash(int sig, siginfo_t *si, void *ctx)
-{
-    (void)ctx;
-    pid_t tid = (pid_t)syscall(SYS_gettid);
-    const char *where = tid == worker_tid ? "vo_tap worker thread"
-                        : in_send ? "vo_tap encoder hand-off (display thread)"
-                                  : "ar_ldy_gnd (not in vo_tap's own code)";
-    struct timespec ts;
-    clock_gettime(CLOCK_BOOTTIME, &ts);
-    char b[1024];
-    const size_t cap = sizeof(b);
-    size_t n = put_s(b, 0, cap, "disabled\nboot=");
-    n = put_s(b, n, cap, boot_no);
-    n = put_s(b, n, cap, "\nsig=");
-    n = put_u(b, n, cap, (unsigned long)sig, 10);
-    n = put_s(b, n, cap, "\nwhere=");
-    n = put_s(b, n, cap, where);
-    n = put_s(b, n, cap, "\nuptime=");
-    n = put_u(b, n, cap, (unsigned long)ts.tv_sec, 10);
-    n = put_s(b, n, cap, "\naddr=0x");
-    n = put_u(b, n, cap, (unsigned long)(si ? si->si_addr : 0), 16);
-    n = put_s(b, n, cap,
-              "\n# ar_ldy_gnd (the Caddx video app) crashed while the frame tap vo_tap.so was loaded;\n"
-              "# the goggle video stopped until a power-cycle. The boot hook starts the video app\n"
-              "# without the frame tap (USB mode off) while the first line is \"disabled\".\n"
-              "# Re-enable it in the Ascent VRX USB Mod app (Status tab), or patch again.\n");
-    int fd = open(fault_tmp, O_WRONLY | O_CREAT | O_TRUNC, 0644);
-    if (fd >= 0) {
-        if (write(fd, b, n) < 0) {}
-        fsync(fd);
-        close(fd);
-        rename(fault_tmp, fault_path); /* the hook sees a complete flag or none */
-    }
-    n = put_s(b, 0, cap, "boot ");
-    n = put_s(b, n, cap, boot_no);
-    n = put_s(b, n, cap, ": ar_ldy_gnd crashed (signal ");
-    n = put_u(b, n, cap, (unsigned long)sig, 10);
-    n = put_s(b, n, cap, ", in ");
-    n = put_s(b, n, cap, where);
-    n = put_s(b, n, cap, ") at ");
-    n = put_u(b, n, cap, (unsigned long)ts.tv_sec, 10);
-    n = put_s(b, n, cap, " s; frame tap disabled by the safeguard\n");
-    fd = open(events_path, O_WRONLY | O_CREAT | O_APPEND, 0644);
-    if (fd >= 0) {
-        if (write(fd, b, n) < 0) {}
-        fsync(fd);
-        close(fd);
-    }
-    /* No core dump: the stock init sets "ulimit -c unlimited" and the kernel writes "core" to the
-     * working folder /usrdata: ~19 MB of memory before compression, with ~6 MB free in that flash. */
-    struct rlimit no_core = {0, 0};
-    setrlimit(RLIMIT_CORE, &no_core);
-    /* Let the crash happen as it would have: SA_RESETHAND has restored the default action, and
-     * re-raising also ends the process when the signal was sent with kill (not a real fault). */
-    signal(sig, SIG_DFL);
-    raise(sig);
-}
-
-/* Paths next to this library (the mod's folder), the boot number, and the handlers. */
-static void safeguard_init(void)
-{
-    Dl_info di;
-    if (!dladdr((void *)safeguard_init, &di) || !di.dli_fname) return;
-    const char *slash = strrchr(di.dli_fname, '/');
-    if (!slash) return;
-    int dir = (int)(slash - di.dli_fname);
-    snprintf(fault_path, sizeof(fault_path), "%.*s/vo_tap_fault.txt", dir, di.dli_fname);
-    snprintf(fault_tmp, sizeof(fault_tmp), "%.*s/vo_tap_fault.tmp", dir, di.dli_fname);
-    snprintf(events_path, sizeof(events_path), "%.*s/events.log", dir, di.dli_fname);
-    /* the boot hook writes /tmp/mods/state before it starts ar_ldy_gnd */
-    FILE *f = fopen("/tmp/mods/state", "r");
-    if (f) {
-        char line[64];
-        while (fgets(line, sizeof(line), f))
-            if (!strncmp(line, "boot=", 5)) {
-                line[strcspn(line, "\n")] = 0;
-                snprintf(boot_no, sizeof(boot_no), "%s", line + 5);
-            }
-        fclose(f);
-    }
-    for (size_t i = 0; i < sizeof(crash_sigs) / sizeof(crash_sigs[0]); i++) {
-        struct sigaction old, sa;
-        /* only where the app has no handler of its own (ar_ldy_gnd 18.21.10 has none) */
-        if (sigaction(crash_sigs[i], NULL, &old) || (old.sa_flags & SA_SIGINFO) || old.sa_handler != SIG_DFL) continue;
-        memset(&sa, 0, sizeof(sa));
-        sa.sa_sigaction = on_crash;
-        sa.sa_flags = SA_SIGINFO | SA_RESETHAND;
-        sigemptyset(&sa.sa_mask);
-        sigaction(crash_sigs[i], &sa, NULL);
-    }
-}
-
 __attribute__((constructor)) static void vrx_init(void)
 {
     char exe[256] = {0};
     ssize_t n = readlink("/proc/self/exe", exe, sizeof(exe) - 1);
     if (n <= 0 || !strstr(exe, "ar_ldy_gnd")) return;
-    safeguard_init();
     pthread_t t;
     if (pthread_create(&t, NULL, worker, NULL) == 0) pthread_detach(t);
 }

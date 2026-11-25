@@ -22,8 +22,7 @@ The same RNDIS link that works with the PC is used. Android has no way to enter 
 
 ## VRX side: `dhcpd` (done)
 
-- Source: [`mods/dhcpd/dhcpd.c`](../../mods/dhcpd/dhcpd.c). Build:
-  `python -m ziglang cc -target aarch64-linux-gnu.2.25 -O2 -o mods_dhcpd dhcpd.c`
+- Source: [`mods/dhcpd/dhcpd.c`](../../mods/dhcpd/dhcpd.c). Build: `python mods/dhcpd/build.py` ([mods/README.md](../../mods/README.md#build)).
 - Behaviour:
   - Bound to `usb0`; waits until the interface exists.
   - Hands out `192.168.3.20`–`.29`, one per MAC address.

@@ -47,6 +47,7 @@ Security habit: run Python on extracted firmware with `-I` (isolated mode), and 
 | Script | Purpose |
 |---|---|
 | [`otra_client.py`](../tools/otra_client.py) | USB-serial protocol client: `info`, `put <local> <remote>` (see [upgrade-serial-protocol.md](stock/upgrade-serial-protocol.md)) |
+| [`crash_symbolize.py`](../tools/crash_symbolize.py) | Turns the addresses in a crash report of the mod's crash collector (`crash/<program>.txt`, `vo_tap_fault.txt`, `uvc_fault.txt`) into function names and source lines, using the mod's builds in `mods/` and the unpacked firmware ([crash-reports.md](mods/crash-reports.md)). Needs `pyelftools` |
 | [`vrx_http.py`](../tools/vrx_http.py) | Client for the mod's network server ([agent.md](mods/agent.md)): `token` (read over serial), `status`, `logs`, `run`, `push`, `pull`, `rm`, `term` (interactive shell), `video` (save the webcam encoder's H.264). Needs agent version 2 on the VRX and `pyserial` |
 | [`measure/vrx_snap.sh`](../tools/measure/vrx_snap.sh), [`measure/analyze.py`](../tools/measure/analyze.py) | Read-only load measurement (CPU, per-process CPU, interrupts, temperature, memory), see [performance.md](mods/performance.md) |
 

@@ -73,7 +73,7 @@ The stock firmware has crash dumps switched on, and they go to the flash:
 **Size:** `ar_ldy_gnd` has about 19 MB of anonymous memory in use (`RssAnon`; `VmData` is 412 MiB, mostly never touched), so its dump would be at least that big before compression, with 6.1 MiB free on `/usrdata`. How much of the flash it would take depends on the compression; that wasn't measured. The one real example is small:
 - On 2026-11-25 the mod's webcam safeguard test (`kill -SEGV` of the mod's `uvc_stream`) left `/usrdata/fpv/core`: an AArch64 core of `uvc_stream` (process 776, signal 11), 372,736 bytes. 64 of its 91 blocks of 4 KiB are zeros, and compressing it in 4 KiB blocks with zlib gives about 21 KB (6%). Deleting it from the VRX freed 32 KiB on flash (`df`, 9,356 → 9,324 KiB used), about 9% of its size.
 
-The mod turns dumps off for its own programs, and for `ar_ldy_gnd` when its frame tap catches a crash ([../mods/frame-tap.md](../mods/frame-tap.md#crash-safeguard)); everything else keeps this stock behaviour.
+With the mod installed, the kernel hands every dump to the mod's crash collector `crashd` (from the boot hook on, near the end of the boot). For the mod's own programs, and for `ar_ldy_gnd` while the frame tap is loaded, it writes a short report instead of a dump. For everything else it writes the `core` file exactly as described here ([../mods/crash-reports.md](../mods/crash-reports.md)).
 
 ## Startup sequence
 

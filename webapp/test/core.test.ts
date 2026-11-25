@@ -222,8 +222,11 @@ await test("webcam fault flag parses", () => {
   assert(f.state === "disabled" && f.boot === "7" && f.rc === "139" && f.uptime === "42.10" && f.details.startsWith("# The webcam"), JSON.stringify(f));
   assert(parseFault(text(reenableWebcamStep().data))!.state === "cleared", "re-enable file");
   assert(parseFault("garbage") === null && parseFault(undefined) === null, "junk");
-  const t = parseFault("disabled\nboot=4\nsig=11\nwhere=vo_tap worker thread\nuptime=95\naddr=0x0\n# ar_ldy_gnd crashed\n")!;
-  assert(t.state === "disabled" && t.sig === "11" && t.where === "vo_tap worker thread" && t.addr === "0x0" && t.uptime === "95", JSON.stringify(t));
+  const t = parseFault(
+    "disabled\nboot=4\nsig=11\nwhere=vo_tap worker thread\nuptime=95\naddr=0x0\npc=vo_tap.so+0x1a2c\n# ar_ldy_gnd crashed\n--- crash report (AArch64) ---\npc  0x0000007f00001a2c  vo_tap.so+0x1a2c\n",
+  )!;
+  assert(t.state === "disabled" && t.sig === "11" && t.where === "vo_tap worker thread" && t.addr === "0x0" && t.uptime === "95" && t.pc === "vo_tap.so+0x1a2c", JSON.stringify(t));
+  assert(t.details.includes("--- crash report") && t.details.includes("pc  0x0000007f00001a2c"), "report kept in the details");
   assert(parseFault(text(reenableTapStep().data))!.state === "cleared", "re-enable frame tap file");
 });
 await test("queryAgent against a fake VRX with an agent", async () => {
@@ -276,7 +279,7 @@ await test("video messages: header and codec string", () => {
 console.log("payload");
 await test("bundled files are our builds", () => {
   const names = PAYLOAD_FILES.map((f) => f.name).sort();
-  assert(JSON.stringify(names) === JSON.stringify(["agent", "dhcpd", "uvc_gadget.sh", "uvc_start.sh", "uvc_stream", "vo_tap.so"]), names.join());
+  assert(JSON.stringify(names) === JSON.stringify(["agent", "crashd", "dhcpd", "uvc_gadget.sh", "uvc_start.sh", "uvc_stream", "vo_tap.so"]), names.join());
   for (const f of PAYLOAD_FILES.filter((f) => !f.name.endsWith(".sh"))) assert(text(fromBase64(f.b64)).startsWith("\x7fELF"), `${f.name} is not ELF`);
   const start = text(fromBase64(PAYLOAD_FILES.find((f) => f.name === "uvc_start.sh")!.b64));
   assert(start.includes("VD=/usrdata/fpv/mods") && start.includes('"$VD/uvc_gadget.sh"') && start.includes('"$VD/uvc_stream"') && start.includes("$VD/uvc_fault.txt"), "start script paths");
@@ -542,6 +545,23 @@ if (stock) {
     const ev2 = readFileSync(join(dir, "mods", "events.log"), "latin1").trim().split("\n");
     assert(ev2.length === 101 && ev2[100].startsWith("boot 401 "), `${ev2.length}: ${ev2[100]}`);
   });
+  await test("boot hook: crash dumps go to crashd, only when it is installed (simulated)", () => {
+    for (const withCrashd of [true, false]) {
+      const { dir, u } = prep(`crashd_${withCrashd}`, {}, withCrashd ? { crashd: "#!/bin/sh\nexit 0\n" } : {});
+      mkdirSync(join(dir, "kernel"), { recursive: true });
+      writeFileSync(join(dir, "kernel", "core_pattern"), "core\n");
+      writeFileSync(join(dir, "kernel", "core_pipe_limit"), "0\n");
+      const pre = PATCH_PRE.join("\n").replace("VM=/usrdata/fpv", `VM=${u}`).replace("VL=/tmp/mods", `VL=${u}/ram`).replace("VK=/proc/sys/kernel", `VK=${u}/kernel`);
+      sh(pre, tmp);
+      const pat = readFileSync(join(dir, "kernel", "core_pattern"), "latin1").trim();
+      const lim = readFileSync(join(dir, "kernel", "core_pipe_limit"), "latin1").trim();
+      if (withCrashd) assert(pat === `|${u}/mods/crashd %p %s %c` && lim === "4", `${pat} / ${lim}`);
+      else assert(pat === "core" && lim === "0", `without crashd the stock settings stay: ${pat} / ${lim}`);
+    }
+    // set before the agent and the DHCP server start, so their crashes are caught too
+    const p = PATCH_PRE.join("\n");
+    assert(p.indexOf("crashd %p %s %c") < p.indexOf("$VD/agent </dev/null"), "crashd must be set up before the programs start");
+  });
   await test("webcam start script: crash sets the safeguard, a stop by signal doesn't (simulated)", () => {
     const script = text(fromBase64(PAYLOAD_FILES.find((f) => f.name === "uvc_start.sh")!.b64));
     for (const [rc, flagged] of [[139, true], [1, true], [143, false]] as const) {
@@ -549,7 +569,11 @@ if (stock) {
       mkdirSync(join(dir, "ram"), { recursive: true });
       writeFileSync(join(dir, "ring"), "");
       writeFileSync(join(dir, "ram", "state"), "boot=5\n");
-      writeFileSync(join(dir, "mods", "uvc_stream"), `#!/bin/sh\necho "uvc_stream: connect"\nexit ${rc}\n`, { mode: 0o755 });
+      // a stale report of an earlier run must not be used; on a crash (139) the streamer writes a new one
+      writeFileSync(join(dir, "ram", "crash_uvc_stream.txt"), "pc=stale+0x1\n");
+      const report =
+        rc === 139 ? `printf 'pc=uvc_stream+0x1234\\n--- crash report (AArch64) ---\\nsignal 11\\n--- end of crash report ---\\n' >${u}/ram/crash_uvc_stream.txt\n` : "";
+      writeFileSync(join(dir, "mods", "uvc_stream"), `#!/bin/sh\necho "uvc_stream: connect"\n${report}exit ${rc}\n`, { mode: 0o755 });
       const sc = script.replace("VD=/usrdata/fpv/mods", `VD=${u}/mods`).replace("VL=/tmp/mods", `VL=${u}/ram`).replaceAll("/dev/shm/vo_tap_h264", `${u}/ring`);
       writeFileSync(join(dir, "start.sh"), sc);
       sh(`sh ${u}/start.sh`, tmp);
@@ -559,7 +583,10 @@ if (stock) {
       if (flagged) {
         const f = parseFault(readFileSync(join(dir, "mods", "uvc_fault.txt"), "latin1"))!;
         assert(f.state === "disabled" && f.rc === String(rc) && f.boot === "5" && f.details.includes("uvc_stream: connect"), JSON.stringify(f));
-        assert(readFileSync(join(dir, "mods", "events.log"), "latin1").startsWith(`boot 5: webcam streamer exited (rc=${rc})`), "event");
+        const pc = rc === 139 ? "uvc_stream+0x1234" : undefined;
+        assert(f.pc === pc && f.details.includes("--- crash report") === (rc === 139) && !f.details.includes("stale"), `rc ${rc}: report ${JSON.stringify(f)}`);
+        const ev = readFileSync(join(dir, "mods", "events.log"), "latin1");
+        assert(ev.startsWith(`boot 5: webcam streamer exited (rc=${rc}${pc ? `, pc ${pc}` : ""})`), `event: ${ev}`);
       }
     }
   });

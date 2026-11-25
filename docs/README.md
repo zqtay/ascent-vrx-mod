@@ -19,6 +19,7 @@ The docs are in two folders:
 | Web app: Patch, Restore, USB mode, Status, Live | ✅ Tested on the VRX (2026-11-24/25), including Restore → Patch ([webapp/](../webapp/README.md)) |
 | Webcam crash safeguard | ✅ Tested on the VRX: after a streamer crash the next boot skips the webcam so serial and network stay reachable; Re-enable brings it back |
 | Frame-tap crash safeguard | 🔧 Built, not yet tested on the VRX: after a crash of the video app with the frame tap loaded, the next boots run it as stock until re-enabled ([frame-tap.md](mods/frame-tap.md#crash-safeguard)) |
+| Crash collector `crashd` | 🔧 Tested on the VRX from `/tmp` with a test program (reports, stock core files, the frame-tap flag); not yet installed by a Patch ([crash-reports.md](mods/crash-reports.md)) |
 | Shell on the VRX | ✅ The agent's terminal (web app Live tab, `vrx_http.py term`), key-protected; telnet only as emergency access |
 | Phone via RTSP over RNDIS | ❌ The test phone has no RNDIS host support |
 | Load measurements | ✅ Worst case (DVR + webcam) about 48% CPU, display kept 60 fps; RTSP through the agent still to measure |
@@ -43,6 +44,7 @@ The docs are in two folders:
 | [agent.md](mods/agent.md) | The agent: serial status, the key-protected HTTP/WebSocket API (Live tab), RTSP, measurements, the `vrx_http.py` client |
 | [frame-tap.md](mods/frame-tap.md) | How the mod gets the video: `vo_tap.so` takes over the video app's display call, the stock and modded paths, the encoder thread, the ring buffer, cost and risks |
 | [webcam.md](mods/webcam.md) | The USB webcam: architecture, files, crash safeguard and its test, host compatibility |
+| [crash-reports.md](mods/crash-reports.md) | The crash collector `crashd`: crash reports (registers, backtrace, stack) for the mod's programs and the frame tap instead of core dumps in flash, stock core files for the rest, and how to read a report on the PC |
 | [performance.md](mods/performance.md) | CPU, codec, USB and temperature measurements |
 | [phone-streaming.md](mods/phone-streaming.md) | The RTSP-over-RNDIS attempt on an Android phone and the DHCP server |
 | [manual-install.md](mods/manual-install.md) | History: the telnet shell, the RTSP launcher and the hand-installed webcam, before the web app |

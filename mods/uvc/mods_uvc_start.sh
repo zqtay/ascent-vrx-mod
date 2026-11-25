@@ -14,12 +14,13 @@ VL=/tmp/mods
 L=$VL/uvc.log
 mkdir -p $VL
 exec >>"$L" 2>&1
-# no core dumps (the stock init allows them, written to the working folder in flash): a crash of
-# the streamer is reported by the safeguard below instead
-ulimit -c 0
 up() { cut -d' ' -f1 /proc/uptime; }
 log() { echo "[$(up)] uvc_start: $*"; }
 BOOT=$(sed -n 's/^boot=//p' $VL/state 2>/dev/null)
+# uvc_stream's crash report (registers, code addresses, stack): written by the mod's crash collector
+# crashd before the crashed streamer ends (the kernel waits for crashd), so it is there when we read it
+CR=$VL/crash_uvc_stream.txt
+rm -f $CR
 STOP=0
 trap 'STOP=1' TERM INT HUP
 
@@ -42,14 +43,17 @@ if [ $STOP = 1 ] || [ $RC -eq 143 ] || [ $RC -eq 129 ] || [ $RC -eq 130 ]; then
 fi
 
 log "streamer exited (rc=$RC): USB stays down until the next power-cycle. Webcam disabled by the safeguard."
+PC=$(sed -n 's/^pc=//p' $CR 2>/dev/null | head -n 1)
 {
     echo disabled
     echo "boot=$BOOT"
     echo "rc=$RC"
     echo "uptime=$(up)"
+    [ -n "$PC" ] && echo "pc=$PC"
     echo "# The webcam streamer exited, which takes all of USB down until a power-cycle."
     echo "# The boot hook skips the webcam while the first line is \"disabled\"."
     echo "# Re-enable it in the Ascent VRX USB Mod app (Status tab), or patch again."
+    [ -f $CR ] && grep -v '^pc=' $CR
     echo "# --- last lines of /tmp/mods/uvc.log ---"
     tail -n 30 "$L"
     echo "# --- last lines of /tmp/mods/vo_tap.log ---"
@@ -57,5 +61,5 @@ log "streamer exited (rc=$RC): USB stays down until the next power-cycle. Webcam
 } >$VD/uvc_fault.tmp
 # written in full first, then renamed: the hook never sees a half-written flag
 mv -f $VD/uvc_fault.tmp $VD/uvc_fault.txt
-echo "boot $BOOT: webcam streamer exited (rc=$RC) at $(up) s; webcam disabled by the safeguard" >>$VD/events.log
+echo "boot $BOOT: webcam streamer exited (rc=$RC${PC:+, pc $PC}) at $(up) s; webcam disabled by the safeguard" >>$VD/events.log
 sync

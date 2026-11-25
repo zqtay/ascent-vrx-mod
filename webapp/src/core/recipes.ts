@@ -32,7 +32,7 @@ export const USB_MODE_FILE = `${MOD_DIR}/usb_mode.txt`;
 /** Webcam crash safeguard: first line "disabled" = the boot hook skips the webcam. Written by the webcam start script. */
 export const UVC_FAULT_FILE = `${MOD_DIR}/uvc_fault.txt`;
 /** Frame-tap crash safeguard: first line "disabled" = the boot hook starts ar_ldy_gnd without vo_tap.so (as USB mode off).
- * Written by vo_tap.so's crash handler when ar_ldy_gnd crashes while it is loaded. */
+ * Written by the crash collector crashd when ar_ldy_gnd crashes while vo_tap.so is loaded. */
 export const TAP_FAULT_FILE = `${MOD_DIR}/vo_tap_fault.txt`;
 /** Persistent event log of the mod (one line per boot, installs, webcam crashes), kept under 16 KB. */
 export const EVENTS_LOG = `${MOD_DIR}/events.log`;
@@ -106,18 +106,19 @@ export function patchBootActions(): BootActions {
     nextBoot: [
       `Creates the folder ${MOD_DIR} if needed, and moves an older install into it (the folder vrxmod, or vrxmod_* files).`,
       `Checks the manifest. If every file arrived complete, moves the ${PAYLOAD_FILES.length} uploaded files into the folder; otherwise discards them and keeps the current version.`,
-      "Makes agent, dhcpd and uvc_stream executable.",
+      "Makes agent, dhcpd, uvc_stream and crashd executable.",
       "After an install: clears both crash safeguards (webcam and frame tap), so they get another chance.",
       "Deletes the manifest and any leftover uploads.",
       `Deletes leftovers of the manual development install, if present (${OLD_INSTALL}).`,
     ],
     everyBoot: [
       `Writes logs to ${RAM_LOGS} (RAM), plus one line per boot to mods/events.log (internal flash, kept under 16 KB).`,
+      "Hands crash dumps to the mod's crash collector (crashd): a crash of one of the mod's programs, or of the video app with the frame tap loaded, gives a short crash report in mods/crash/ instead of a core dump in flash; every other program's crash still gives its stock core file.",
       "Starts the agent (status over the serial port; network server with RTSP and the Live tab) and the DHCP server on the USB network.",
       "Reads the USB mode setting (default: Webcam + network video).",
       "Skips the webcam if its crash safeguard disabled it (Webcam + network video then runs as Network video only).",
       "Runs as Off (no frame tap, the video app as stock) if the frame-tap safeguard disabled it after a crash of the video app.",
-      "Loads the frame tap (vo_tap.so: passes each displayed frame on and encodes a copy) into the Caddx video app (ar_ldy_gnd), unless the USB mode is Off. If the video app crashes while it is loaded, it writes mods/vo_tap_fault.txt so the next boot runs without it.",
+      "Loads the frame tap (vo_tap.so: passes each displayed frame on and encodes a copy) into the Caddx video app (ar_ldy_gnd), unless the USB mode is Off. If the video app crashes while it is loaded, the crash collector writes mods/vo_tap_fault.txt so the next boot runs without it.",
       "Starts the webcam streamer (Webcam + network video only). If the streamer ever exits, it writes mods/uvc_fault.txt so the next boot skips the webcam.",
     ],
   };
@@ -217,7 +218,7 @@ export const HOOK_INSTALL = [
   "# settings from the app (USB mode, webcam re-enable): uploaded next to the folder, moved in now",
   "# (vrxmod_set_*: the name used by older versions of the app; mods_set_* comes second, so it wins)",
   'for f in $VM/vrxmod_set_* $VM/mods_set_*; do [ -f "$f" ] || continue; VM_N=${f#$VM/vrxmod_set_}; VM_N=${VM_N#$VM/mods_set_}; mv -f "$f" "$VD/$VM_N" && mods_log "new setting: $VM_N"; done',
-  "for f in $VD/agent $VD/dhcpd $VD/uvc_stream; do [ -f $f ] && [ ! -x $f ] && chmod 755 $f; done",
+  "for f in $VD/agent $VD/dhcpd $VD/uvc_stream $VD/crashd; do if [ -f $f ] && [ ! -x $f ]; then chmod 755 $f; fi; done",
 ];
 
 /** USB mode and the two crash safeguards: sets USB_MODE (the setting), USB_RUN (what runs this boot), VM_FAULT and VM_TAP. */
@@ -253,15 +254,24 @@ export const HOOK_MODE = [
   "fi",
 ];
 
+/** Crash collector: the kernel hands every crash dump to crashd (kernel settings in RAM, stock again without the mod). */
+export const HOOK_CRASH = [
+  "# crashes: the kernel streams every crash dump to the mod's crash collector crashd, which writes a report for the",
+  "# mod's programs (and the frame-tap flag for ar_ldy_gnd with vo_tap.so) and the stock core file for all others.",
+  "# Both settings live in RAM: \"core\" and 0 again at every power-on, so without the mod nothing changes.",
+  "VK=/proc/sys/kernel",
+  'if [ -x $VD/crashd ]; then echo 4 >$VK/core_pipe_limit && echo "|$VD/crashd %p %s %c" >$VK/core_pattern && mods_log "crash dumps go to crashd"; fi',
+];
+
 export const PATCH_PRE = [
   "# >>> mods: USB output mod (webcam / network video / DHCP). Remove with the Ascent VRX USB Mod app's Restore.",
   "VM=/usrdata/fpv",
   ...HOOK_DIR,
   ...HOOK_LOG,
   ...HOOK_INSTALL,
-  "# the mod's programs write no core dumps: the stock init allows them, and they would land in the flash",
-  "[ -x $VD/agent ] && (ulimit -c 0; exec setsid $VD/agent </dev/null >>$VL/agent.log 2>&1) &",
-  "[ -x $VD/dhcpd ] && (ulimit -c 0; exec $VD/dhcpd usb0 </dev/null >>$VL/dhcpd.log 2>&1) &",
+  ...HOOK_CRASH,
+  "[ -x $VD/agent ] && setsid $VD/agent </dev/null >>$VL/agent.log 2>&1 &",
+  "[ -x $VD/dhcpd ] && $VD/dhcpd usb0 </dev/null >>$VL/dhcpd.log 2>&1 &",
   ...HOOK_MODE,
   "# the frame tap with its video encoder (webcam, RTSP and Live video read it): idle until someone watches",
   'PRE=""',
@@ -401,6 +411,8 @@ export const RUNTIME_FILES: FileChange[] = [
   { label: "Event log: one line per boot, installs and crashes (kept under 16 KB)", path: EVENTS_LOG, kind: "runtime" },
   { label: "Webcam safeguard flag: only after a webcam crash", path: UVC_FAULT_FILE, kind: "runtime" },
   { label: "Frame-tap safeguard flag: only after a crash of the video app while the frame tap was loaded", path: TAP_FAULT_FILE, kind: "runtime" },
+  { label: "Crash reports of the crash collector: the latest per program, only after a crash (about 4 KB each)", path: `${MOD_DIR}/crash/*.txt`, kind: "runtime" },
+  { label: "Crash dump settings of the kernel, set at every boot to hand dumps to crashd (RAM: stock again at power-on without the mod)", path: "/proc/sys/kernel/core_pattern, core_pipe_limit", kind: "runtime" },
   { label: "Logs of the boot hook, agent (with RTSP), webcam, encoder and DHCP, in RAM (gone at power-off; each kept under 96 KB)", path: `${RAM_LOGS}/*.log`, kind: "runtime" },
   { label: "Access token of the network server, new at every boot (RAM)", path: `${RAM_LOGS}/token`, kind: "runtime" },
 ];

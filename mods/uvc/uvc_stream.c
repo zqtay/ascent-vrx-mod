@@ -12,6 +12,9 @@
  * Artosyn f_uvc notes: USB connects only once this program opens the video node and never
  * reconnects after it closes (reboot needed); BULK mode, so streaming starts on COMMIT (no
  * STREAMON event); dwMaxPayloadTransferSize must equal configfs streaming_maxpayload.
+ *
+ * A crash is reported by the mod's crash collector crashd (mods/crashd), which the kernel runs for
+ * every crash; uvc_start.sh copies its report into the webcam's safeguard flag.
  */
 #include <dirent.h>
 #include <errno.h>
