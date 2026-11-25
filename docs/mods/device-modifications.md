@@ -45,6 +45,7 @@ No other Caddx file is written, by Patch or by Restore.
 |---|---|---|
 | `/usrdata/fpv/mods/events.log` | Every boot (one line), installs, webcam crashes | Persistent event log. The boot hook cuts it to the last 100 lines once it passes 16 KB. The boot number is taken from its last `boot N` line |
 | `/usrdata/fpv/mods/uvc_fault.txt` | Only after a webcam crash | Crash safeguard flag: `disabled` plus details. While it says `disabled`, the hook skips the webcam. The web app's **Re-enable webcam** uploads `mods_set_uvc_fault.txt` with `cleared`; the hook moves it in and then deletes it. An install deletes it too |
+| `/usrdata/fpv/mods/vo_tap_fault.txt` | Only after a crash of `ar_ldy_gnd` while the frame tap was loaded | Frame-tap safeguard flag: `disabled` plus the signal, where it happened, uptime and address, written by `vo_tap.so`'s crash handler. While it says `disabled`, the hook runs as USB mode Off (no preload; the video app as stock). The web app's **Re-enable video output** uploads `mods_set_vo_tap_fault.txt` with `cleared`; the hook moves it in and then deletes it. An install deletes it too ([frame-tap.md](frame-tap.md#crash-safeguard)) |
 
 **RAM only** (gone at every power-off):
 - `/tmp/mods/`:
@@ -64,6 +65,7 @@ No other Caddx file is written, by Patch or by Restore.
 | USB mode | `/usrdata/fpv/mods_set_usb_mode.txt` only | The hook moves it to `mods/usb_mode.txt` and reads it |
 | Status | `/tmp/mods_req` (RAM) only | Nothing: the agent answers right away |
 | Re-enable webcam | `/usrdata/fpv/mods_set_uvc_fault.txt` (`cleared`) | The hook moves it over the flag, deletes it and starts the webcam again |
+| Re-enable video output | `/usrdata/fpv/mods_set_vo_tap_fault.txt` (`cleared`) | The hook moves it over the frame-tap flag, deletes it and loads the frame tap again |
 | Live tab | Nothing (talks to the agent over the network; the terminal can of course change anything as root) | – |
 
 **Complete reset:** flash the stock Caddx firmware with the official tool or method. The image contains the full `usr_data` partition, which overwrites every modification.

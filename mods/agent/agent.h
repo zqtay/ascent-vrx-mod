@@ -128,7 +128,7 @@ void status_build(buf_t *out);
 
 /* Builds the reply payload for "status" or "dump": a sequence of
  *   "@file <name> <bytes sent> <file size>\n<bytes>\n"  or  "@missing <name>\n"
- * sections. The first is "status"; "status" adds the safeguard flag and the USB mode setting,
+ * sections. The first is "status"; "status" adds the two safeguard flags and the USB mode setting,
  * "dump" also the event log and every RAM log (newest 64 KB of each). */
 void reply_build(const char *cmd, buf_t *out);
 

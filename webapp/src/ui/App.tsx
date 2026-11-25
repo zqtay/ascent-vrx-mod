@@ -83,6 +83,8 @@ export default function App() {
         setAgent({ reply, error: null, noAgent: false, loading: false });
         const s = reply.status;
         addLog(`Status: mod installed, boot ${s.boot ?? "?"}, USB mode ${s.usb_mode ?? "?"}${s.usb_mode_run !== s.usb_mode ? ` (running as ${s.usb_mode_run})` : ""}.`);
+        if (reply.tapFault?.state === "disabled")
+          addLog("The video app crashed while the frame tap was loaded; the frame-tap safeguard has turned video output off. See the Status tab.", "warn");
         if (reply.fault?.state === "disabled") addLog("The webcam crash safeguard has disabled the webcam. See the Status tab.", "warn");
       } catch (e) {
         const noAgent = e instanceof NoAgentError;
@@ -190,6 +192,7 @@ export default function App() {
   const canWrite = !!transport && versionOk && !busy && !agent.loading && run?.phase !== "settling";
   const canQuery = !!transport && versionOk && !busy && !agent.loading;
   const webcamFault = agent.reply?.fault?.state === "disabled";
+  const tapFault = agent.reply?.tapFault?.state === "disabled";
   // why writing is disabled, shown next to the action button (nothing while an upload runs)
   const blocked = !transport ? "Connect the VRX first." : !versionOk ? `Needs a VRX with firmware ${SUPPORTED_VERSION}.` : null;
 
@@ -219,6 +222,16 @@ export default function App() {
             <FirmwareCard notNeeded={tab === "mode" || tab === "status" || tab === "live"} firmware={firmware} error={fwError} loading={fwLoading} busy={busy} onPick={pickFirmware} />
           </div>
 
+          {tapFault && tab !== "status" && (
+            <div className="notice row">
+              <span>
+                <b>Video output off after a crash of the video app.</b> The VRX now starts it without the frame tap, as stock.
+              </span>
+              <button className="link" onClick={() => setTab("status")} disabled={busy}>
+                Details → Status
+              </button>
+            </div>
+          )}
           {webcamFault && tab !== "status" && (
             <div className="notice row">
               <span>
@@ -242,7 +255,7 @@ export default function App() {
             ).map(([id, label]) => (
               <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? "tab active" : "tab"} onClick={() => setTab(id)} disabled={busy}>
                 {label}
-                {id === "status" && webcamFault && <span className="tab-dot" aria-label="webcam disabled" />}
+                {id === "status" && (webcamFault || tapFault) && <span className="tab-dot" aria-label="safeguard active" />}
               </button>
             ))}
           </nav>

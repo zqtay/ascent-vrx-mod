@@ -31,6 +31,9 @@ export const MOD_DIR = `${FPV}/mods`;
 export const USB_MODE_FILE = `${MOD_DIR}/usb_mode.txt`;
 /** Webcam crash safeguard: first line "disabled" = the boot hook skips the webcam. Written by the webcam start script. */
 export const UVC_FAULT_FILE = `${MOD_DIR}/uvc_fault.txt`;
+/** Frame-tap crash safeguard: first line "disabled" = the boot hook starts ar_ldy_gnd without vo_tap.so (as USB mode off).
+ * Written by vo_tap.so's crash handler when ar_ldy_gnd crashes while it is loaded. */
+export const TAP_FAULT_FILE = `${MOD_DIR}/vo_tap_fault.txt`;
 /** Persistent event log of the mod (one line per boot, installs, webcam crashes), kept under 16 KB. */
 export const EVENTS_LOG = `${MOD_DIR}/events.log`;
 /** Upload names in /usrdata/fpv: payload (installed with a complete manifest) and settings (moved in at every boot). */
@@ -104,7 +107,7 @@ export function patchBootActions(): BootActions {
       `Creates the folder ${MOD_DIR} if needed, and moves an older install into it (the folder vrxmod, or vrxmod_* files).`,
       `Checks the manifest. If every file arrived complete, moves the ${PAYLOAD_FILES.length} uploaded files into the folder; otherwise discards them and keeps the current version.`,
       "Makes agent, dhcpd and uvc_stream executable.",
-      "After an install: clears the webcam crash safeguard, so the webcam gets another chance.",
+      "After an install: clears both crash safeguards (webcam and frame tap), so they get another chance.",
       "Deletes the manifest and any leftover uploads.",
       `Deletes leftovers of the manual development install, if present (${OLD_INSTALL}).`,
     ],
@@ -112,8 +115,9 @@ export function patchBootActions(): BootActions {
       `Writes logs to ${RAM_LOGS} (RAM), plus one line per boot to mods/events.log (internal flash, kept under 16 KB).`,
       "Starts the agent (status over the serial port; network server with RTSP and the Live tab) and the DHCP server on the USB network.",
       "Reads the USB mode setting (default: Webcam + network video).",
-      "Skips the webcam if the crash safeguard disabled it (Webcam + network video then runs as Network video only).",
-      "Loads the frame tap (vo_tap.so: passes each displayed frame on and encodes a copy) into the Caddx video app (ar_ldy_gnd), unless the USB mode is Off.",
+      "Skips the webcam if its crash safeguard disabled it (Webcam + network video then runs as Network video only).",
+      "Runs as Off (no frame tap, the video app as stock) if the frame-tap safeguard disabled it after a crash of the video app.",
+      "Loads the frame tap (vo_tap.so: passes each displayed frame on and encodes a copy) into the Caddx video app (ar_ldy_gnd), unless the USB mode is Off. If the video app crashes while it is loaded, it writes mods/vo_tap_fault.txt so the next boot runs without it.",
       "Starts the webcam streamer (Webcam + network video only). If the streamer ever exits, it writes mods/uvc_fault.txt so the next boot skips the webcam.",
     ],
   };
@@ -122,7 +126,7 @@ export function patchBootActions(): BootActions {
 export const RESTORE_BOOT_ACTIONS: BootActions = {
   nextBoot: [
     "Moves the stock copy over fpv_gnd_run.sh, so the cleanup runs only once.",
-    `Deletes the folder ${MOD_DIR} (including the USB mode setting, the event log and the safeguard flag), any mods_* or vrxmod_* files left in ${FPV} (older installs and uploads), and leftovers of the manual development install.`,
+    `Deletes the folder ${MOD_DIR} (including the USB mode setting, the event log and the safeguard flags), any mods_* or vrxmod_* files left in ${FPV} (older installs and uploads), and leftovers of the manual development install.`,
   ],
   everyBoot: ["Nothing: fpv_gnd_run.sh is stock again."],
 };
@@ -197,10 +201,10 @@ export const HOOK_INSTALL = [
   'VM_X=; [ -f $VM/mods_staged.lst ] && VM_X=1; for f in $VM/mods_new_*; do [ -f "$f" ] && VM_X=1; done',
   "if mods_staged_ok; then",
   '    for f in $VM/mods_new_*; do [ -f "$f" ] && mv -f "$f" "$VD/${f#$VM/mods_new_}"; done',
-  "    rm -f $VD/uvc_fault.txt  # new files: the webcam gets another chance",
+  "    rm -f $VD/uvc_fault.txt $VD/vo_tap_fault.txt  # new files: the webcam and the frame tap get another chance",
   "    sync",
-  '    mods_log "installed the uploaded files; webcam safeguard reset"',
-  '    echo "boot $VM_BOOT: installed the uploaded files; webcam safeguard reset" >>$VE',
+  '    mods_log "installed the uploaded files; safeguards reset"',
+  '    echo "boot $VM_BOOT: installed the uploaded files; safeguards reset" >>$VE',
   'elif [ -n "$VM_X" ]; then',
   '    mods_log "discarded an incomplete upload; the installed files are kept"',
   '    echo "boot $VM_BOOT: discarded an incomplete upload" >>$VE',
@@ -209,13 +213,14 @@ export const HOOK_INSTALL = [
   "# the frame tap was called h264.so until 2026-11-25: keep the newer vo_tap.so, else rename the old one",
   "if [ -f $VD/h264.so ]; then if [ -f $VD/vo_tap.so ]; then rm -f $VD/h264.so; else mv -f $VD/h264.so $VD/vo_tap.so; fi; fi",
   "rm -f $VM/vrxmod_new_* $VM/vrxmod_staged.lst  # uploads under the names of older versions",
+  "rm -f $VD/vo_tap_fault.tmp  # half of a frame-tap flag (power lost while writing it)",
   "# settings from the app (USB mode, webcam re-enable): uploaded next to the folder, moved in now",
   "# (vrxmod_set_*: the name used by older versions of the app; mods_set_* comes second, so it wins)",
   'for f in $VM/vrxmod_set_* $VM/mods_set_*; do [ -f "$f" ] || continue; VM_N=${f#$VM/vrxmod_set_}; VM_N=${VM_N#$VM/mods_set_}; mv -f "$f" "$VD/$VM_N" && mods_log "new setting: $VM_N"; done',
   "for f in $VD/agent $VD/dhcpd $VD/uvc_stream; do [ -f $f ] && [ ! -x $f ] && chmod 755 $f; done",
 ];
 
-/** USB mode and the webcam crash safeguard: sets USB_MODE (the setting) and USB_RUN (what runs this boot). */
+/** USB mode and the two crash safeguards: sets USB_MODE (the setting), USB_RUN (what runs this boot), VM_FAULT and VM_TAP. */
 export const HOOK_MODE = [
   "USB_MODE=both",
   "if [ -f $VD/usb_mode.txt ]; then",
@@ -235,6 +240,17 @@ export const HOOK_MODE = [
   '    [ "$USB_MODE" = both ] && USB_RUN=rtsp',
   '    mods_log "webcam skipped: disabled by the crash safeguard (uvc_fault.txt)"',
   "fi",
+  '# frame-tap crash safeguard: vo_tap.so writes "disabled" when ar_ldy_gnd crashes while it is loaded (the goggle',
+  '# video is then gone until a power-cycle). Run as off (no preload: ar_ldy_gnd as stock) until the app re-enables it.',
+  "VM_TAP=none",
+  "if [ -f $VD/vo_tap_fault.txt ]; then",
+  '    if [ "$(head -n 1 $VD/vo_tap_fault.txt)" = disabled ]; then VM_TAP=disabled',
+  '    else rm -f $VD/vo_tap_fault.txt; mods_log "frame tap re-enabled by the app"; echo "boot $VM_BOOT: frame tap re-enabled by the app" >>$VE; fi',
+  "fi",
+  "if [ $VM_TAP = disabled ]; then",
+  "    USB_RUN=off",
+  '    mods_log "video skipped: frame tap disabled by the crash safeguard (vo_tap_fault.txt)"',
+  "fi",
 ];
 
 export const PATCH_PRE = [
@@ -249,8 +265,8 @@ export const PATCH_PRE = [
   "# the frame tap with its video encoder (webcam, RTSP and Live video read it): idle until someone watches",
   'PRE=""',
   'case "$USB_RUN" in both|rtsp) [ -f $VD/vo_tap.so ] && PRE="$VD/vo_tap.so" ;; esac',
-  String.raw`printf 'boot=%s\nusb_mode=%s\nusb_mode_run=%s\nuvc_fault=%s\npreload=%s\n' "$VM_BOOT" "$USB_MODE" "$USB_RUN" "$VM_FAULT" "$PRE" >$VL/state`,
-  'echo "boot $VM_BOOT mode=$USB_MODE run=$USB_RUN webcam_fault=$VM_FAULT" >>$VE',
+  String.raw`printf 'boot=%s\nusb_mode=%s\nusb_mode_run=%s\nuvc_fault=%s\ntap_fault=%s\npreload=%s\n' "$VM_BOOT" "$USB_MODE" "$USB_RUN" "$VM_FAULT" "$VM_TAP" "$PRE" >$VL/state`,
+  'echo "boot $VM_BOOT mode=$USB_MODE run=$USB_RUN webcam_fault=$VM_FAULT tap_fault=$VM_TAP" >>$VE',
   'mods_log "usb_mode=$USB_MODE running=$USB_RUN LD_PRELOAD=$PRE"',
   'if [ -n "$PRE" ]; then export LD_PRELOAD="$PRE"; fi',
   "# <<< mods",
@@ -381,8 +397,9 @@ export const restoreOverview = (): FileChange[] => RESTORE_FILES;
 
 /** Files the installed mod creates on the VRX while it runs (not uploaded by the app). */
 export const RUNTIME_FILES: FileChange[] = [
-  { label: "Event log: one line per boot, installs and webcam crashes (kept under 16 KB)", path: EVENTS_LOG, kind: "runtime" },
+  { label: "Event log: one line per boot, installs and crashes (kept under 16 KB)", path: EVENTS_LOG, kind: "runtime" },
   { label: "Webcam safeguard flag: only after a webcam crash", path: UVC_FAULT_FILE, kind: "runtime" },
+  { label: "Frame-tap safeguard flag: only after a crash of the video app while the frame tap was loaded", path: TAP_FAULT_FILE, kind: "runtime" },
   { label: "Logs of the boot hook, agent (with RTSP), webcam, encoder and DHCP, in RAM (gone at power-off; each kept under 96 KB)", path: `${RAM_LOGS}/*.log`, kind: "runtime" },
   { label: "Access token of the network server, new at every boot (RAM)", path: `${RAM_LOGS}/token`, kind: "runtime" },
 ];
@@ -398,14 +415,29 @@ export function reenableWebcamStep(): WriteStep {
   };
 }
 
+/** Overwrites the frame-tap safeguard flag with "cleared": the boot hook deletes it and loads the frame tap again. */
+export function reenableTapStep(): WriteStep {
+  return {
+    label: "Frame-tap safeguard: cleared (deleted at the next power-on)",
+    path: `${SETTING_PREFIX}vo_tap_fault.txt`,
+    installAs: TAP_FAULT_FILE,
+    kind: "temp",
+    data: textToBytes("cleared\n# Written by the Ascent VRX USB Mod app (Re-enable video output). The boot hook deletes this file at the next power-on and loads the frame tap again.\n"),
+  };
+}
+
 /** What the Status tab writes, for the guide. */
 export const statusOverview = (): FileChange[] => [
   { label: "Status request (RAM): deleted by the agent when it answers, gone at power-off anyway", path: AGENT_REQUEST, kind: "temp" },
   { ...sized(reenableWebcamStep()), label: "Re-enable webcam only: replaces the safeguard flag with “cleared”, which is deleted at the next power-on" },
+  { ...sized(reenableTapStep()), label: "Re-enable video output only: replaces the frame-tap safeguard flag with “cleared”, deleted at the next power-on" },
 ];
 
 export const STATUS_BOOT_ACTIONS: BootActions = {
-  nextBoot: ["After Re-enable webcam: deletes the flag and starts the webcam again (in Webcam + network video)."],
+  nextBoot: [
+    "After Re-enable webcam: deletes the flag and starts the webcam again (in Webcam + network video).",
+    "After Re-enable video output: deletes the flag and loads the frame tap into the video app again (USB mode as set).",
+  ],
   everyBoot: ["Nothing extra: the agent runs as part of the patch."],
 };
 

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { AgentReply } from "../core/agent";
-import { MOD_DIR, RAM_LOGS, reenableWebcamStep, usbModeTitle, type WriteStep } from "../core/recipes";
+import { MOD_DIR, RAM_LOGS, reenableTapStep, reenableWebcamStep, usbModeTitle, type WriteStep } from "../core/recipes";
 
 export interface AgentState {
   reply: AgentReply | null;
@@ -32,6 +32,7 @@ const LOGS: [string, string][] = [
   ["dhcpd.log", "DHCP server"],
   ["events.log", "Event log in flash: every boot, installs, crashes"],
   ["uvc_fault.txt", "Webcam safeguard flag"],
+  ["vo_tap_fault.txt", "Frame-tap safeguard flag"],
   ["usb_mode.txt", "USB mode setting"],
 ];
 
@@ -50,6 +51,7 @@ export function StatusPanel({ agent, connected, canQuery, canWrite, blocked, onQ
   const { reply } = agent;
   const s = reply?.status ?? {};
   const fault = reply?.fault ?? null;
+  const tap = reply?.tapFault ?? null;
   const hasLogs = !!reply && reply.files.has("boot.log");
   const file = reply?.files.get(log);
 
@@ -80,6 +82,40 @@ export function StatusPanel({ agent, connected, canQuery, canWrite, blocked, onQ
       </div>
 
       {agent.error && <p className={agent.noAgent ? "notice" : "banner"}>{agent.error}</p>}
+
+      {tap?.state === "disabled" && (
+        <div className="fault">
+          <b>Video output off: the video app crashed while the frame tap was loaded</b>
+          <p>
+            The Caddx video app (ar_ldy_gnd) crashed{tap.sig ? ` (signal ${tap.sig})` : ""}
+            {tap.boot ? ` on boot ${tap.boot}` : ""}
+            {tap.uptime ? `, ${uptimeText(tap.uptime)} after power-on` : ""}, which stopped the goggle video until a power-cycle. The VRX now starts
+            it without the frame tap (vo_tap.so), exactly as stock, so the USB mode runs as Off: no webcam, RTSP or Live video.
+            {tap.where ? ` Where: ${tap.where}.` : ""}
+          </p>
+          <p className="small muted">
+            Save the logs first if you want to report it. Re-enabling loads the frame tap again at the next power-on; if the video app crashes
+            again, the safeguard turns it off again. Patching again also re-enables it.
+          </p>
+          <div>
+            <button
+              className="primary"
+              disabled={!canWrite}
+              onClick={() => onRun("Re-enable video output", [reenableTapStep()], "Power-cycle the VRX to load the frame tap again.")}
+            >
+              Re-enable video output
+            </button>
+            {!canWrite && blocked && <span className="muted small hint">{blocked}</span>}
+          </div>
+          {tap.details && (
+            <details className="plan">
+              <summary>Details saved at the crash</summary>
+              <pre className="logtext">{[tap.addr ? `addr=${tap.addr}` : "", tap.details].filter(Boolean).join("\n")}</pre>
+            </details>
+          )}
+        </div>
+      )}
+      {tap?.state === "cleared" && <p className="notice">Video output re-enabled: the frame tap loads again at the next power-on.</p>}
 
       {fault?.state === "disabled" && (
         <div className="fault">
@@ -123,7 +159,12 @@ export function StatusPanel({ agent, connected, canQuery, canWrite, blocked, onQ
           <dt>USB mode</dt>
           <dd>
             {modeTitle(s.usb_mode)}
-            {s.usb_mode_run && s.usb_mode_run !== s.usb_mode && <span className="bad"> · running as {modeTitle(s.usb_mode_run)} (safeguard)</span>}
+            {s.usb_mode_run && s.usb_mode_run !== s.usb_mode && (
+              <span className="bad">
+                {" "}
+                · running as {modeTitle(s.usb_mode_run)} ({s.tap_fault === "disabled" ? "frame-tap safeguard" : "webcam safeguard"})
+              </span>
+            )}
           </dd>
           <dt>Webcam</dt>
           <dd>

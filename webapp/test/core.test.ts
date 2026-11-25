@@ -8,7 +8,8 @@ import { buildFrame, OtraClient, type Transport } from "../src/core/otra";
 import { loadFirmware } from "../src/core/stock";
 import {
   PATCH_PRE, PATCH_POST, RESTORE_PRE, HOOK_DIR, HOOK_LOG, HOOK_INSTALL, HOOK_MODE, MANIFEST, MOD_DIR, USB_MODE_FILE, UVC_FAULT_FILE, AGENT_REQUEST,
-  manifestFile, patchPlan, restorePlan, patchedGndRun, restoreGndRun, usbModeFile, reenableWebcamStep, type StockScripts,
+  manifestFile, patchPlan, restorePlan, patchedGndRun, restoreGndRun, usbModeFile, reenableTapStep,
+  reenableWebcamStep, type StockScripts,
 } from "../src/core/recipes";
 import { PAYLOAD_FILES } from "../src/core/payload.gen";
 import { crc32, fromBase64 } from "../src/core/bytes";
@@ -221,18 +222,22 @@ await test("webcam fault flag parses", () => {
   assert(f.state === "disabled" && f.boot === "7" && f.rc === "139" && f.uptime === "42.10" && f.details.startsWith("# The webcam"), JSON.stringify(f));
   assert(parseFault(text(reenableWebcamStep().data))!.state === "cleared", "re-enable file");
   assert(parseFault("garbage") === null && parseFault(undefined) === null, "junk");
+  const t = parseFault("disabled\nboot=4\nsig=11\nwhere=vo_tap worker thread\nuptime=95\naddr=0x0\n# ar_ldy_gnd crashed\n")!;
+  assert(t.state === "disabled" && t.sig === "11" && t.where === "vo_tap worker thread" && t.addr === "0x0" && t.uptime === "95", JSON.stringify(t));
+  assert(parseFault(text(reenableTapStep().data))!.state === "cleared", "re-enable frame tap file");
 });
 await test("queryAgent against a fake VRX with an agent", async () => {
   const vrx = new FakeVrx();
   const asked: string[] = [];
   vrx.agent = (cmd) => {
     asked.push(cmd);
-    return agentPayload({ status: "agent=1\nusb_mode=both\nusb_mode_run=rtsp\n", "uvc_fault.txt": "disabled\nboot=2\nrc=1\n", "usb_mode.txt": "both\n", "boot.log": "l".repeat(5000) });
+    return agentPayload({ status: "agent=1\nusb_mode=both\nusb_mode_run=rtsp\n", "uvc_fault.txt": "disabled\nboot=2\nrc=1\n", "vo_tap_fault.txt": "disabled\nboot=2\nsig=6\n", "usb_mode.txt": "both\n", "boot.log": "l".repeat(5000) });
   };
   const c = new OtraClient(vrx);
   const r = await queryAgent(c, vrx, "dump");
   assert(asked.join() === "dump", "command");
   assert(r.status.usb_mode_run === "rtsp" && r.fault?.state === "disabled" && r.fault.boot === "2", JSON.stringify(r.status));
+  assert(r.tapFault?.state === "disabled" && r.tapFault.sig === "6", "frame-tap flag");
   assert(r.files.get("boot.log")!.text.length === 5000, "log");
   // the updater still works afterwards
   await c.putFile("/tmp/x", new Uint8Array([1]));
@@ -492,19 +497,45 @@ if (stock) {
       if (fault) assert(existsSync(join(tmp, `mode${i}`, "mods", "uvc_fault.txt")), "disabled flag must stay");
     });
   });
+  await test("boot hook: the frame-tap safeguard runs the boot as off, without the preload (simulated)", () => {
+    const flag = "disabled\nboot=4\nsig=11\nwhere=vo_tap worker thread\n";
+    const run = (name: string, inDir: Record<string, string>) => {
+      const { dir, u } = prep(name, {}, { "vo_tap.so": "x", ...inDir });
+      sh(PATCH_PRE.join("\n").replace("VM=/usrdata/fpv", `VM=${u}`).replace("VL=/tmp/mods", `VL=${u}/ram`), tmp);
+      return { dir, state: readFileSync(join(dir, "ram", "state"), "latin1"), ev: readFileSync(join(dir, "mods", "events.log"), "latin1") };
+    };
+    for (const mode of ["both", "rtsp"] as const) {
+      const r = run(`tap_${mode}`, { "usb_mode.txt": text(usbModeFile(mode)), "vo_tap_fault.txt": flag });
+      assert(r.state.includes(`usb_mode=${mode}\nusb_mode_run=off\nuvc_fault=none\ntap_fault=disabled\npreload=\n`), `${mode}: ${r.state}`);
+      assert(existsSync(join(r.dir, "mods", "vo_tap_fault.txt")), "the flag must stay");
+      assert(r.ev.trim().endsWith(`mode=${mode} run=off webcam_fault=none tap_fault=disabled`), r.ev);
+    }
+    // both safeguards at once: the frame tap wins (nothing runs)
+    const both = run("tap_both_flags", { "uvc_fault.txt": "disabled\n", "vo_tap_fault.txt": flag });
+    assert(both.state.includes("usb_mode_run=off\nuvc_fault=disabled\ntap_fault=disabled\npreload=\n"), both.state);
+    // re-enabled by the app: the hook deletes the flag, logs it, and loads the frame tap again
+    const re = run("tap_cleared", { "vo_tap_fault.txt": text(reenableTapStep().data), "vo_tap_fault.tmp": "half" });
+    assert(!existsSync(join(re.dir, "mods", "vo_tap_fault.txt")) && !existsSync(join(re.dir, "mods", "vo_tap_fault.tmp")), "flag or half-written flag left");
+    assert(re.state.includes("usb_mode_run=both\nuvc_fault=none\ntap_fault=none\npreload=") && re.ev.includes("frame tap re-enabled by the app"), re.state);
+  });
+  await test("boot hook: an install clears both safeguard flags (simulated)", () => {
+    const r = runHook("hook_reset", { ...staged, "mods_staged.lst": fullList }, { ...installed, "uvc_fault.txt": "disabled\n", "vo_tap_fault.txt": "disabled\nsig=11\n" });
+    assert(r.mod === installedNames, r.mod);
+    assert(r.read("events.log").includes("installed the uploaded files; safeguards reset"), r.read("events.log"));
+  });
   await test("boot hook: preload rule, boot counter, state file and event log trimming (simulated)", () => {
     const { dir, u } = prep("state", {}, { "vo_tap.so": "x", "usb_mode.txt": text(usbModeFile("both")), "uvc_fault.txt": "disabled\n" });
     // the whole PATCH_PRE block, minus the programs (absent here, so not started)
     const pre = PATCH_PRE.join("\n").replace("VM=/usrdata/fpv", `VM=${u}`).replace("VL=/tmp/mods", `VL=${u}/ram`);
     for (let i = 0; i < 3; i++) sh(pre, tmp);
     const state = readFileSync(join(dir, "ram", "state"), "latin1");
-    assert(state === `boot=3\nusb_mode=both\nusb_mode_run=rtsp\nuvc_fault=disabled\npreload=${u}/mods/vo_tap.so\n`, state);
+    assert(state === `boot=3\nusb_mode=both\nusb_mode_run=rtsp\nuvc_fault=disabled\ntap_fault=none\npreload=${u}/mods/vo_tap.so\n`, state);
     const ev = readFileSync(join(dir, "mods", "events.log"), "latin1").trim().split("\n");
-    assert(ev.length === 3 && ev[2] === "boot 3 mode=both run=rtsp webcam_fault=disabled", ev.join(" | "));
+    assert(ev.length === 3 && ev[2] === "boot 3 mode=both run=rtsp webcam_fault=disabled tap_fault=none", ev.join(" | "));
     // Off: no video encoder in ar_ldy_gnd
     writeFileSync(join(dir, "mods", "usb_mode.txt"), usbModeFile("off"));
     sh(pre, tmp);
-    assert(readFileSync(join(dir, "ram", "state"), "latin1").includes("usb_mode_run=off\nuvc_fault=disabled\npreload=\n"), "off must preload nothing");
+    assert(readFileSync(join(dir, "ram", "state"), "latin1").includes("usb_mode_run=off\nuvc_fault=disabled\ntap_fault=none\npreload=\n"), "off must preload nothing");
     // over 16 KB: cut to the last 100 lines, and the boot number continues
     writeFileSync(join(dir, "mods", "events.log"), Array.from({ length: 400 }, (_, i) => `boot ${i + 1} mode=both run=both webcam_fault=none padding-padding-padding`).join("\n") + "\n");
     sh(pre, tmp);

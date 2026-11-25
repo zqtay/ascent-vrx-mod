@@ -4,7 +4,7 @@ An offline React app for the Caddx **Ascent VRX** (the base model, not the Ascen
 - **Patch** the VRX: live video over USB (webcam, RTSP, DHCP) and a network server for the Live tab;
 - **Restore** it to stock;
 - change the **USB mode** (stored in the VRX's internal flash; the SD card is not used);
-- show the mod's **Status** and logs, and re-enable the webcam if the crash safeguard has disabled it;
+- show the mod's **Status** and logs, and re-enable the webcam or the video output if a crash safeguard has turned it off;
 - show the video and a root terminal in its **Live** tab, over the USB network.
 
 Everything runs in the page. It talks to the VRX over its USB serial port with Web Serial, using the same updater file-upload command the Caddx PC Tool uses (`0x73`, see [../docs/stock/upgrade-serial-protocol.md](../docs/stock/upgrade-serial-protocol.md)).
@@ -25,7 +25,7 @@ No driver install and no network setup for Patch, Restore, USB mode and Status: 
 2. Open `dist/index.html` in **Chrome or Edge** on a desktop. Double-clicking the file is enough; no server and no internet needed.
 3. **Connect:** pick the VRX's serial port. First close the Caddx PC Tool and any serial terminal.
 4. **Firmware image** (Patch and Restore only): choose your official `Ascent_G_Gnd_18_21_10.img`. The app takes the stock boot script `fpv_gnd_run.sh` from it and checks it by SHA-256.
-5. On connect, the app reads the mod's status. If the webcam crash safeguard has disabled the webcam, a banner says so; the **Status** tab shows the details, the logs (**Save all logs** keeps a copy) and a **Re-enable webcam** button. On a VRX without the mod, Status reports that it isn't installed.
+5. On connect, the app reads the mod's status. If a crash safeguard is active (the webcam's, or the frame tap's after a crash of the video app), a banner says so; the **Status** tab shows the details, the logs (**Save all logs** keeps a copy) and a **Re-enable webcam** or **Re-enable video output** button. On a VRX without the mod, Status reports that it isn't installed.
 6. Run Patch, Restore or USB mode. Before you confirm, each tab has a **What changes on the VRX** line (counts and size) that opens the exact file list for your options. **How it works → VRX patch** has the full file lists of Patch, Restore and USB mode, and what the boot hook does at the next and every power-on. **How it works → Connection** explains the webcam, RTSP, the Live tab and the USB network, with screenshots. Wait for the 60 s countdown, then power-cycle the VRX.
 
 ## After patching
@@ -47,9 +47,10 @@ Windows camera apps can't show the H.264 webcam (see [../docs/mods/webcam.md](..
 | USB mode | `/usrdata/fpv/mods_set_usb_mode.txt` (internal flash) | Next power-on: moved to `mods/usb_mode.txt` and read. Restore deletes it with the folder |
 | Status | `/tmp/mods_req` (RAM): a request that the agent deletes when it answers over the serial port | Right away. Nothing in flash |
 | Re-enable webcam | `/usrdata/fpv/mods_set_uvc_fault.txt` with `cleared` (only shown after a webcam crash) | Next power-on: the hook moves it over the flag, deletes it and starts the webcam again |
+| Re-enable video output | `/usrdata/fpv/mods_set_vo_tap_fault.txt` with `cleared` (only shown after a crash of the video app) | Next power-on: the hook moves it over the flag, deletes it and loads the frame tap again |
 | Live | Nothing: video and terminal over the USB network, with the access key from the status | – |
 
-While it runs, the mod itself writes `mods/events.log` (internal flash, one line per boot, under 16 KB), the safeguard flag after a webcam crash, and logs and the access key in `/tmp/mods` (RAM). See [../docs/mods/device-modifications.md](../docs/mods/device-modifications.md).
+While it runs, the mod itself writes `mods/events.log` (internal flash, one line per boot, under 16 KB), the safeguard flags after a crash, and logs and the access key in `/tmp/mods` (RAM). See [../docs/mods/device-modifications.md](../docs/mods/device-modifications.md).
 
 Why it works this way:
 - The updater can only create or overwrite files. It can't delete, create folders or set permissions, so the boot hook does those at the next power-on.

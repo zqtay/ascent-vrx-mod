@@ -231,10 +231,11 @@ void reply_build(const char *cmd, buf_t *out)
     buf_free(&st);
 
     char path[256];
-    static const char *flash[] = {"uvc_fault.txt", "usb_mode.txt", "events.log"}; /* in mod_dir */
+    /* in mod_dir: the two safeguard flags and the USB mode (status), plus the event log (dump) */
+    static const char *flash[] = {"uvc_fault.txt", "vo_tap_fault.txt", "usb_mode.txt", "events.log"};
     static const char *ram[] = {"boot.log", "agent.log", "uvc.log", "vo_tap.log", "dhcpd.log"};      /* in ram_dir */
     for (size_t i = 0; i < sizeof(flash) / sizeof(flash[0]); i++) {
-        if (!strcmp(cmd, "status") && i == 2) break; /* status: fault flag + mode only */
+        if (!strcmp(cmd, "status") && i == 3) break; /* status: flags + mode only */
         snprintf(path, sizeof(path), "%s/%s", cfg.mod_dir, flash[i]);
         add_file(out, flash[i], path);
     }

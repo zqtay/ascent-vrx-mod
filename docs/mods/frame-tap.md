@@ -61,11 +61,15 @@ The rest happens in a thread of its own that `vo_tap.so` starts inside `ar_ldy_g
 5. **Output:** it collects each encoded picture (`AR_MPI_VENC_QueryStatus`, `GetStream`, `ReleaseStream`) and copies it into the ring.
 6. **Statistics:** every 10 s it logs frames published, frames seen and sent by the display call, failed sends and the source size.
 
+The encoder's status, stream and attribute structures are reverse engineered, so the buffers handed to Artosyn's library are several times larger than the parts known to be used (4 KB instead of 0x100–0x180 bytes; 1 KB instead of 0x78), and a stream that reports more than 64 parts per picture is not read. A library that writes a little more than expected then hits spare room, not the thread's stack or the heap.
+
 Channel 12 is the mod's own: Caddx uses channel 0 for the DVR and its RTSP server, so the DVR keeps recording while the mod streams ([../stock/video-encoder.md](../stock/video-encoder.md#encoder-channels)).
 
 ## The ring buffer (`/dev/shm/vrx_h264`)
 
 `/dev/shm` is a RAM filesystem: nothing goes to flash, and the ring is gone at power-off. Layout in [`vrx_shm.h`](../../mods/vo_tap/vrx_shm.h): 8 slots of up to 512 KB (4 MB), each holding one encoded picture with a sequence number, length, keyframe flag and size, plus the readers' `want_ms` heartbeat and `want_idr` request.
+
+The kernel gives a mapped file its RAM only when a page is first written, and if it can't (the RAM filesystem full, memory short), the writing process gets `SIGBUS` and dies, which here would be `ar_ldy_gnd`. So the worker reserves the memory with `posix_fallocate` first, which reports a shortage as an error instead: the header page at start-up, the whole 4 MB on the first demand (a VRX where nobody watches doesn't spend it). If that fails, it logs it, encodes nothing and tries again every 2 s.
 
 Why shared memory rather than a pipe or socket to each reader:
 - **The writer can't be held up by a reader.** Writing a picture is a memory copy and two counter updates, with no system call that could wait. A pipe or socket fills up when a reader stalls, and the writer here lives inside the goggle video app. (Caddx's own encoder hand-off waits up to 100 ms per frame when the encoder backs up.)
@@ -82,11 +86,24 @@ The readers: `uvc_stream` for the USB webcam ([webcam.md](webcam.md)), and the a
 - Per displayed frame in the display thread: the forwarded call, a few comparisons and, for every second frame while someone watches, one non-blocking encoder hand-off.
 - With a webcam viewer, `ar_ldy_gnd` rose from about 29% to 35% of one core (encoding at 30 fps); with the DVR recording at the same time, total CPU was about 48% of the two cores and the display kept 60 fps. The frame tap counted 600 displayed frames per 10 s, and the webcam encoder had 0 failed sends ([performance.md](performance.md)).
 - Stream: 1280×720, about 6 Mbit/s, a keyframe every second, about 29.4 fps ([agent.md](agent.md#video-source)). A 4 s recording decoded 118 of 118 frames ([webcam.md](webcam.md#verification-and-host-compatibility)).
-- RAM: the 4 MB ring.
+- RAM: the 4 MB ring, reserved on the first demand and kept until power-off.
 
 ## Risks
 
 - **The display path runs through this code.** A crash in `vo_tap.so` (in the display call or the worker thread) would stop `ar_ldy_gnd`, and with it the goggle video, until a power-cycle. This is why the per-frame code is minimal and never waits, and why everything else (USB, network, RTSP) runs in separate processes, where a crash stops only the webcam or a viewer.
-- **No automatic safeguard for this part.** The webcam has one ([webcam.md](webcam.md#crash-safeguard)); the frame tap doesn't. If it ever failed at every boot, the Caddx updater on the serial port would still work (a separate process), so the web app could set the USB mode to **Off** (no preload) or **Restore**.
+- **Crash safeguard** ([below](#crash-safeguard)): a crash of `ar_ldy_gnd` while the frame tap is loaded costs the goggle video once, until a power-cycle; from the next boot on the video app runs as stock until the frame tap is re-enabled. A hang (the display freezing without a crash) is not detected.
 - **Tied to firmware 18.21.10:** it relies on the frame layout (width and height at `+0x04`/`+0x08`) and the encoder's attribute and stream structures as found in this version. The web app writes only to a VRX that reports firmware 18.21.10 over the serial port, and Patch also checks the user's firmware image. If the real `AR_MPI_VO_SendFrame` couldn't be found, the call would return an error instead of showing the frame; that can't happen with `libmpi_vo.so` present, as it is in 18.21.10.
 - **Not yet done:** a long test (over 30 minutes) with the DVR and the webcam ([next-steps.md](next-steps.md)).
+
+## Crash safeguard
+
+Like the webcam ([webcam.md](webcam.md#crash-safeguard)), the frame tap has a safeguard, so that a crash costs the goggle video once, not at every boot:
+
+1. **Detection, inside `ar_ldy_gnd`:** at start-up `vo_tap.so` installs handlers for the crash signals `SIGSEGV`, `SIGBUS`, `SIGILL`, `SIGFPE` and `SIGABRT`, only for signals the app doesn't handle itself (`ar_ldy_gnd` 18.21.10 handles none of them; it only ignores `SIGPIPE`).
+2. **On a crash** of `ar_ldy_gnd`, in the frame tap's code or anywhere else in the app, the handler writes `mods/vo_tap_fault.txt`: first line `disabled`, then `boot=`, `sig=` (the signal), `where=` (the frame tap's worker thread, its encoder hand-off in the display thread, or elsewhere in `ar_ldy_gnd`), `uptime=` and `addr=` (the faulting address). The file is written whole and then renamed into place, so the hook never reads half of it. It adds a line to `mods/events.log`. Then the crash goes ahead as it would have: the default action of the signal ends the app, and the goggle video is gone until a power-cycle.
+3. **Next boots:** while the flag says `disabled`, the boot hook runs as USB mode **Off**: no preload, so `ar_ldy_gnd` runs exactly as stock, and no webcam, RTSP or Live video. The status shows `tap_fault=disabled` and `usb_mode_run=off`.
+4. **Re-enable:** the web app shows the crash (signal, where, boot, uptime) on connect, with **Re-enable video output** in the Status tab. That uploads `cleared`, which the hook moves over the flag and deletes at the next power-on. Patching again also clears it.
+
+The handler only uses system calls that are safe inside a signal handler (no `printf` or `malloc`); everything it needs (paths, boot number) is prepared at start-up. A crash that doesn't come with one of these signals (the app killed with `SIGKILL`, e.g. by the kernel when memory runs out) and a hang are not detected. A crash elsewhere in `ar_ldy_gnd` also trips it: with the frame tap loaded, that can't be told apart, and the safe reaction is the same.
+
+Not yet tested on the VRX (needs a Patch with this version). The test: `kill -SEGV $(pidof ar_ldy_gnd)` (the goggle video stops), check the flag and the event line, power-cycle, check `usb_mode_run=off` and that the goggles work, then Re-enable and power-cycle again.

@@ -61,6 +61,8 @@
 - ✅ The mod's VRX code has its own top-level folder [`mods/`](../../mods/README.md) (agent, vo_tap, uvc, dhcpd), separate from the PC tools in `tools/`. The frame tap is `mods/vo_tap/vo_tap.c` → `vo_tap.so` (was `tools/uvc/vrx_jpeg.c`, then `h264.so`; renamed after the call it hooks); the manual install's webcam files moved to `tools/legacy/uvc/` (2026-11-25).
 - ✅ The names on the VRX follow it (2026-11-25): folder `/usrdata/fpv/mods/` (was `vrxmod/`), uploads `mods_new_*` / `mods_set_*` / `mods_staged.lst`, RAM folder `/tmp/mods`, status request `/tmp/mods_req`, build outputs `mods_*`, agent version 4. The hook migrates a `vrxmod/` install at its first boot. **Needs a Patch and an on-device check** (migration from the current install, Status, Live, webcam, RTSP).
 - Optional: ship `uvc_stream` stripped (14 KB instead of 51 KB per Patch).
+- ✅ Frame-tap hardening (2026-11-25): larger buffers for the encoder calls, the ring's memory reserved with `posix_fallocate` (no `SIGBUS` when RAM is short), and a crash safeguard: after a crash of `ar_ldy_gnd` with the frame tap loaded, the next boots run without it until re-enabled ([frame-tap.md](frame-tap.md#crash-safeguard)). **To test on the VRX** after the next Patch (`kill -SEGV $(pidof ar_ldy_gnd)`).
+- Until the long test and the safeguard test are done: for flying, USB mode **Off** keeps `ar_ldy_gnd` exactly stock.
 - ✅ Tools only the manual install uses moved to `tools/legacy/` (`rtsp_start/`, `vrx_sh.py`, `payloads/`), with `enable_telnet.py` for emergency shell access (2026-11-25).
 - Optional: 60 fps or a lower bitrate in the encoder; show the no-signal state (the stream pauses while the goggles show the 1920×1080 logo: the Live tab then waits, and VLC may time out).
 

@@ -9,7 +9,7 @@
 
 import { crc32, fromBase64, textToBytes } from "./bytes";
 import type { OtraClient, Transport } from "./otra";
-import { AGENT_REQUEST, UVC_FAULT_FILE } from "./recipes";
+import { AGENT_REQUEST, TAP_FAULT_FILE, UVC_FAULT_FILE } from "./recipes";
 
 export type AgentCommand = "status" | "dump";
 
@@ -23,11 +23,17 @@ export interface AgentFile {
   truncated: boolean;
 }
 
-export interface WebcamFault {
-  /** "disabled": the boot hook skips the webcam; "cleared": re-enabled, takes effect at the next power-on */
+/** A crash-safeguard flag: uvc_fault.txt (webcam) or vo_tap_fault.txt (frame tap). */
+export interface SafeguardFault {
+  /** "disabled": the boot hook skips the part; "cleared": re-enabled, takes effect at the next power-on */
   state: "disabled" | "cleared";
   boot?: string;
+  /** webcam: the streamer's exit code */
   rc?: string;
+  /** frame tap: the signal, where it happened, the faulting address */
+  sig?: string;
+  where?: string;
+  addr?: string;
   uptime?: string;
   /** everything after the key=value lines (log tails) */
   details: string;
@@ -37,7 +43,10 @@ export interface AgentReply {
   status: Record<string, string>;
   /** by name; null = the file does not exist on the VRX */
   files: Map<string, AgentFile | null>;
-  fault: WebcamFault | null;
+  /** webcam safeguard */
+  fault: SafeguardFault | null;
+  /** frame-tap safeguard */
+  tapFault: SafeguardFault | null;
   at: Date;
 }
 
@@ -81,7 +90,7 @@ export function parseKeyValues(text: string): Record<string, string> {
   return out;
 }
 
-export function parseFault(text: string | undefined): WebcamFault | null {
+export function parseFault(text: string | undefined): SafeguardFault | null {
   if (!text) return null;
   const lines = text.split("\n");
   const state = lines[0].trim();
@@ -93,7 +102,7 @@ export function parseFault(text: string | undefined): WebcamFault | null {
     if (!m) break;
     kv[m[1]] = m[2];
   }
-  return { state, boot: kv.boot || undefined, rc: kv.rc, uptime: kv.uptime, details: lines.slice(k).join("\n").trim() };
+  return { state, boot: kv.boot || undefined, rc: kv.rc, sig: kv.sig, where: kv.where, addr: kv.addr, uptime: kv.uptime, details: lines.slice(k).join("\n").trim() };
 }
 
 /** Finds a complete reply for nonce in the received text; null while incomplete. Throws on a corrupt reply. */
@@ -139,7 +148,8 @@ export async function queryAgent(client: OtraClient, t: Transport, cmd: AgentCom
     if (payload) {
       const files = parseAgentPayload(payload);
       const fault = parseFault(files.get(UVC_FAULT_FILE.split("/").pop()!)?.text);
-      return { status: parseKeyValues(files.get("status")?.text ?? ""), files, fault, at: new Date() };
+      const tapFault = parseFault(files.get(TAP_FAULT_FILE.split("/").pop()!)?.text);
+      return { status: parseKeyValues(files.get("status")?.text ?? ""), files, fault, tapFault, at: new Date() };
     }
   }
   throw started

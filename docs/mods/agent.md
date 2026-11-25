@@ -27,7 +27,7 @@ None of the Caddx updater's commands returns file contents ([upgrade-serial-prot
    - free memory (`mem_available_kb`) and CPU use over the last 10 s (`cpu_busy`, percent of all cores together, with `cpu_window` and `cpu_cores`). The load average (`loadavg`) is reported too, but it misleads on the VRX ([why](../stock/system-architecture.md#cpu-load-and-the-load-average));
    - the network server: `http_port`, `http_listening` and `http_token` (the access key).
 
-   `status` adds `uvc_fault.txt` and `usb_mode.txt` (from `/usrdata/fpv/mods`). `dump` also adds `events.log` and every log in `/tmp/mods`.
+   `status` adds the two safeguard flags `uvc_fault.txt` and `vo_tap_fault.txt`, and `usb_mode.txt` (from `/usrdata/fpv/mods`). `dump` also adds `events.log` and every log in `/tmp/mods`.
 
 A VRX without the agent never answers; the web app gives up after 4 s and reports that the mod isn't installed. Each request is one upload, so it leaves one file handle open in the updater until power-off (pitfall 9 in [upgrade-serial-protocol.md](../stock/upgrade-serial-protocol.md#pitfalls-all-handled-by-otra_clientpy)). The app reads only on Connect and Refresh.
 

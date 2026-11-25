@@ -18,6 +18,7 @@ The docs are in two folders:
 | PC via RTSP (VLC) and the web app's Live tab | ✅ Served by the mod's agent from the same encoder; the DVR keeps recording |
 | Web app: Patch, Restore, USB mode, Status, Live | ✅ Tested on the VRX (2026-11-24/25), including Restore → Patch ([webapp/](../webapp/README.md)) |
 | Webcam crash safeguard | ✅ Tested on the VRX: after a streamer crash the next boot skips the webcam so serial and network stay reachable; Re-enable brings it back |
+| Frame-tap crash safeguard | 🔧 Built, not yet tested on the VRX: after a crash of the video app with the frame tap loaded, the next boots run it as stock until re-enabled ([frame-tap.md](mods/frame-tap.md#crash-safeguard)) |
 | Shell on the VRX | ✅ The agent's terminal (web app Live tab, `vrx_http.py term`), key-protected; telnet only as emergency access |
 | Phone via RTSP over RNDIS | ❌ The test phone has no RNDIS host support |
 | Load measurements | ✅ Worst case (DVR + webcam) about 48% CPU, display kept 60 fps; RTSP through the agent still to measure |
@@ -64,4 +65,4 @@ To modify a VRX, use the [web app](../webapp/README.md). It needs only Chrome or
 - Nothing in the boot chain is modified: the bootloader, kernel, root filesystem and signed partitions stay stock.
 - All changes are in the writable `/usrdata` partition in internal flash ([mods/device-modifications.md](mods/device-modifications.md)), and the web app's Restore reverts them.
 - A stock Caddx firmware update rewrites `/usrdata` and removes the mod.
-- The mod's only code inside the Caddx video app is the small frame tap `vo_tap.so`, which takes over its display call ([mods/frame-tap.md](mods/frame-tap.md)); a crash there would stop the goggle video until a power-cycle. Webcam, RTSP and the agent run as separate programs. A long bench test (over 30 minutes) is still to do.
+- The mod's only code inside the Caddx video app is the small frame tap `vo_tap.so`, which takes over its display call ([mods/frame-tap.md](mods/frame-tap.md)); a crash there would stop the goggle video until a power-cycle, and its crash safeguard then starts the video app without it until re-enabled. Webcam, RTSP and the agent run as separate programs. A long bench test (over 30 minutes) is still to do.

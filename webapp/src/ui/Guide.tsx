@@ -320,6 +320,12 @@ export function Guide({ tab, onTab, onBack, focus }: { tab: GuideTab; onTab: (t:
                 (exit code, boot number, the last log lines) on connect, and <b>Re-enable webcam</b> tries the webcam again at the next power-on. Patching
                 again also re-enables it. Stopping the streamer by a signal, as a reboot does, doesn't count as a crash.
               </p>
+              <p>
+                The frame tap (<code>vo_tap.so</code>) runs inside the Caddx video app, so a crash there stops the goggle video until a power-cycle.
+                It has its own safeguard: if the video app crashes while the frame tap is loaded, it writes <code>mods/vo_tap_fault.txt</code>, and
+                from the next power-on the VRX starts the video app without the frame tap, exactly as stock (the USB mode runs as Off). The app shows
+                the crash on connect, and <b>Re-enable video output</b> loads the frame tap again at the next power-on.
+              </p>
             </section>
             <section className="part">
               <h3>Nothing else changes</h3>

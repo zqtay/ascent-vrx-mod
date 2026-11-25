@@ -6,6 +6,11 @@
  * takes ar_ldy_gnd's calls (symbol interposition), passes each one on to the real function first
  * (found with dlsym(RTLD_NEXT)) and returns its result, so the display is unchanged.
  *
+ * Crash safeguard: inside ar_ldy_gnd it also installs handlers for the crash signals (only where
+ * the app has none). On a crash they write vo_tap_fault.txt next to this library ("disabled" plus
+ * details) and a line in events.log, then let the crash proceed. While that flag says "disabled",
+ * the boot hook starts ar_ldy_gnd without this library (USB mode off), so the goggles run stock.
+ *
  * (It started as libvrx_jpeg.so, meant to feed a JPEG encoder for an MJPEG webcam. The VRX has no
  * usable JPEG encoder, so it produces H.264. It was called h264.so until 2026-11-25.)
  *
@@ -21,14 +26,17 @@
  */
 #define _GNU_SOURCE
 #include <dlfcn.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
+#include <signal.h>
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/syscall.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -42,6 +50,16 @@
 #define GOP        30   /* keyframe every second */
 #define OUT_W      1280 /* webcam frame size (uvc_gadget_on.sh / uvc_stream.c) = live video size */
 #define OUT_H      720
+/* Buffers handed to Artosyn's encoder calls. The structures are reverse engineered (0x78-byte
+ * attributes, a status of about 0x80 bytes, a small stream header, 0x90-byte packs); the buffers
+ * are much larger than that, so a library that writes a little more than we know of hits slack,
+ * not the stack or the heap. */
+#define ATTR_BUF   0x400
+#define STATUS_BUF 0x1000
+#define STREAM_BUF 0x1000
+#define PACK_SIZE  0x90
+#define PACK_SLACK 0x1000
+#define MAX_PACKS  64   /* an encoded picture has a few packs (SPS, PPS, slices); more = bad data */
 
 typedef int (*fn_create)(int, void *);
 typedef int (*fn_start)(int, void *);
@@ -106,6 +124,7 @@ static volatile uint32_t tap_w, tap_h, tap_seen, tap_sent, tap_fail;
 static volatile uint32_t chn_w, chn_h;
 static volatile int64_t tap_last_ms;
 static int (*real_vo_send)(int, int, void *, int);
+static volatile int in_send;          /* the display thread is inside our encoder hand-off */
 
 int AR_MPI_VO_SendFrame(int layer, int chn, void *frame, int timeout)
 {
@@ -122,7 +141,9 @@ int AR_MPI_VO_SendFrame(int layer, int chn, void *frame, int timeout)
             int64_t t = now_ms();
             if (t - tap_last_ms >= 1000 / TARGET_FPS - 3) {
                 tap_last_ms = t;
+                in_send = 1;
                 if (venc_send(ENC_CHN, frame, 0) == 0) tap_sent++; else tap_fail++;
+                in_send = 0;
             }
         }
     }
@@ -132,7 +153,7 @@ int AR_MPI_VO_SendFrame(int layer, int chn, void *frame, int timeout)
 /* VENC channel attributes (0x78 bytes), H.264 template from ar_ldy_gnd's uav_ar_venc_create. */
 static int create_enc_chn(uint32_t w, uint32_t h)
 {
-    uint8_t a[0x78];
+    uint8_t a[ATTR_BUF]; /* 0x78 bytes used */
     memset(a, 0, sizeof(a));
 #define W32(off, v) (*(int32_t *)(a + (off)) = (int32_t)(v))
     W32(0x00, 96);                     /* PT_H264 */
@@ -161,17 +182,40 @@ static int create_enc_chn(uint32_t w, uint32_t h)
 }
 
 static struct vrx_shm *shm;
+static int shm_fd = -1;
+static int ring_reserved; /* the ring's 4 MB of RAM are reserved (reserve_ring) */
 
+/* The ring lives in /dev/shm (RAM). The kernel gives a mapped file RAM only when a page is first
+ * written; if that fails (RAM filesystem full, memory short) the writer gets SIGBUS, which would
+ * kill ar_ldy_gnd. So memory is reserved with posix_fallocate first, which reports a shortage as
+ * an error instead: here for the header page, in reserve_ring for the rest. */
 static int open_shm(void)
 {
-    int fd = open(VRX_SHM_PATH, O_RDWR | O_CREAT, 0666);
+    int fd = open(VRX_SHM_PATH, O_RDWR | O_CREAT | O_CLOEXEC, 0666);
     if (fd < 0) { lg("open %s failed", VRX_SHM_PATH); return -1; }
-    if (ftruncate(fd, sizeof(struct vrx_shm)) < 0) { close(fd); return -1; }
+    int r = 0;
+    if (ftruncate(fd, sizeof(struct vrx_shm)) < 0 || (r = posix_fallocate(fd, 0, 4096)) != 0) {
+        lg("ring: no memory for the header (%s)", strerror(r ? r : errno));
+        close(fd);
+        return -1;
+    }
     shm = mmap(NULL, sizeof(struct vrx_shm), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
-    close(fd);
-    if (shm == MAP_FAILED) { shm = NULL; return -1; }
+    if (shm == MAP_FAILED) { shm = NULL; close(fd); return -1; }
+    shm_fd = fd;
     memset((void *)shm, 0, sizeof(*shm) - sizeof(shm->data));
     shm->magic = VRX_SHM_MAGIC;
+    return 0;
+}
+
+/* Reserves the whole ring before the first picture is written (on first demand, so a VRX where
+ * nobody watches doesn't spend the 4 MB). Returns 0 when reserved, else the error number. */
+static int reserve_ring(void)
+{
+    if (ring_reserved) return 0;
+    int r = posix_fallocate(shm_fd, 0, sizeof(struct vrx_shm));
+    if (r) return r;
+    ring_reserved = 1;
+    lg("ring: %u KB reserved", (unsigned)(sizeof(struct vrx_shm) / 1024));
     return 0;
 }
 
@@ -190,12 +234,17 @@ static int has_idr(const uint8_t *p, uint32_t n)
  * +0x08 pack count. Status: +0x08 left stream frames, +0x0c current packs. */
 static int publish_one(uint32_t w, uint32_t h)
 {
-    uint8_t st[0x100], stream[0x180];
+    static uint8_t st[STATUS_BUF], stream[STREAM_BUF]; /* only the worker thread uses them */
     memset(st, 0, sizeof(st));
     if (venc_query(ENC_CHN, st)) return -1;
     uint32_t left = *(uint32_t *)(st + 0x08), packs = *(uint32_t *)(st + 0x0c);
     if (!left || !packs) return 0;
-    uint8_t *pk = calloc(packs, 0x90);
+    if (packs > MAX_PACKS) {
+        static uint32_t bad;
+        if (bad++ % 100 == 0) lg("encoder reports %u packs: not reading it (seen %u times)", packs, bad);
+        return -1;
+    }
+    uint8_t *pk = calloc(1, (size_t)packs * PACK_SIZE + PACK_SLACK);
     if (!pk) return -1;
     memset(stream, 0, sizeof(stream));
     *(uint8_t **)(stream + 0x00) = pk;
@@ -203,12 +252,13 @@ static int publish_one(uint32_t w, uint32_t h)
     if (venc_get(ENC_CHN, stream, 0)) { free(pk); return -1; }
 
     uint32_t idx = shm->written, n = *(uint32_t *)(stream + 0x08), total = 0;
+    if (n > packs) n = packs; /* never parse more packs than we made room for */
     struct vrx_slot *s = &shm->slot[idx % VRX_SLOTS];
     uint8_t *dst = shm->data[idx % VRX_SLOTS];
     s->seq = 0;
     __sync_synchronize();
     for (uint32_t i = 0; i < n; i++) {
-        uint8_t *p = pk + i * 0x90;
+        uint8_t *p = pk + i * PACK_SIZE;
         uint8_t *addr = *(uint8_t **)(p + 0x08);
         uint32_t len = *(uint32_t *)(p + 0x10), off = *(uint32_t *)(p + 0x28);
         if (!addr || off > len) continue;
@@ -230,9 +280,12 @@ static int publish_one(uint32_t w, uint32_t h)
     return 1;
 }
 
+static volatile pid_t worker_tid;
+
 static void *worker(void *arg)
 {
     (void)arg;
+    worker_tid = (pid_t)syscall(SYS_gettid);
     sleep(10); /* let ar_ldy_gnd finish its own MPI / video initialisation */
     /* the web-app install's log folder (created by the boot hook), else a file of our own in /tmp */
     logf_ = fopen("/tmp/mods/vo_tap.log", "a");
@@ -256,6 +309,13 @@ static void *worker(void *arg)
          * size). Re-creating channels at other sizes failed with 0x8008800c in testing. */
         if (!enc_ready) {
             if (w != OUT_W || h != OUT_H) { usleep(100000); continue; }
+            int r = reserve_ring();
+            if (r) {
+                if (fails++ % 30 == 0)
+                    lg("ring: can't reserve %u KB (%s), no video; retrying", (unsigned)(sizeof(struct vrx_shm) / 1024), strerror(r));
+                sleep(2);
+                continue;
+            }
             if (create_enc_chn(w, h) < 0) {
                 if (fails++ % 30 == 0) lg("encoder channel creation failed (%u tries), retrying", fails);
                 sleep(2);
@@ -283,11 +343,121 @@ static void *worker(void *arg)
     return NULL;
 }
 
+/* ---- crash safeguard -----------------------------------------------------------------------
+ * Everything the handler needs is prepared at start-up: inside a signal handler only a few system
+ * calls are safe (no stdio, no malloc), so it formats numbers itself and writes with write(). */
+static char fault_path[300], fault_tmp[300], events_path[300];
+static char boot_no[16] = "?";
+static const int crash_sigs[] = {SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT};
+
+static size_t put_s(char *b, size_t n, size_t cap, const char *s)
+{
+    while (*s && n < cap) b[n++] = *s++;
+    return n;
+}
+static size_t put_u(char *b, size_t n, size_t cap, unsigned long v, unsigned base)
+{
+    char t[24];
+    int k = 0;
+    do { t[k++] = "0123456789abcdef"[v % base]; v /= base; } while (v);
+    while (k && n < cap) b[n++] = t[--k];
+    return n;
+}
+
+static void on_crash(int sig, siginfo_t *si, void *ctx)
+{
+    (void)ctx;
+    pid_t tid = (pid_t)syscall(SYS_gettid);
+    const char *where = tid == worker_tid ? "vo_tap worker thread"
+                        : in_send ? "vo_tap encoder hand-off (display thread)"
+                                  : "ar_ldy_gnd (not in vo_tap's own code)";
+    struct timespec ts;
+    clock_gettime(CLOCK_BOOTTIME, &ts);
+    char b[1024];
+    const size_t cap = sizeof(b);
+    size_t n = put_s(b, 0, cap, "disabled\nboot=");
+    n = put_s(b, n, cap, boot_no);
+    n = put_s(b, n, cap, "\nsig=");
+    n = put_u(b, n, cap, (unsigned long)sig, 10);
+    n = put_s(b, n, cap, "\nwhere=");
+    n = put_s(b, n, cap, where);
+    n = put_s(b, n, cap, "\nuptime=");
+    n = put_u(b, n, cap, (unsigned long)ts.tv_sec, 10);
+    n = put_s(b, n, cap, "\naddr=0x");
+    n = put_u(b, n, cap, (unsigned long)(si ? si->si_addr : 0), 16);
+    n = put_s(b, n, cap,
+              "\n# ar_ldy_gnd (the Caddx video app) crashed while the frame tap vo_tap.so was loaded;\n"
+              "# the goggle video stopped until a power-cycle. The boot hook starts the video app\n"
+              "# without the frame tap (USB mode off) while the first line is \"disabled\".\n"
+              "# Re-enable it in the Ascent VRX USB Mod app (Status tab), or patch again.\n");
+    int fd = open(fault_tmp, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd >= 0) {
+        if (write(fd, b, n) < 0) {}
+        fsync(fd);
+        close(fd);
+        rename(fault_tmp, fault_path); /* the hook sees a complete flag or none */
+    }
+    n = put_s(b, 0, cap, "boot ");
+    n = put_s(b, n, cap, boot_no);
+    n = put_s(b, n, cap, ": ar_ldy_gnd crashed (signal ");
+    n = put_u(b, n, cap, (unsigned long)sig, 10);
+    n = put_s(b, n, cap, ", in ");
+    n = put_s(b, n, cap, where);
+    n = put_s(b, n, cap, ") at ");
+    n = put_u(b, n, cap, (unsigned long)ts.tv_sec, 10);
+    n = put_s(b, n, cap, " s; frame tap disabled by the safeguard\n");
+    fd = open(events_path, O_WRONLY | O_CREAT | O_APPEND, 0644);
+    if (fd >= 0) {
+        if (write(fd, b, n) < 0) {}
+        fsync(fd);
+        close(fd);
+    }
+    /* Let the crash happen as it would have: SA_RESETHAND has restored the default action, and
+     * re-raising also ends the process when the signal was sent with kill (not a real fault). */
+    signal(sig, SIG_DFL);
+    raise(sig);
+}
+
+/* Paths next to this library (the mod's folder), the boot number, and the handlers. */
+static void safeguard_init(void)
+{
+    Dl_info di;
+    if (!dladdr((void *)safeguard_init, &di) || !di.dli_fname) return;
+    const char *slash = strrchr(di.dli_fname, '/');
+    if (!slash) return;
+    int dir = (int)(slash - di.dli_fname);
+    snprintf(fault_path, sizeof(fault_path), "%.*s/vo_tap_fault.txt", dir, di.dli_fname);
+    snprintf(fault_tmp, sizeof(fault_tmp), "%.*s/vo_tap_fault.tmp", dir, di.dli_fname);
+    snprintf(events_path, sizeof(events_path), "%.*s/events.log", dir, di.dli_fname);
+    /* the boot hook writes /tmp/mods/state before it starts ar_ldy_gnd */
+    FILE *f = fopen("/tmp/mods/state", "r");
+    if (f) {
+        char line[64];
+        while (fgets(line, sizeof(line), f))
+            if (!strncmp(line, "boot=", 5)) {
+                line[strcspn(line, "\n")] = 0;
+                snprintf(boot_no, sizeof(boot_no), "%s", line + 5);
+            }
+        fclose(f);
+    }
+    for (size_t i = 0; i < sizeof(crash_sigs) / sizeof(crash_sigs[0]); i++) {
+        struct sigaction old, sa;
+        /* only where the app has no handler of its own (ar_ldy_gnd 18.21.10 has none) */
+        if (sigaction(crash_sigs[i], NULL, &old) || (old.sa_flags & SA_SIGINFO) || old.sa_handler != SIG_DFL) continue;
+        memset(&sa, 0, sizeof(sa));
+        sa.sa_sigaction = on_crash;
+        sa.sa_flags = SA_SIGINFO | SA_RESETHAND;
+        sigemptyset(&sa.sa_mask);
+        sigaction(crash_sigs[i], &sa, NULL);
+    }
+}
+
 __attribute__((constructor)) static void vrx_init(void)
 {
     char exe[256] = {0};
     ssize_t n = readlink("/proc/self/exe", exe, sizeof(exe) - 1);
     if (n <= 0 || !strstr(exe, "ar_ldy_gnd")) return;
+    safeguard_init();
     pthread_t t;
     if (pthread_create(&t, NULL, worker, NULL) == 0) pthread_detach(t);
 }
