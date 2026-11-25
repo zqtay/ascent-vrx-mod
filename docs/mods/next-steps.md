@@ -57,7 +57,7 @@
 ## 2. Hardening and cleanup
 
 - **Long-duration test** (> 30 min) with DVR + webcam: temperature trend, free memory (~31 MB while recording, `kswapd` active), goggle smoothness. Limited by the air unit overheating on the bench: needs cooling (a fan) first.
-- Remove the MJPEG test-pattern path and test frames once they're no longer needed for diagnosis (currently only offered with the `offer_mjpeg` flag).
+- ✅ The MJPEG test-pattern path is removed (2026-11-25): the webcam offers H.264 only, as it already did without the `offer_mjpeg` flag.
 - ✅ The mod's VRX code has its own top-level folder [`mods/`](../../mods/README.md) (agent, vo_tap, uvc, dhcpd), separate from the PC tools in `tools/`. The frame tap is `mods/vo_tap/vo_tap.c` → `vo_tap.so` (was `tools/uvc/vrx_jpeg.c`, then `h264.so`; renamed after the call it hooks); the manual install's webcam files moved to `tools/legacy/uvc/` (2026-11-25).
 - ✅ The names on the VRX follow it (2026-11-25): folder `/usrdata/fpv/mods/` (was `vrxmod/`), uploads `mods_new_*` / `mods_set_*` / `mods_staged.lst`, RAM folder `/tmp/mods`, status request `/tmp/mods_req`, build outputs `mods_*`, agent version 4. The hook migrates a `vrxmod/` install at its first boot. **Needs a Patch and an on-device check** (migration from the current install, Status, Live, webcam, RTSP).
 - Optional: ship `uvc_stream` stripped (14 KB instead of 51 KB per Patch).

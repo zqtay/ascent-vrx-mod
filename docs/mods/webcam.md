@@ -34,7 +34,7 @@ The webcam works within the Artosyn UVC driver's quirks: USB is disconnected unt
 | File in `/usrdata/fpv/mods/` | Source | What it does |
 |---|---|---|
 | `vo_tap.so` | [`mods/vo_tap/vo_tap.c`](../../mods/vo_tap/vo_tap.c) ([README](../../mods/vo_tap/README.md)) | Frame tap, H.264 channel 12, ring publisher ([frame-tap.md](frame-tap.md)). Preloaded into `ar_ldy_gnd` in the USB modes `both` and `rtsp`. Logs to `/tmp/mods/vo_tap.log` |
-| `uvc_stream` | [`mods/uvc/uvc_stream.c`](../../mods/uvc/uvc_stream.c) → `mods_uvc_stream` | UVC gadget streamer: UVC events, PROBE/COMMIT, format 1 = H.264 (live), format 2 = MJPEG test pattern (only offered with an `offer_mjpeg` flag file) |
+| `uvc_stream` | [`mods/uvc/uvc_stream.c`](../../mods/uvc/uvc_stream.c) → `mods_uvc_stream` | UVC gadget streamer: UVC events, PROBE/COMMIT, one format: H.264 (live). The MJPEG test pattern of the bring-up was removed on 2026-11-25 (the VRX can't encode JPEG) |
 | `uvc_gadget.sh` | [`mods/uvc/mods_uvc_gadget.sh`](../../mods/uvc/mods_uvc_gadget.sh) | Adds `functions/uvc.usb0` (framebased H.264 1280×720 at 60/30) as `f3` next to `rndis` (`f1`) and `acm` (`f2`); composite/IAD class `0xEF/0x02/0x01` |
 | `uvc_start.sh` | [`mods/uvc/mods_uvc_start.sh`](../../mods/uvc/mods_uvc_start.sh) | Started by the boot hook in mode `both`: waits for the ring (max 60 s), adds the webcam to the gadget, runs `uvc_stream`; writes the safeguard flag if the streamer exits. Logs to `/tmp/mods/uvc.log` |
 

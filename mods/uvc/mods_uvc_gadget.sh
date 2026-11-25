@@ -1,7 +1,9 @@
 #!/bin/sh
-# Add a UVC webcam function (MJPEG 1280x720 @ 60/30 fps) to the VRX USB gadget, keeping
-# RNDIS (f1) and serial (f2). Runtime only: a reboot restores the stock gadget.
-# Run detached (the USB link drops while re-binding):  setsid sh uvc_gadget.sh >/tmp/uvc_on.log 2>&1 &
+# Add a UVC webcam function to the VRX USB gadget, keeping RNDIS (f1) and serial (f2): H.264
+# (frame-based) 1280x720, frame intervals for 60 and 30 fps (default 30; the frame tap delivers ~30).
+# H.264 is the only format: the VRX has no usable JPEG encoder for MJPEG.
+# Runtime only: a reboot restores the stock gadget.
+# Run by uvc_start.sh (/usrdata/fpv/mods/uvc_gadget.sh), detached, as the USB link drops while re-binding.
 G=/sys/kernel/config/usb_gadget/g1
 U=$G/functions/uvc.usb0
 UDC_NAME=$(ls /sys/class/udc | head -1)
@@ -21,18 +23,8 @@ if [ ! -d $U ]; then
     ln -s $U/control/header/h $U/control/class/fs/h
     ln -s $U/control/header/h $U/control/class/ss/h
 
-    F=$U/streaming/mjpeg/m/1
-    mkdir -p $F
-    printf '166666\n333333\n' > $F/dwFrameInterval
-    echo 1280 > $F/wWidth
-    echo 720 > $F/wHeight
-    echo $((1280*720*80)) > $F/dwMinBitRate
-    echo $((1280*720*160)) > $F/dwMaxBitRate
-    echo $((1280*720*2)) > $F/dwMaxVideoFrameBufferSize
-    echo 333333 > $F/dwDefaultFrameInterval
-
-    # frame-based H.264 (live video), same frame/intervals; Artosyn configfs layout as in
-    # /etc/usb_gadget_configfs.sh (default guidFormat of framebased/h264 is H.264)
+    # frame-based H.264 (live video); Artosyn configfs layout as in /etc/usb_gadget_configfs.sh
+    # (default guidFormat of framebased/h264 is H.264)
     H=$U/streaming/framebased/h264/1
     mkdir -p $H
     printf '166666\n333333\n' > $H/dwFrameInterval
@@ -42,12 +34,9 @@ if [ ! -d $U ]; then
     echo $((1280*720*160)) > $H/dwMaxBitRate
     echo 333333 > $H/dwDefaultFrameInterval
 
-    # header link order = format index: 1 = H.264, 2 = MJPEG (test pattern).
-    # MJPEG is only offered if the flag file 'offer_mjpeg' exists next to this script:
-    # apps (e.g. Windows Camera) prefer MJPEG when offered and would show the test pattern.
+    # the streaming header lists the formats: H.264 only (format index 1)
     mkdir $U/streaming/header/h
     ln -s $U/streaming/framebased/h264 $U/streaming/header/h/h264
-    [ -f "$(dirname "$0")/offer_mjpeg" ] && ln -s $U/streaming/mjpeg/m $U/streaming/header/h/m
     ln -s $U/streaming/header/h $U/streaming/class/fs/h
     ln -s $U/streaming/header/h $U/streaming/class/hs/h
     ln -s $U/streaming/header/h $U/streaming/class/ss/h

@@ -1,13 +1,13 @@
 /*
  * UVC gadget streamer for the Caddx Ascent VRX (Artosyn Linux 4.9 f_uvc, configfs gadget).
  *
- * Formats offered (must match mods_uvc_gadget.sh, in header link order):
- *   1 = H.264 (frame-based) 1280x720 - live video from vo_tap.so (mods/vo_tap) via /dev/shm/vo_tap_h264
- *   2 = MJPEG 1280x720               - test pattern (directory of .jpg files), for diagnosis
+ * Format offered (must match mods_uvc_gadget.sh): H.264 (frame-based) 1280x720, the live video
+ * from vo_tap.so (mods/vo_tap) via /dev/shm/vo_tap_h264. The VRX has no usable JPEG encoder, so
+ * there is no MJPEG.
  *
- * Usage: uvc_stream [-d /dev/videoN] [-w] [dir_with_test_jpgs]
+ * Usage: uvc_stream [-d /dev/videoN] [-w]
  *        -w = bench watchdog: exit if no host connects within 20 s (used by uvc_run.sh)
- * Build: python -m ziglang cc -target aarch64-linux-gnu.2.25 -O2 -o mods_uvc_stream uvc_stream.c
+ * Build: python mods/uvc/build.py
  *
  * Artosyn f_uvc notes: USB connects only once this program opens the video node and never
  * reconnects after it closes (reboot needed); BULK mode, so streaming starts on COMMIT (no
@@ -16,7 +16,6 @@
  * A crash is reported by the mod's crash collector crashd (mods/crashd), which the kernel runs for
  * every crash; uvc_start.sh copies its report into the webcam's safeguard flag.
  */
-#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/usb/ch9.h>
@@ -84,10 +83,7 @@ struct uvc_streaming_control {
 /* ---- configuration (must match mods_uvc_gadget.sh) ---- */
 #define WIDTH  1280
 #define HEIGHT 720
-#define FMT_H264  1
-#define FMT_MJPEG 2
-#define NFORMATS  2
-#define MJPEG_MAX_FRAME (WIDTH * HEIGHT * 2)
+#define FMT_H264  1 /* the only format (index 1) */
 #define H264_MAX_FRAME  VO_TAP_SLOT_MAX
 #define NBUFS 4
 static const uint32_t intervals[] = {166666, 333333}; /* 60, 30 fps */
@@ -106,44 +102,6 @@ static int read_int_file(const char *p, int def)
     int v = def;
     if (f) { if (fscanf(f, "%d", &v) != 1) v = def; fclose(f); }
     return v;
-}
-
-/* ---- test pattern (MJPEG) ---- */
-static uint8_t **frames;
-static size_t *frame_len;
-static int nframes, cur_frame;
-
-static int load_frames(const char *dir)
-{
-    DIR *d = opendir(dir);
-    if (!d) { perror(dir); return -1; }
-    struct dirent *e;
-    char *names[512];
-    int n = 0;
-    while ((e = readdir(d)) && n < 512)
-        if (strstr(e->d_name, ".jpg")) names[n++] = strdup(e->d_name);
-    closedir(d);
-    for (int i = 0; i < n; i++)
-        for (int j = i + 1; j < n; j++)
-            if (strcmp(names[i], names[j]) > 0) { char *t = names[i]; names[i] = names[j]; names[j] = t; }
-    frames = calloc(n ? n : 1, sizeof(*frames));
-    frame_len = calloc(n ? n : 1, sizeof(*frame_len));
-    for (int i = 0; i < n; i++) {
-        char p[512];
-        snprintf(p, sizeof(p), "%s/%s", dir, names[i]);
-        FILE *f = fopen(p, "rb");
-        if (!f) continue;
-        fseek(f, 0, SEEK_END);
-        long sz = ftell(f);
-        fseek(f, 0, SEEK_SET);
-        if (sz <= 0 || sz > MJPEG_MAX_FRAME) { fclose(f); continue; }
-        frames[nframes] = malloc(sz);
-        frame_len[nframes] = fread(frames[nframes], 1, sz, f);
-        fclose(f);
-        nframes++;
-    }
-    printf("uvc_stream: loaded %d test frames from %s\n", nframes, dir);
-    return 0;
 }
 
 /* ---- live H.264 ring ---- */
@@ -226,18 +184,15 @@ static int streaming_intf = 1, connected, watchdog;
 static struct { void *mem; size_t len; } bufs[NBUFS];
 static int nbufs, streaming, streamon_done;
 static int free_bufs[NBUFS], nfree;
-static int cur_format = FMT_MJPEG;
-static long frame_ns = 33333333;
-static struct timespec next_t;
 
-static void fill_ctrl(struct uvc_streaming_control *c, int format, int interval_idx)
+static void fill_ctrl(struct uvc_streaming_control *c, int interval_idx)
 {
     memset(c, 0, sizeof(*c));
     c->bmHint = 1;
-    c->bFormatIndex = format;
+    c->bFormatIndex = FMT_H264;
     c->bFrameIndex = 1;
     c->dwFrameInterval = intervals[interval_idx];
-    c->dwMaxVideoFrameSize = format == FMT_H264 ? H264_MAX_FRAME : MJPEG_MAX_FRAME;
+    c->dwMaxVideoFrameSize = H264_MAX_FRAME;
     c->dwMaxPayloadTransferSize = max_payload;
     c->bmFramingInfo = 3;
     c->bPreferedVersion = 1;
@@ -267,9 +222,9 @@ static void handle_setup(const struct usb_ctrlrequest *req, struct uvc_request_d
     case UVC_SET_CUR:  pending_control = cs; resp->length = len; break;
     case UVC_GET_CUR:  memcpy(resp->data, c, sz); resp->length = sz; break;
     case UVC_GET_MIN:
-    case UVC_GET_DEF:  fill_ctrl(&t, probe.bFormatIndex ? probe.bFormatIndex : FMT_H264, 1);
+    case UVC_GET_DEF:  fill_ctrl(&t, 1);
                        memcpy(resp->data, &t, sz); resp->length = sz; break;
-    case UVC_GET_MAX:  fill_ctrl(&t, probe.bFormatIndex ? probe.bFormatIndex : FMT_H264, 0);
+    case UVC_GET_MAX:  fill_ctrl(&t, 0);
                        memcpy(resp->data, &t, sz); resp->length = sz; break;
     case UVC_GET_RES:  memset(resp->data, 0, sz); resp->length = sz; break;
     case UVC_GET_LEN:  resp->data[0] = sizeof(*c) & 0xff; resp->data[1] = 0; resp->length = 2; break;
@@ -286,16 +241,12 @@ static void handle_data(const struct uvc_request_data *d)
     struct uvc_streaming_control in;
     memset(&in, 0, sizeof(in));
     memcpy(&in, d->data, d->length < (int)sizeof(in) ? d->length : (int)sizeof(in));
-    int fmt = (in.bFormatIndex >= 1 && in.bFormatIndex <= NFORMATS) ? in.bFormatIndex : FMT_H264;
-    fill_ctrl(target, fmt, 1);
+    fill_ctrl(target, 1); /* H.264, whatever format index the host asked for (it is the only one) */
     target->dwFrameInterval = clamp_interval(in.dwFrameInterval);
     int was_commit = pending_control == UVC_VS_COMMIT_CONTROL;
     pending_control = 0;
     if (was_commit) {
-        frame_ns = (long)commit.dwFrameInterval * 100;
-        cur_format = commit.bFormatIndex;
-        printf("uvc_stream: commit format %s, interval %u (%.1f fps)\n",
-               cur_format == FMT_H264 ? "H.264" : "MJPEG", commit.dwFrameInterval, 1e7 / commit.dwFrameInterval);
+        printf("uvc_stream: commit H.264, interval %u (%.1f fps)\n", commit.dwFrameInterval, 1e7 / commit.dwFrameInterval);
         /* BULK mode: no STREAMON event, streaming starts on COMMIT; restart on re-commit */
         stream_stop();
         stream_start();
@@ -322,9 +273,9 @@ static int stream_start(void)
     fmt.type = V4L2_BUF_TYPE_VIDEO_OUTPUT;
     fmt.fmt.pix.width = WIDTH;
     fmt.fmt.pix.height = HEIGHT;
-    fmt.fmt.pix.pixelformat = cur_format == FMT_H264 ? V4L2_PIX_FMT_H264 : V4L2_PIX_FMT_MJPEG;
+    fmt.fmt.pix.pixelformat = V4L2_PIX_FMT_H264;
     fmt.fmt.pix.field = V4L2_FIELD_NONE;
-    fmt.fmt.pix.sizeimage = cur_format == FMT_H264 ? H264_MAX_FRAME : MJPEG_MAX_FRAME;
+    fmt.fmt.pix.sizeimage = H264_MAX_FRAME;
     if (ioctl(fd, VIDIOC_S_FMT, &fmt) < 0) perror("VIDIOC_S_FMT");
 
     struct v4l2_requestbuffers rb = {0};
@@ -345,10 +296,8 @@ static int stream_start(void)
     streamon_done = 0;
     last_progress_ms = mono_ms(); /* grace period until the host starts reading */
     host_paused = 0;
-    if (cur_format == FMT_H264) h264_reset();
-    clock_gettime(CLOCK_MONOTONIC, &next_t);
-    printf("uvc_stream: stream start (%s), %d buffers of %zu bytes\n",
-           cur_format == FMT_H264 ? "H.264" : "MJPEG", nbufs, bufs[0].len);
+    h264_reset();
+    printf("uvc_stream: stream start (H.264), %d buffers of %zu bytes\n", nbufs, bufs[0].len);
     return 0;
 }
 
@@ -365,34 +314,14 @@ static void queue_buf(int idx, size_t len)
     }
 }
 
-static void ts_add(struct timespec *t, long ns)
-{
-    t->tv_nsec += ns;
-    while (t->tv_nsec >= 1000000000) { t->tv_nsec -= 1000000000; t->tv_sec++; }
-}
-
-/* Fill free buffers with the next frames of the committed format. */
+/* Fill free buffers with the next encoded frames (paced by the encoder: one per frame). */
 static void service(void)
 {
     if (!streaming) return;
     while (nfree > 0) {
         int idx = free_bufs[nfree - 1];
-        size_t n = 0;
-        if (cur_format == FMT_H264) {
-            n = h264_take(bufs[idx].mem, bufs[idx].len);
-            if (!n) return; /* wait for the next encoded frame */
-        } else {
-            struct timespec now;
-            clock_gettime(CLOCK_MONOTONIC, &now);
-            if (streamon_done && (now.tv_sec < next_t.tv_sec || (now.tv_sec == next_t.tv_sec && now.tv_nsec < next_t.tv_nsec)))
-                return; /* pace the test pattern to the committed frame rate */
-            ts_add(&next_t, frame_ns);
-            if (!nframes) return;
-            n = frame_len[cur_frame];
-            if (n > bufs[idx].len) n = bufs[idx].len;
-            memcpy(bufs[idx].mem, frames[cur_frame], n);
-            cur_frame = (cur_frame + 1) % nframes;
-        }
+        size_t n = h264_take(bufs[idx].mem, bufs[idx].len);
+        if (!n) return; /* wait for the next encoded frame */
         nfree--;
         queue_buf(idx, n);
     }
@@ -419,14 +348,13 @@ static void handle_event(void)
 
 int main(int argc, char **argv)
 {
-    const char *dev = NULL, *dir = NULL;
+    const char *dev = NULL;
     setvbuf(stdout, NULL, _IOLBF, 0);
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "-d") && i + 1 < argc) dev = argv[++i];
         else if (!strcmp(argv[i], "-w")) watchdog = 1;
-        else dir = argv[i];
+        else fprintf(stderr, "uvc_stream: ignoring argument %s\n", argv[i]);
     }
-    if (dir) load_frames(dir);
 
     char path[64];
     if (!dev) {
@@ -454,9 +382,9 @@ int main(int argc, char **argv)
     streaming_intf = read_int_file(path, 5);
     snprintf(path, sizeof(path), "%s/streaming_maxpayload", U);
     max_payload = read_int_file(path, 1024);
-    fill_ctrl(&probe, FMT_H264, 1);
-    fill_ctrl(&commit, FMT_H264, 1);
-    printf("uvc_stream: streaming interface %d, max payload %u, formats 1=H.264 2=MJPEG(test), waiting for host\n",
+    fill_ctrl(&probe, 1);
+    fill_ctrl(&commit, 1);
+    printf("uvc_stream: streaming interface %d, max payload %u, format H.264, waiting for host\n",
            streaming_intf, max_payload);
 
     /* Bench watchdog (-w): if no host connects in 20 s, exit so uvc_run.sh can reboot the VRX.
@@ -480,7 +408,7 @@ int main(int argc, char **argv)
                 if (host_paused) {
                     /* host resumed reading after a pause: continuity is broken, resync on a keyframe */
                     host_paused = 0;
-                    if (cur_format == FMT_H264) h264_reset();
+                    h264_reset();
                     printf("uvc_stream: host reading again, resync on keyframe\n");
                 }
                 last_progress_ms = mono_ms();
@@ -490,7 +418,7 @@ int main(int argc, char **argv)
             host_paused = 1;
             printf("uvc_stream: host stopped reading, encoder idle (H.264 sent %u)\n", h264_sent);
         }
-        if (streaming && cur_format == FMT_H264 && shm && host_reading())
+        if (streaming && shm && host_reading())
             shm->want_ms = (uint64_t)mono_ms();
         service();
     }
