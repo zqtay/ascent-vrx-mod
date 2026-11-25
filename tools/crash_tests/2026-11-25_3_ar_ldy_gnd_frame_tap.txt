@@ -1,0 +1,105 @@
+Crash test 3 (2026-11-25): ar_ldy_gnd crashes with the frame tap loaded -> crashd writes a report and the
+frame-tap safeguard flag, no core dump
+VRX: firmware 18.21.10, mod patched 2026-11-25 23:06 (boot 2), USB mode both, vo_tap.so preloaded
+Before: ar_ldy_gnd pid 427, 86 threads, working folder /, vo_tap.so mapped (7 mappings); /usrdata 9,284 KiB used
+Command (over the agent's shell): kill -SEGV $(pidof ar_ldy_gnd)
+Result:
+  - the goggle video stopped; ar_ldy_gnd was gone 1.03 s after the signal (crashd reads only the start of the dump)
+  - crashd.log: [870.84] crashd: pid 427 (ar_ldy_gnd): signal 11, pc libc-2.25.so+0x9da74, report written, frame tap disabled
+  - events.log: boot 2: ar_ldy_gnd crashed (signal 11, in ar_ldy_gnd (not in vo_tap's own code; thread ar_ldy_gnd),
+    pc libc-2.25.so+0x9da74) at 870 s; frame tap disabled by the safeguard; report in crash/ar_ldy_gnd.txt
+  - /usrdata/fpv/mods/vo_tap_fault.txt (3,300 B): first line "disabled", key=value lines, note, report
+    (saved next to this file as .vo_tap_fault.txt); report crash/ar_ldy_gnd.txt (3,104 B, saved as .report.txt) and its
+    RAM copy /tmp/mods/crash_ar_ldy_gnd.txt
+  - no core file anywhere; /usrdata still 9,284 KiB used
+  - still running: agent, uvc_stream, GlassesUI, ar_fpv_upgrade (dhcpd: stopped by crash test 1)
+  - as expected for a signal sent by kill: "code 0 (sent by process ...)", delivered to the main thread, which was
+    idle in main()'s sleep() (main_ar_ldy_gnd.c:728). Some "code addresses on the stack" are stale values
+    (OPENSSL_cpuid_setup, get_app_param), as described in docs/mods/crash-reports.md
+After the power-cycle (boot 3):
+  - status: usb_mode=both, usb_mode_run=off, tap_fault=disabled, preload= (empty); webcam_in_usb=0, uvc_stream not running
+  - boot.log: [7.30] video skipped: frame tap disabled by the crash safeguard (vo_tap_fault.txt)
+  - events.log: boot 3 mode=both run=off webcam_fault=none tap_fault=disabled
+  - ar_ldy_gnd running as stock: vo_tap.so not mapped, no LD_PRELOAD in its environment, no ring in /dev/shm
+  - agent, HTTP, RTSP (listening, no video), dhcpd running; core_pattern set to crashd again
+  - the flag kept unchanged, so the web app shows the crash on connect
+After Re-enable video output in the web app and a power-cycle (boot 4):
+  - boot.log: new setting: vo_tap_fault.txt / frame tap re-enabled by the app / usb_mode=both running=both LD_PRELOAD=.../vo_tap.so
+  - events.log: boot 4: frame tap re-enabled by the app; boot 4 mode=both run=both webcam_fault=none tap_fault=none
+  - flag removed, no mods_set_* upload left; ar_ldy_gnd with vo_tap.so mapped, ring /dev/shm/vo_tap_h264 back,
+    webcam in USB (f3) and uvc_stream running
+  - the user confirmed: goggles worked while the frame tap was off, and the web app showed the banner
+Symbolized with: python tools/crash_symbolize.py 2026-11-25_3_ar_ldy_gnd_frame_tap.report.txt
+  (ar_ldy_gnd and libc-2.25.so from the unpacked firmware 18.21.10 in extracted/fs/)
+================================================================================================
+program=ar_ldy_gnd
+boot=2
+pid=427
+thread=ar_ldy_gnd
+sig=11
+uptime=870
+pc=libc-2.25.so+0x9da74
+      -> libc-2.25.so+0x9da74 = 0x9da74 nanosleep+0x24
+where=ar_ldy_gnd (not in vo_tap's own code; thread ar_ldy_gnd)
+# ar_ldy_gnd crashed; report by the mod's crash collector crashd (docs/mods/crash-reports.md).
+--- crash report (AArch64). <file>+0x<offset> = offset in that file: tools/crash_symbolize.py ---
+signal 11 (SIGSEGV, invalid memory access), code 0 (sent by process 1183)
+thread 427 (ar_ldy_gnd)
+pc  0x0000007fa2dffa74  libc-2.25.so+0x9da74
+      -> libc-2.25.so+0x9da74 = 0x9da74 nanosleep+0x24
+lr  0x0000007fa2dffa68  libc-2.25.so+0x9da68
+      -> libc-2.25.so+0x9da68 = 0x9da68 nanosleep+0x14
+sp  0x0000007fc44c48c0  [stack]+0x208c0
+x00 0x0000007fc44c4930  x01 0x0000007fc44c4930  x02 0x0000007fa2d3a8c8  x03 0x0000007fa2d3aeb0
+x04 0x00000000ffffffbb  x05 0x0000007fa2d3a6b0  x06 0x0000000000000000  x07 0x0000007fa57aa000
+x08 0x0000000000000065  x09 0x0000000000001000  x10 0x0000007fc44c48e8  x11 0x0000007fa57ae000
+x12 0x0000000000000120  x13 0x0000000000020660  x14 0x0000000000000008  x15 0x000000000000000a
+x16 0x0000000000000000  x17 0x0000007fa2dff870  x18 0x0000007fc44c477a  x19 0x0000000000000040
+x20 0x0000007fa2d3aeb0  x21 0x0000000000000000  x22 0x0000000000000000  x23 0x0000000000000000
+x24 0x0000000000000000  x25 0x0000000000000000  x26 0x0000000000000000  x27 0x0000000000000000
+x28 0x0000000000000000  x29 0x0000007fc44c4900  x30 0x0000007fa2dffa68
+pstate 0x80000000
+backtrace (frame pointers; stops at code built without them):
+  #0 0x427554  ar_ldy_gnd+0x27554
+      -> ar_ldy_gnd+0x27554 = 0x427554 main+0x3c0  main_ar_ldy_gnd.c:728
+  #1 0x7fa2d81824  libc-2.25.so+0x1f824
+      -> libc-2.25.so+0x1f824 = 0x1f824 __libc_start_main+0xe0
+  #2 0x410200  ar_ldy_gnd+0x10200
+      -> ar_ldy_gnd+0x10200 = 0x410200 _start+0x24  start.S:83
+code addresses on the stack (likely callers, nearest first):
+  sp+0x000 0x7fa2dff8a8  libc-2.25.so+0x9d8a8
+      -> libc-2.25.so+0x9d8a8 = 0x9d8a8 sleep+0x34
+  sp+0x048 0x427554  ar_ldy_gnd+0x27554
+      -> ar_ldy_gnd+0x27554 = 0x427554 main+0x3c0  main_ar_ldy_gnd.c:728
+  sp+0x050 0x5d0068  ar_ldy_gnd+0x1d0068
+      -> ar_ldy_gnd+0x1d0068 = 0x5d0068 (no symbol)  pthread_atfork.c:54
+  sp+0x060 0x4101d8  ar_ldy_gnd+0x101d8
+      -> ar_ldy_gnd+0x101d8 = 0x4101d8 OPENSSL_cpuid_setup+0x1d4  crtn.S:42
+  sp+0x098 0x7fa2d81824  libc-2.25.so+0x1f824
+      -> libc-2.25.so+0x1f824 = 0x1f824 __libc_start_main+0xe0
+  sp+0x118 0x410200  ar_ldy_gnd+0x10200
+      -> ar_ldy_gnd+0x10200 = 0x410200 _start+0x24  start.S:83
+  sp+0x130 0x4101d8  ar_ldy_gnd+0x101d8
+      -> ar_ldy_gnd+0x101d8 = 0x4101d8 OPENSSL_cpuid_setup+0x1d4  crtn.S:42
+  sp+0x140 0x4101d8  ar_ldy_gnd+0x101d8
+      -> ar_ldy_gnd+0x101d8 = 0x4101d8 OPENSSL_cpuid_setup+0x1d4  crtn.S:42
+  sp+0x148 0x427190  ar_ldy_gnd+0x27190
+      -> ar_ldy_gnd+0x27190 = 0x427190 get_app_param+0x180  main_ar_ldy_gnd.c:586
+  sp+0x168 0x5d0068  ar_ldy_gnd+0x1d0068
+      -> ar_ldy_gnd+0x1d0068 = 0x5d0068 (no symbol)  pthread_atfork.c:54
+  sp+0x178 0x4101d8  ar_ldy_gnd+0x101d8
+      -> ar_ldy_gnd+0x101d8 = 0x4101d8 OPENSSL_cpuid_setup+0x1d4  crtn.S:42
+stack from sp:
+  sp+0x000 0x0000007fa2dff8a8 0x0000007fc44c4930 0x0000007fc44c4930 0x0000000000000000
+  sp+0x020 0x0000000000000000 0x0000000000000000 0x0000000000000000 0x0000000000000000
+  sp+0x040 0x0000007fc44c4950 0x0000000000427554 0x00000000005d0068 0x0000000000000000
+  sp+0x060 0x00000000004101d8 0x0000000000000000 0x0000000000000000 0x000000001e9ea585
+  sp+0x080 0xffffffff00000000 0xffffffffffffffff 0x0000007fc44c49d0 0x0000007fa2d81824
+  sp+0x0a0 0x0000007fc44c4b08 0x00000007ffffffff 0x0001900000019000 0x0000f0000000f000
+  sp+0x0c0 0x000c800000000400 0x0000003c00000000 0x00000500000002d0 0x0000000000000001
+  sp+0x0e0 0x00000000018997f0 0x0000000000000000 0x0000000000000000 0x0000000000000000
+  sp+0x100 0x00000000006855e0 0x0000003c00000002 0x0000000000000000 0x0000000000410200
+  sp+0x120 0x0000000000000000 0x0000000000000000 0x00000000004101d8 0x0000000000000000
+  sp+0x140 0x00000000004101d8 0x0000000000427190 0x0000000700000000 0x0000007fc44c4b08
+  sp+0x160 0x00000000000000dc 0x00000000005d0068 0x0000000000000000 0x00000000004101d8
+--- end of crash report ---

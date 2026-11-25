@@ -1,0 +1,59 @@
+Crash test 1 (2026-11-25): a program of the mod crashes -> crashd writes a report, no core dump
+VRX: firmware 18.21.10, mod patched 2026-11-25 23:06 (boot 2), USB mode both, frame tap loaded
+Command (over the agent's shell): kill -SEGV $(pidof dhcpd)
+Result:
+  - crashd.log: [157.78] crashd: pid 425 (dhcpd): signal 11, pc libc-2.25.so+0xc9e14, report written
+  - events.log: boot 2: dhcpd crashed (signal 11, pc libc-2.25.so+0xc9e14) at 157 s; report in crash/dhcpd.txt
+  - report /usrdata/fpv/mods/crash/dhcpd.txt (2526 B) and its RAM copy /tmp/mods/crash_dhcpd.txt
+  - no core file (/usrdata, /usrdata/fpv, /usrdata/fpv/mods, /)
+  - as expected for a signal sent by kill: "code 0 (sent by process ...)"; pc in libc (dhcpd was waiting
+    for a packet), lr in dhcpd main, dhcpd.c:123 (the receive call)
+Symbolized with: python tools/crash_symbolize.py crash/dhcpd.txt  (builds of commit 4306271)
+================================================================================================
+program=dhcpd
+boot=2
+pid=425
+thread=dhcpd
+sig=11
+uptime=157
+pc=libc-2.25.so+0xc9e14
+      -> libc-2.25.so+0xc9e14 = 0xc9e14 (no symbol)
+# dhcpd crashed; report by the mod's crash collector crashd (docs/mods/crash-reports.md).
+--- crash report (AArch64). <file>+0x<offset> = offset in that file: tools/crash_symbolize.py ---
+signal 11 (SIGSEGV, invalid memory access), code 0 (sent by process 924)
+thread 425 (dhcpd)
+pc  0x0000007f8c138e14  libc-2.25.so+0xc9e14
+      -> libc-2.25.so+0xc9e14 = 0xc9e14 (no symbol)
+lr  0x0000000001010d18  dhcpd+0xd18
+      -> dhcpd+0xd18 = 0x1010d18 main+0x294  dhcpd.c:123
+sp  0x0000007fcbf4e650  [stack]+0x20650
+x00 0x0000000000000003  x01 0x0000007fcbf4e8bc  x02 0x0000000000000228  x03 0x0000000000000000
+x04 0x0000007fcbf4e684  x05 0x0000007fcbf4e680  x06 0x000000000000000a  x07 0x000000000000000a
+x08 0x00000000000000cf  x09 0x0000000000000000  x10 0x0000007fcbf4e540  x11 0x0000000000000020
+x12 0x0000000000000000  x13 0x0000000000000000  x14 0x0000000000000000  x15 0x0000000000000010
+x16 0x0000000000000000  x17 0x0000007f8c138e30  x18 0x0000007fcbf4e53e  x19 0x0000000000000003
+x20 0x0000000000000010  x21 0x0000007fcbf4e694  x22 0x00000000000000fa  x23 0x0000000000000085
+x24 0x00000000000000e8  x25 0x00000000000000cf  x26 0x0000000063538263  x27 0x0000007fcbf4e8bc
+x28 0x0000007fcbf4e694  x29 0x0000007fcbf4eb10  x30 0x0000000001010d18
+pstate 0x60000000
+backtrace (frame pointers; stops at code built without them):
+  #0 0x7f8c08e824  libc-2.25.so+0x1f824
+      -> libc-2.25.so+0x1f824 = 0x1f824 __libc_start_main+0xe0
+  #1 0x1010a7c  dhcpd+0xa7c
+      -> dhcpd+0xa7c = 0x1010a7c _start+0x30  start-2.33.S:101
+code addresses on the stack (likely callers, nearest first):
+  (none)
+stack from sp:
+  sp+0x000 0x00000000010008be 0x0000007f8c1e32a0 0x0000000000000000 0x0000007fcbf4e795
+  sp+0x020 0xffffffff44000002 0x0000000000000000 0x4400000200000010 0x0000000000000000
+  sp+0x040 0x0006010200000000 0x0000000027507b9b 0x1403a8c000000000 0x000000006603a8c0
+  sp+0x060 0x00004c4ecfe885fa 0x0000000000000000 0x0000000000000000 0x0000000000000000
+  sp+0x080 0x0000000000000000 0x0000000000000000 0x0000000000000000 0x0000000000000000
+  sp+0x0a0 0x0000000000000000 0x0000000000000000 0x0000000000000000 0x0000000000000000
+  sp+0x0c0 0x0000000000000000 0x0000000000000000 0x0000000000000000 0x0000000000000000
+  sp+0x0e0 0x0000000000000000 0x0000000000000000 0x0000000000000000 0x0000000000000000
+  sp+0x100 0x0000000000000000 0x0000000000000000 0x0000000000000000 0x0000000000000000
+  sp+0x120 0x0000000000000000 0x0000000000000000 0x3605013563538263 0xff04016603a8c004
+  sp+0x140 0x510100043300ffff 0x000000000000ff80 0x0000000000000000 0x0000000000000000
+  sp+0x160 0x0000000000000000 0x0000000000000000 0x0000000000000000 0x0000000000000000
+--- end of crash report ---

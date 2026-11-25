@@ -60,7 +60,9 @@ So the data takes about 37% of its size on flash, and 24.7 MiB of files fit in a
 
 The stock firmware has crash dumps switched on, and they go to the flash:
 - `/etc/init.d/start_common.sh` line 13 runs `ulimit -c unlimited`. Every program started by the boot chain below inherits it: `run.sh`, `fpv_gnd_run.sh`, `ar_ldy_gnd`, `GlassesUI` and anything they start.
-- Nothing sets `/proc/sys/kernel/core_pattern`; it is the kernel default `core` (read on the VRX). So when a program crashes, the kernel writes a file named `core` into that program's **working folder**. Checked on the VRX: `ar_ldy_gnd` runs in `/usrdata` (its dump would be `/usrdata/core`), and programs started from `fpv_gnd_run.sh` run in `/usrdata/fpv`.
+- Nothing sets `/proc/sys/kernel/core_pattern`; it is the kernel default `core` (read on the VRX). So when a program crashes, the kernel writes a file named `core` into that program's **working folder**. Checked on the VRX: programs started from `fpv_gnd_run.sh` run in `/usrdata/fpv`. `ar_ldy_gnd`'s working folder was `/usrdata` once and `/`, the read-only root, on later boots (2026-11-25).
+  - **Why:** `ar_ldy_gnd` changes folder itself. Its only `chdir` calls are in `rtc_stime_sync_search_file`, which walks a folder tree (`chdir(<folder>)`, then `chdir("..")` twice), apparently searching files to set the clock from. It never returns to its start folder, so where it ends up depends on the walk (the SD card's contents, and whether entering a folder worked).
+  - **So:** a stock dump of `ar_ldy_gnd` goes to `/usrdata/core` or nowhere, since `/` can't be written.
 - Caddx had planned dumps in RAM, but left it commented out in `/etc/init.d/start_clean_system_fpv_upgrade.sh` lines 166–167:
   ```sh
   #ulimit -c unlimited

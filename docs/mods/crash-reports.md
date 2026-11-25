@@ -72,6 +72,7 @@ python tools/crash_symbolize.py vo_tap_fault.txt
   - everything else (`ar_ldy_gnd`, `libc-2.25.so`, Artosyn's libraries) in the unpacked firmware in `extracted/fs/` ([firmware-image-format.md](../stock/firmware-image-format.md)).
 - **The mod's builds must match.** For the mod's programs it reads the `mods_<name>.debug` files: the same build as the installed copies, with debug information ([mods/README.md](../../mods/README.md#build)). They must come from the build that was installed on the VRX, or the lines are wrong. `--bin <name>=<path>` points it at another file.
 - **Return addresses:** for these (everything except `pc`), it shows the line of the call, i.e. the instruction before the address.
+- **Core dumps:** `--core <file>` reads a core dump instead, for example the stock `core` file of a Caddx program. It first turns the dump into a report in the same format: process, signal, the `pc` of every thread, and the crashed thread's registers, backtrace and stack. Then it symbolizes it.
 - **Requirements:** it needs `pyelftools`.
 
 ## Tested on the VRX (2026-11-25)
@@ -90,10 +91,15 @@ python tools/crash_symbolize.py vo_tap_fault.txt
 
 A crash re-raised from inside a program's own signal handler still shows the original crash location: the kernel delivers the re-raised signal after the handler returns.
 
-Still to test after the next Patch:
-- `ar_ldy_gnd` itself, with the frame-tap safeguard test (`kill -SEGV $(pidof ar_ldy_gnd)`, [frame-tap.md](frame-tap.md#crash-safeguard));
-- the boot hook setting the two kernel settings;
-- `uvc_start.sh` taking the report into the webcam's flag. That is tested only in the web app's simulated tests: crashing the real streamer takes USB down until a power-cycle.
+Installed by a Patch and tested on the VRX the same day. Each test's report, symbolized output and files are in [`tools/crash_tests/`](../../tools/crash_tests/README.md). [`tools/crash_test.py`](../../tools/crash_test.py) repeats these tests (`check`, `dhcpd`, `stock`, `vo_tap`, `uvc`, `all`) and writes the same records:
+
+| Test | Result |
+|---|---|
+| Boot hook | `core_pattern` = `|/usrdata/fpv/mods/crashd %p %s %c`, `core_pipe_limit` = 4, set before the agent starts ("crash dumps go to crashd" in `boot.log`) |
+| `kill -SEGV` of `dhcpd` (a program of the mod) | Report `crash/dhcpd.txt` and event line, no core file. Symbolized: `pc` in libc, `lr` in `main`, `dhcpd.c:123` (waiting for a packet) |
+| `kill -SEGV` of busybox `sleep` in `/tmp` (stock) | `/tmp/ct2/core` as the kernel writes it (mode `0600`, with holes), event line "written as stock", no report |
+| `kill -SEGV` of `ar_ldy_gnd` (frame tap loaded) | Gone after 1 s; report and `vo_tap_fault.txt`, no core file. Next boot as stock; Re-enable restored the frame tap ([frame-tap.md](frame-tap.md#crash-safeguard)) |
+| `kill -SEGV` of `uvc_stream` (webcam) | USB down at once, as expected. Before that: report `crash/uvc_stream.txt`, and `uvc_fault.txt` with `rc=139`, `pc=` and `crashd`'s report; no core file. Next boot skipped the webcam (`usb_mode_run=rtsp`). Symbolized: `poll()` in the main loop, `uvc_stream.c:400` |
 
 ## Not covered
 

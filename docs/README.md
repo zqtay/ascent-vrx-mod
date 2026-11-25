@@ -18,8 +18,8 @@ The docs are in two folders:
 | PC via RTSP (VLC) and the web app's Live tab | ✅ Served by the mod's agent from the same encoder; the DVR keeps recording |
 | Web app: Patch, Restore, USB mode, Status, Live | ✅ Tested on the VRX (2026-11-24/25), including Restore → Patch ([webapp/](../webapp/README.md)) |
 | Webcam crash safeguard | ✅ Tested on the VRX: after a streamer crash the next boot skips the webcam so serial and network stay reachable; Re-enable brings it back |
-| Frame-tap crash safeguard | 🔧 Built, not yet tested on the VRX: after a crash of the video app with the frame tap loaded, the next boots run it as stock until re-enabled ([frame-tap.md](mods/frame-tap.md#crash-safeguard)) |
-| Crash collector `crashd` | 🔧 Tested on the VRX from `/tmp` with a test program (reports, stock core files, the frame-tap flag); not yet installed by a Patch ([crash-reports.md](mods/crash-reports.md)) |
+| Frame-tap crash safeguard | ✅ Tested on the VRX: after a crash of the video app with the frame tap loaded, the next boots run it as stock; Re-enable brings the frame tap back ([frame-tap.md](mods/frame-tap.md#crash-safeguard)) |
+| Crash collector `crashd` | ✅ Installed and tested on the VRX: reports for the mod's programs, stock core files for the rest, the frame-tap flag ([crash-reports.md](mods/crash-reports.md), records in [tools/crash_tests/](../tools/crash_tests/README.md)) |
 | Shell on the VRX | ✅ The agent's terminal (web app Live tab, `vrx_http.py term`), key-protected; telnet only as emergency access |
 | Phone via RTSP over RNDIS | ❌ The test phone has no RNDIS host support |
 | Load measurements | ✅ Worst case (DVR + webcam) about 48% CPU, display kept 60 fps; RTSP through the agent still to measure |

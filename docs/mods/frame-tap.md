@@ -104,6 +104,9 @@ Like the webcam ([webcam.md](webcam.md#crash-safeguard)), the frame tap has a sa
 3. **Next boots:** while the flag says `disabled`, the boot hook runs as USB mode **Off**: no preload, so `ar_ldy_gnd` runs exactly as stock, and no webcam, RTSP or Live video. The status shows `tap_fault=disabled` and `usb_mode_run=off`.
 4. **Re-enable:** the web app shows the crash (signal, where, boot, uptime) on connect, with **Re-enable video output** in the Status tab. That uploads `cleared`, which the hook moves over the flag and deletes at the next power-on. Patching again also clears it.
 
-Not detected: a crash without a dump, i.e. the app killed with `SIGKILL` (e.g. by the kernel when memory runs out), and a hang. A crash of `ar_ldy_gnd` without the frame tap loaded (USB mode Off) keeps the stock behaviour, a `core` file in `/usrdata` ([core dumps](../stock/system-architecture.md#core-dumps)).
+Not detected: a crash without a dump, i.e. the app killed with `SIGKILL` (e.g. by the kernel when memory runs out), and a hang. A crash of `ar_ldy_gnd` without the frame tap loaded (USB mode Off) keeps the stock behaviour: a `core` file in its working folder, if that can be written ([core dumps](../stock/system-architecture.md#core-dumps)).
 
-Not yet tested on the VRX (needs a Patch with this version). The test: `kill -SEGV $(pidof ar_ldy_gnd)` (the goggle video stops), check the flag and the event line, power-cycle, check `usb_mode_run=off` and that the goggles work, then Re-enable and power-cycle again.
+**Tested on the VRX (2026-11-25)**, [record](../../tools/crash_tests/2026-11-25_3_ar_ldy_gnd_frame_tap.txt):
+1. `kill -SEGV $(pidof ar_ldy_gnd)`. The goggle video stopped, and `ar_ldy_gnd` was gone 1 s later. `crashd` wrote the flag, the report and the event line. No core file was written, and the agent, the webcam streamer and `GlassesUI` kept running.
+2. After a power-cycle: `usb_mode_run=off`, `tap_fault=disabled`, and `ar_ldy_gnd` as stock (no `vo_tap.so` mapped, no `LD_PRELOAD`, no webcam). The goggles worked, and the web app showed the banner.
+3. **Re-enable video output**, then a power-cycle: the flag was removed ("frame tap re-enabled by the app"), the frame tap was loaded again, and the webcam was back.

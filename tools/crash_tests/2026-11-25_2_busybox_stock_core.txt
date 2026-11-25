@@ -1,0 +1,79 @@
+Crash test 2 (2026-11-25): a stock program crashes -> crashd writes the core file as the kernel would without the mod
+VRX: firmware 18.21.10, mod patched 2026-11-25 23:06 (boot 2), core_pattern "|/usrdata/fpv/mods/crashd %p %s %c", core_pipe_limit 4
+Command (over the agent's shell, in RAM): mkdir -p /tmp/ct2; cd /tmp/ct2; sleep 60 & kill -SEGV $!
+  (busybox sleep: exe /bin/busybox, working folder /tmp/ct2, core size limit unlimited as set by the stock init)
+Result:
+  - exit status 139 (killed by SIGSEGV), as without the mod
+  - /tmp/ct2/core: 507,904 bytes, 68 KB stored (never-used memory left as holes), owner root, mode 0600 (-rw-------),
+    valid ELF core; same name, folder and mode as the kernel's own core file
+  - crashd.log: [375.64] crashd: pid 1041 (busybox): signal 11, core file /tmp/ct2/core, 507904 bytes
+  - events.log: boot 2: busybox crashed (signal 11); core file /tmp/ct2/core written as stock (507904 bytes)
+  - no crash report (nothing new in mods/crash/, no /tmp/mods/crash_busybox.txt): stock programs get only the core file
+  - the core file is saved next to this file (.core, SHA-256 823f8e93...e8a8, same as on the VRX); removed from the VRX after
+Below: python tools/crash_symbolize.py --core 2026-11-25_2_busybox_stock_core.core (the core read on the PC:
+process, signal, registers, backtrace, stack; symbolized). busybox is static and stripped: no function names.
+================================================================================================
+--- crash report from a core dump (tools/crash_symbolize.py --core). <file>+0x<offset> = offset in that file ---
+process sleep (pid 1041), command line: sleep 60
+signal 11 (SIGSEGV), code 0 (sent by process 1038)
+1 thread(s); the first is the one that crashed:
+thread 1041 pc  0x00000000004015e4  busybox+0x15e4
+      -> busybox+0x15e4 = 0x4015e4 (no symbol)
+pc  0x00000000004015e4  busybox+0x15e4
+      -> busybox+0x15e4 = 0x4015e4 (no symbol)
+lr  0x00000000004f0704  busybox+0xf0704
+      -> busybox+0xf0704 = 0x4f0704 (no symbol)
+sp  0x0000007ff37d4150
+x00 0x0000007ff37d41b0  x01 0x0000007ff37d41b0  x02 0x0000000000000064  x03 0x0000000000000000
+x04 0x000000000056fb88  x05 0x1999999999999999  x06 0x0000000000000000  x07 0x0000007ff32e05bc
+x08 0x0000000000000065  x09 0x0000000000523960  x10 0x0101010101010101  x11 0xffffffffffffffff
+x12 0x0000000000000000  x13 0xffffff0000000000  x14 0x000000000000002a  x15 0x00000000005a2fc0
+x16 0x0000000000000000  x17 0x0000000000001000  x18 0x0000000000000001  x19 0x0000007ff37d4eda
+x20 0x00000000005a2770  x21 0x0000000000534b48  x22 0x0000000000580000  x23 0x0000007ff37d43c8
+x24 0x00000000005533fe  x25 0x0000000000000000  x26 0x0000000000000000  x27 0x0000000000000000
+x28 0x0000000000000000  x29 0x0000007ff37d4260  x30 0x00000000004f0704
+pstate 0x80000000
+backtrace (frame pointers; stops at code built without them):
+  #0 0x402158  busybox+0x2158
+      -> busybox+0x2158 = 0x402158 (no symbol)
+code addresses on the stack (likely callers, nearest first):
+  sp+0x040 0x499060  busybox+0x99060
+      -> busybox+0x99060 = 0x499060 (no symbol)
+  sp+0x048 0x462168  busybox+0x62168
+      -> busybox+0x62168 = 0x462168 (no symbol)
+  sp+0x080 0x406dd8  busybox+0x6dd8
+      -> busybox+0x6dd8 = 0x406dd8 (no symbol)
+  sp+0x090 0x499378  busybox+0x99378
+      -> busybox+0x99378 = 0x499378 (no symbol)
+  sp+0x098 0x49936c  busybox+0x9936c
+      -> busybox+0x9936c = 0x49936c (no symbol)
+  sp+0x0b0 0x406dd8  busybox+0x6dd8
+      -> busybox+0x6dd8 = 0x406dd8 (no symbol)
+  sp+0x0e0 0x49940c  busybox+0x9940c
+      -> busybox+0x9940c = 0x49940c (no symbol)
+  sp+0x0e8 0x4993f0  busybox+0x993f0
+      -> busybox+0x993f0 = 0x4993f0 (no symbol)
+  sp+0x0f0 0x4001d8  busybox+0x1d8
+      -> busybox+0x1d8 = 0x4001d8 (no symbol)
+  sp+0x0f8 0x406d18  busybox+0x6d18
+      -> busybox+0x6d18 = 0x406d18 (no symbol)
+  sp+0x100 0x4068fc  busybox+0x68fc
+      -> busybox+0x68fc = 0x4068fc (no symbol)
+  sp+0x118 0x402158  busybox+0x2158
+      -> busybox+0x2158 = 0x402158 (no symbol)
+  sp+0x168 0x499398  busybox+0x99398
+      -> busybox+0x99398 = 0x499398 (no symbol)
+stack from sp:
+  sp+0x000 0x00000000000000bf 0x0000007ff37d43b8 0x0000000000000002 0x0000000000580000
+  sp+0x020 0x0000000000000000 0x0000000000000000 0x0000000000000000 0x0000000000000000
+  sp+0x040 0x0000000000499060 0x0000000000462168 0x0000000000000000 0x0000000000000000
+  sp+0x060 0x000000000000003a 0x000000003b455394 0x0000007ff37d4ed4 0x0000007ff37d43b8
+  sp+0x080 0x0000000000406dd8 0x0000000000000000 0x0000000000499378 0x000000000049936c
+  sp+0x0a0 0x0000000000580000 0x0000007ff37d43b8 0x0000000000406dd8 0x0000000000000000
+  sp+0x0c0 0x0000000000000000 0x0000000000000000 0x0000000000000000 0x0000000000000000
+  sp+0x0e0 0x000000000049940c 0x00000000004993f0 0x00000000004001d8 0x0000000000406d18
+  sp+0x100 0x00000000004068fc 0x0000000000000000 0x0000000000000000 0x0000000000402158
+  sp+0x120 0x0000000000000000 0x0000000000000000 0x0000000000000000 0x0000000000000000
+  sp+0x140 0x0000000000000000 0x0000000000000000 0x0000000000000000 0x0000000000000000
+  sp+0x160 0x0000000000000000 0x0000000000499398 0x0000007ff37d43b8 0x0000000200000000
+--- end of crash report ---

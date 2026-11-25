@@ -1,0 +1,65 @@
+disabled
+boot=4
+rc=139
+uptime=219.56
+pc=libc-2.25.so+0xc0fd0
+# The webcam streamer exited, which takes all of USB down until a power-cycle.
+# The boot hook skips the webcam while the first line is "disabled".
+# Re-enable it in the Ascent VRX USB Mod app (Status tab), or patch again.
+program=uvc_stream
+boot=4
+pid=778
+thread=uvc_stream
+sig=11
+uptime=219
+# uvc_stream crashed; report by the mod's crash collector crashd (docs/mods/crash-reports.md).
+--- crash report (AArch64). <file>+0x<offset> = offset in that file: tools/crash_symbolize.py ---
+signal 11 (SIGSEGV, invalid memory access), code 0 (sent by process 921)
+thread 778 (uvc_stream)
+pc  0x0000007f781f5fd0  libc-2.25.so+0xc0fd0
+lr  0x00000000010114d4  uvc_stream+0x14d4
+sp  0x0000007fd2538740  [stack]+0x20740
+x00 0x0000007fd25387a0  x01 0x0000000000000001  x02 0x0000007fd2538770  x03 0x0000000000000000
+x04 0x0000000000000000  x05 0x00000000000f4240  x06 0x00000000000003e8  x07 0x6e6e6f63203a6d61
+x08 0x0000000000000049  x09 0x0000000000000006  x10 0x0000000000000004  x11 0x0000000000000005
+x12 0x0000007fd2538850  x13 0x7463656e6e6f6320  x14 0x0000000000000012  x15 0x000000000000000a
+x16 0x0000000001022700  x17 0x0000007f781f5f68  x18 0x0000007fd253866c  x19 0x0000007fd2538770
+x20 0x0000000001032000  x21 0x0000000001032000  x22 0x0000000001032000  x23 0x0000000001032000
+x24 0x431bde82d7b634db  x25 0x00000000000003e8  x26 0x0000000001032000  x27 0x0000000000000001
+x28 0x0000000001032000  x29 0x0000007fd2538740  x30 0x00000000010114d4
+pstate 0x60000000
+backtrace (frame pointers; stops at code built without them):
+  #0 0x10114d4  uvc_stream+0x14d4
+  #1 0x7f78154824  libc-2.25.so+0x1f824
+  #2 0x1010ff4  uvc_stream+0xff4
+code addresses on the stack (likely callers, nearest first):
+  sp+0x008 0x10114d4  uvc_stream+0x14d4
+  sp+0x040 0x1010103  uvc_stream+0x103
+  sp+0x050 0x7f782ab1a0  [vdso]+0x1a0
+stack from sp:
+  sp+0x000 0x0000007fd2538970 0x00000000010114d4 0x0000000008000001 0x0000000001032000
+  sp+0x020 0x0000000001032000 0x0000000001032000 0x0000000000000000 0x000000000d9a97f1
+  sp+0x040 0x0000000001010103 0x0000000000000000 0x0000007f782ab1a0 0x0000000000000003
+  sp+0x060 0x0000000200000003 0x0000006376755f67 0x0000000000000000 0x6461672d32637764
+  sp+0x080 0x0000000000746567 0x0000000000000000 0x0000000000000000 0x0000746567646167
+  sp+0x0a0 0x0000000000000000 0x0000000000000000 0x0000000000000000 0x8420000200040926
+  sp+0x0c0 0x0000000004200002 0x0000000000000000 0x72656b2f7379732f 0x666e6f632f6c656e
+  sp+0x0e0 0x675f6273752f6769 0x31672f7465676461 0x6f6974636e75662f 0x752e6376752f736e
+  sp+0x100 0x657274732f306273 0x006d5f676e696d61 0x00000000ffffffcd 0x0000000000000000
+  sp+0x120 0x0000000000000000 0x0000000000000000 0x0000000000000000 0x0000000000000000
+  sp+0x140 0x0000000000000000 0x0000000000000000 0x0000000008000004 0x00010004020081a1
+  sp+0x160 0x0000000000000000 0x0000000000000000 0x0000000000000000 0x0000000000000000
+--- end of crash report ---
+# --- last lines of /tmp/mods/uvc.log ---
+[18.25] uvc_start: producer ring found after 11 s
+[18.26] uvc_start: adding the webcam to the USB gadget
+UDC=8000000.usb functions: f1 f2 f3 
+crw-rw----    1 root     0          81,   0 Nov 25 23:29 /dev/video0
+[20.34] uvc_start: gadget setup done (rc=0), starting the streamer
+uvc_stream: /dev/video0 driver=g_uvc card=dwc2-gadget
+uvc_stream: streaming interface 5, max payload 1024, format H.264, waiting for host
+uvc_stream: connect
+Segmentation fault (core dumped)
+[219.53] uvc_start: streamer exited (rc=139): USB stays down until the next power-cycle. Webcam disabled by the safeguard.
+# --- last lines of /tmp/mods/vo_tap.log ---
+[17.317] vo_tap (frame tap) starting
