@@ -1,8 +1,8 @@
-"""Client for the network server of the Ascent VRX USB Mod (mods_agent, port 8080).
+"""Client for the network server of the Ascent VRX USB Mod (remoted, port 8080).
 
 Needs the USB network link (RNDIS, VRX at 192.168.3.102) for everything except `token`.
-The access token changes at every VRX boot; it's read over the USB serial port (the agent's
-status reply, see docs/mods/agent.md) and cached until the VRX refuses it.
+The access token changes at every VRX boot; it's read over the USB serial port (statusd's
+status reply, see docs/mods/statusd.md) and cached until the VRX refuses it.
 
 Usage:
   python tools/device/vrx_http.py token                      read the token over serial (and cache it)
@@ -38,17 +38,17 @@ HOST = os.environ.get("VRX_HOST", "192.168.3.102:8080")
 CACHE = os.path.join(tempfile.gettempdir(), "mods_http_token.txt")
 
 
-REQ_PATH = b"/tmp/mods_req"  # the agent's serial request file (RAM)
+REQ_PATH = b"/tmp/mods_req"  # statusd's serial request file (RAM)
 
 
 class Refused(Exception):
     pass
 
 
-# ---- token over the serial port (agent request file, uploaded with the updater) ----
+# ---- token over the serial port (statusd's request file, uploaded with the updater) ----
 
 def serial_status():
-    """Uploads /tmp/mods_req with the updater (0x72/0x73/0x74) and reads the agent's reply."""
+    """Uploads /tmp/mods_req with the updater (0x72/0x73/0x74) and reads statusd's reply."""
     import serial  # pyserial
     import serial.tools.list_ports
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -91,7 +91,7 @@ def serial_status():
                 end = max(end, time.time() + 15)
     m = re.search(rb"VMRSP1 " + nonce.encode() + rb" (\d+) ([0-9a-f]{8})\r?\n(.*?)\r?\nVMEND " + nonce.encode(), buf, re.S)
     if not m:
-        sys.exit("no reply from mods_agent over serial (not installed, still booting, or patched with an older web app: patch again)")
+        sys.exit("no reply from statusd over serial (not installed, still booting, or patched with an older web app: patch again)")
     payload = base64.b64decode(re.sub(rb"\s", b"", m.group(3)))
     if len(payload) != int(m.group(1)) or zlib.crc32(payload) != int(m.group(2), 16):
         sys.exit("serial reply damaged (length/CRC mismatch)")
@@ -126,7 +126,7 @@ def token(fresh=False):
     st = kv(serial_status()["status"])
     t = st.get("http_token", "")
     if not t:
-        sys.exit("the agent on the VRX has no HTTP server (old version?)")
+        sys.exit("no access token in the status: remoted isn't installed or isn't running (see remoted.log)")
     open(CACHE, "w").write(t)
     return t
 
@@ -161,7 +161,7 @@ class WS:
         except Refused as e:
             if not (_retry and str(e).startswith("HTTP/1.1 403") and not os.environ.get("VRX_TOKEN")):
                 raise
-            token(fresh=True)  # the agent restarted (e.g. the VRX rebooted): new token
+            token(fresh=True)  # remoted restarted (e.g. the VRX rebooted): new token
             self._connect(path, params)
 
     def _connect(self, path, params):

@@ -1,13 +1,14 @@
 /*
- * log.c - the agent's own log (/tmp/mods/agent.log) and the size limit of all RAM logs.
+ * log.c - each daemon's own log (/tmp/mods/<prog_name>.log) and the size limit of all RAM logs.
  *
  * The RAM logs in /tmp/mods are written by several programs of the mod: the boot hook
- * (boot.log), the webcam start script and streamer (uvc.log), the H.264 library in ar_ldy_gnd
- * (vo_tap.log), the DHCP server (dhcpd.log) and this agent (agent.log, including RTSP). /tmp is
- * RAM, so the agent keeps each of them small. All writers append (O_APPEND), which is what
- * makes trimming in place safe: after the file is cut, they simply continue at the new end.
+ * (boot.log), the daemons (statusd.log, rtspd.log, remoted.log), the webcam start script and
+ * streamer (uvc.log), the frame tap in ar_ldy_gnd (vo_tap.log), the DHCP server (dhcpd.log),
+ * the crash collector (crashd.log) and the fan controller (fan.log). /tmp is RAM, so statusd
+ * keeps each of them small. All writers append (O_APPEND), which is what makes trimming in
+ * place safe: after the file is cut, they simply continue at the new end.
  */
-#include "agent.h"
+#include "common.h"
 
 #include <dirent.h>
 #include <fcntl.h>
@@ -23,10 +24,10 @@
 
 void log_msg(const char *fmt, ...)
 {
-    /* opened and closed per line: the agent's child processes log too, and appends of
+    /* opened and closed per line: the daemons' child processes log too, and appends of
        one short line from several processes don't mix */
     char path[256], up[32];
-    snprintf(path, sizeof(path), "%s/agent.log", cfg.ram_dir);
+    snprintf(path, sizeof(path), "%s/%s.log", cfg.ram_dir, prog_name);
     FILE *f = fopen(path, "a");
     if (!f) return;
     uptime_str(up, sizeof(up));
@@ -48,7 +49,7 @@ static void trim_one(int fd, off_t size)
     if (r > 0) {
         char *nl = memchr(keep, '\n', (size_t)r); /* skip the partial first line */
         size_t off = nl ? (size_t)(nl - keep) + 1 : 0;
-        static const char note[] = "[older lines removed by mods_agent]\n";
+        static const char note[] = "[older lines removed by the mod\'s statusd]\n";
         if (ftruncate(fd, 0) == 0) {
             if (pwrite(fd, note, sizeof(note) - 1, 0) < 0 ||
                 pwrite(fd, keep + off, (size_t)r - off, sizeof(note) - 1) < 0) { /* best effort */ }

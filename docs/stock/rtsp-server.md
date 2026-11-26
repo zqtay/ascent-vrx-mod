@@ -1,6 +1,6 @@
 # Caddx's built-in RTSP server (dormant, in `ar_ldy_gnd`)
 
-`ar_ldy_gnd` contains a complete RTSP server that the ground firmware never starts. The mod doesn't use it: its agent serves RTSP from its own encoder channel ([../mods/agent.md](../mods/agent.md#rtsp)). The manual development install did start it, with a preloaded launcher ([../mods/manual-install.md](../mods/manual-install.md#rtsp-launcher)).
+`ar_ldy_gnd` contains a complete RTSP server that the ground firmware never starts. The mod doesn't use it: its `rtspd` serves RTSP from its own encoder channel ([../mods/rtspd.md](../mods/rtspd.md)). The manual development install did start it, with a preloaded launcher ([../mods/manual-install.md](../mods/manual-install.md#rtsp-launcher)).
 
 ## The server
 

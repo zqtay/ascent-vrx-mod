@@ -8,7 +8,7 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-for folder in ("agent", "vo_tap", "uvc", "dhcpd", "crashd"):
+for folder in ("statusd", "rtspd", "remoted", "vo_tap", "uvc", "dhcpd", "crashd"):
     if subprocess.run([sys.executable, os.path.join(HERE, folder, "build.py")]).returncode:
         sys.exit("stopped: %s failed" % folder)
 print("all built")

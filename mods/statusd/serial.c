@@ -7,7 +7,7 @@
  *
  *   1. it uploads the request file /tmp/mods_req with the updater's normal upload commands
  *      (0x72, 0x73, 0x74). Content: "mods-req 1 <hex nonce>\n<status|dump>\nend\n";
- *   2. this agent notices the file (inotify), waits 300 ms so the updater's own reply to the
+ *   2. statusd notices the file (inotify), waits 300 ms so the updater's own reply to the
  *      last upload chunk goes out first, and deletes the request;
  *   3. it writes the answer straight to the same serial port:
  *        "\r\nVMRSP1 <nonce> <payload bytes> <crc32 hex>\r\n"
@@ -18,9 +18,9 @@
  *
  * The app sends nothing while it waits, so the updater stays idle meanwhile. The nonce lets
  * the app ignore a late answer to an earlier request.
- * Full protocol notes: docs/mods/agent.md, "Serial status".
+ * Full protocol notes: docs/mods/statusd.md, "Serial status".
  */
-#include "agent.h"
+#include "statusd.h"
 
 #include <ctype.h>
 #include <errno.h>
@@ -34,6 +34,7 @@
 #define REQ_MAX 256 /* a valid request is far smaller; anything larger is junk */
 
 static char req_name[128]; /* file name part of cfg.req, to filter inotify events */
+static int ino_fd = -1;     /* the inotify watch, -1 without inotify */
 
 int serial_watch_init(void)
 {

@@ -10,17 +10,17 @@
 2. It calls it with the same arguments and returns its result: the display gets every frame, unchanged and first.
 3. Only then, and only while a reader is watching, it hands every second frame (about 30 fps) to hardware encoder channel 12 with timeout 0, so the display thread never waits. The encoded H.264 goes into the ring.
 
-Nothing is changed on disk: `ar_ldy_gnd` and `libmpi_vo.so` stay stock, and without the preload (mode `off`, or after Restore) the call goes straight to Caddx's function again. The cost: the display path now runs through this code, and a crash here would stop `ar_ldy_gnd` and the goggle video. That is why it does as little as possible per frame and never blocks; the webcam streamer and the agent are separate processes.
+Nothing is changed on disk: `ar_ldy_gnd` and `libmpi_vo.so` stay stock, and without the preload (mode `off`, or after Restore) the call goes straight to Caddx's function again. The cost: the display path now runs through this code, and a crash here would stop `ar_ldy_gnd` and the goggle video. That is why it does as little as possible per frame and never blocks; the webcam streamer, `rtspd` and `remoted` are separate processes.
 
 ## Files
 
 | File | What it is |
 |---|---|
 | [`vo_tap.c`](vo_tap.c) → `vo_tap.so` | The library described above. Logs to `/tmp/mods/vo_tap.log` (`/tmp/mods_vo_tap.log` if that folder is missing) |
-| [`vo_tap_ring.h`](vo_tap_ring.h) | Layout of the ring buffer `/dev/shm/vo_tap_h264` (8 slots, sequence numbers, keyframe flags, reader heartbeat). Also used by `../uvc/uvc_stream.c` and `../agent/` |
+| [`vo_tap_ring.h`](vo_tap_ring.h) | Layout of the ring buffer `/dev/shm/vo_tap_h264` (8 slots, sequence numbers, keyframe flags, reader heartbeat). Also used by `../uvc/uvc_stream.c` and `../common/ring.c` (`rtspd`, `remoted`) |
 | [`build.py`](build.py) | Builds `vo_tap.so`: `python mods/vo_tap/build.py` (needs `pip install ziglang`) |
 
-Readers of the ring: `uvc_stream` (webcam), the agent (RTSP, `/api/video`; `python tools/device/vrx_http.py video out.h264` saves it on the PC), and the legacy debug tool [`h264dump`](../../tools/legacy/h264dump/h264dump.c). They never remove frames, so any number can read; the encoder runs only while at least one of them sends a heartbeat.
+Readers of the ring: `uvc_stream` (webcam), `rtspd` (RTSP), `remoted` (`/api/video`; `python tools/device/vrx_http.py video out.h264` saves it on the PC), and the legacy debug tool [`h264dump`](../../tools/legacy/h264dump/h264dump.c). They never remove frames, so any number can read; the encoder runs only while at least one of them sends a heartbeat.
 
 History: the library started as `libvrx_jpeg.so`, meant to feed a JPEG encoder for an MJPEG webcam. The VRX has no usable JPEG encoder ([../../docs/stock/video-encoder.md](../../docs/stock/video-encoder.md#findings)), so it produces H.264. It was then `h264.so`, and is named after what it hooks since 2026-11-25.
 

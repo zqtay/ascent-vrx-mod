@@ -198,7 +198,7 @@ void http_handle(int fd)
                   "Access-Control-Allow-Private-Network: true\r\n"
                   "Access-Control-Max-Age: 600\r\n");
     else if (!strcmp(p, "/api/hello")) {
-        static const char j[] = "{\"name\":\"mods_agent\",\"version\":\"" AGENT_VERSION "\"}\n";
+        static const char j[] = "{\"name\":\"mods_remoted\",\"version\":\"" MODS_VERSION "\"}\n";
         http_reply(fd, 200, "application/json", j, sizeof(j) - 1);
     }
 

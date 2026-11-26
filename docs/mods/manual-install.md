@@ -20,7 +20,7 @@ Why it was safe: if the script were corrupted, `run.sh` would continue, the upda
 
 [`tools/legacy/vrx_sh.py`](../../tools/legacy/vrx_sh.py) ran commands and copied files through it (`push`/`pull`, base64 through the shell into BusyBox `uudecode`, checked by MD5).
 
-**Today:** the web-app install has no telnet; its shell is the agent's terminal ([agent.md](agent.md)). Telnet remains the **emergency access** for when the agent isn't available: `python tools/legacy/enable_telnet.py on` (or `off`), wait 60 s, power-cycle. It has no login, so anyone on the USB network link gets root: turn it off when done.
+**Today:** the web-app install has no telnet; its shell is `remoted`'s terminal ([remoted.md](remoted.md)). Telnet remains the **emergency access** for when `remoted` isn't available: `python tools/legacy/enable_telnet.py on` (or `off`), wait 60 s, power-cycle. It has no login, so anyone on the USB network link gets root: turn it off when done.
 
 ## RTSP launcher
 
@@ -32,7 +32,7 @@ Why it was safe: if the script were corrupted, `run.sh` would continue, the upda
 
 It had to be preloaded when `ar_ldy_gnd` first starts (it can't be restarted), so the boot script `fpv_gnd_run.sh` exported `LD_PRELOAD` around the `ar_ldy_gnd` line; the `.so` file was the on/off switch. It was pushed with `vrx_sh.py` after confirming the device's `fpv_gnd_run.sh` matched the stock copy by MD5 (`7b13408d…`), and checked by looking for `LD_PRELOAD` in `ar_ldy_gnd`'s environment, the library in its memory map, and a socket on port 554.
 
-It worked in VLC, but the DVR stopped while someone watched, and a crash in that code would have stopped the goggle video. The agent's own RTSP server replaced it ([agent.md](agent.md#rtsp)).
+It worked in VLC, but the DVR stopped while someone watched, and a crash in that code would have stopped the goggle video. The mod's own RTSP server, today `rtspd`, replaced it ([rtspd.md](rtspd.md)).
 
 ## Webcam
 

@@ -59,8 +59,8 @@ The controller reads the file at every cycle, so a file changed by hand (for exa
 
 | File (RAM) | Content |
 |---|---|
-| `/tmp/mods/fan` | `fan_temp_c=`, `fan_pct=`, `fan_mode=` (`curve`, `off` or `stopped`). The agent adds these lines to its status, which the Status tab shows as *Fan*, and sends `fan_curve.txt` with it (the Fan tab reads the installed curve from it) |
-| `/tmp/mods/fan.log` | A line at start, when the speed changes by 5 % or more, once a minute, and at stop. The agent trims it like its other logs |
+| `/tmp/mods/fan` | `fan_temp_c=`, `fan_pct=`, `fan_mode=` (`curve`, `off` or `stopped`). `statusd` adds these lines to its status, which the Status tab shows as *Fan*, and sends `fan_curve.txt` with it (the Fan tab reads the installed curve from it) |
+| `/tmp/mods/fan.log` | A line at start, when the speed changes by 5 % or more, once a minute, and at stop. `statusd` trims it like the other logs |
 
 ## Tested on the VRX (2026-11-26)
 

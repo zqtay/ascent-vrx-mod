@@ -4,7 +4,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
 
 /**
- * A root shell on the VRX in the page: xterm.js on the agent's WebSocket /api/term. Keystrokes go
+ * A root shell on the VRX in the page: xterm.js on remoted's WebSocket /api/term. Keystrokes go
  * as binary frames, a text frame "resize <cols> <rows>" follows the terminal's size.
  */
 export function TerminalView({ url, onClosed }: { url: string; onClosed: (reason: string) => void }) {
@@ -35,7 +35,7 @@ export function TerminalView({ url, onClosed }: { url: string; onClosed: (reason
       term.write("\r\n\x1b[2m[session ended]\x1b[0m\r\n");
       onClosed("The shell session ended.");
     };
-    // binary frames: a text frame would be read as a control message by the agent
+    // binary frames: a text frame would be read as a control message by remoted
     const data = term.onData((d) => ws.readyState === WebSocket.OPEN && ws.send(enc.encode(d)));
     const resize = term.onResize(({ cols, rows }) => ws.readyState === WebSocket.OPEN && ws.send(`resize ${cols} ${rows}`));
     const ro = new ResizeObserver(() => fit.fit());

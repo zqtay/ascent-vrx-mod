@@ -4,9 +4,9 @@ import { FanCards, FanCurveEditor, type FanChoice } from "./FanCurveEditor";
 import { PlanList } from "./PlanList";
 
 interface Props {
-  /** status read from the VRX's agent, if any */
+  /** status read from the VRX's statusd, if any */
   current?: Record<string, string>;
-  /** the VRX's fan_curve.txt as the agent sent it: undefined = not read, null = not there */
+  /** the VRX's fan_curve.txt as statusd sent it: undefined = not read, null = not there */
   installed?: string | null;
   canWrite: boolean;
   /** why writing is disabled, if it is for a reason the user can fix */

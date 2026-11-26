@@ -49,7 +49,7 @@ Grouped by purpose in subfolders ([tools/README.md](../tools/README.md)); run th
 |---|---|
 | [`otra_client.py`](../tools/device/otra_client.py) | USB-serial protocol client: `info`, `put <local> <remote>` (see [upgrade-serial-protocol.md](stock/upgrade-serial-protocol.md)) |
 | [`vrx_radio.py`](../tools/device/vrx_radio.py) | The radio's status from the stock radio daemon (TCP port 50000), read-only: `status` (link, video channel, MCS, throughput, signal level while linked, uplink and its transmit power), `watch [s]`, `channels` (the channel table), `info` (radio firmware versions), `raw`. Works on a stock VRX too ([radio.md](stock/radio.md#reading-the-status-tested-on-the-vrx-2026-11-26)) |
-| [`vrx_http.py`](../tools/device/vrx_http.py) | Client for the mod's network server ([agent.md](mods/agent.md)): `token` (read over serial), `status`, `logs`, `run`, `push`, `pull`, `rm`, `term` (interactive shell), `video` (save the webcam encoder's H.264). Needs agent version 2 on the VRX and `pyserial` |
+| [`vrx_http.py`](../tools/device/vrx_http.py) | Client for the mod's `remoted` ([remoted.md](mods/remoted.md)): `token` (read over serial), `status`, `logs`, `run`, `push`, `pull`, `rm`, `term` (interactive shell), `video` (save the webcam encoder's H.264). Needs `statusd` (for the key) and `remoted` on the VRX, and `pyserial` |
 
 ### Crash testing (`tools/crash/`)
 
@@ -71,12 +71,12 @@ Not used by the web app; kept for reference and for emergency shell access ([REA
 
 | Path | Purpose |
 |---|---|
-| [`enable_telnet.py`](../tools/legacy/enable_telnet.py) | Emergency shell access: `on` / `off` turns the telnet root shell on or off through the Caddx updater only (for when the agent isn't available). Then wait 60 s and power-cycle |
+| [`enable_telnet.py`](../tools/legacy/enable_telnet.py) | Emergency shell access: `on` / `off` turns the telnet root shell on or off through the Caddx updater only (for when `remoted` isn't available). Then wait 60 s and power-cycle |
 | [`vrx_sh.py`](../tools/legacy/vrx_sh.py) | Run commands over the telnet root shell; `push <local> <remote> [mode]` / `pull <remote> <local>` copy files (base64 through the shell), verified by md5. Replaced by `vrx_http.py` |
 | `payloads/fpv_sync_mp_cfg.sh` (+ `.orig`) | Boot script with the telnetd line (and the stock original); used by `enable_telnet.py` |
 | `payloads/fpv_gnd_run.sh` (+ `.orig`) | The manual install's boot script with its hook (and the stock original, also used by the web app's tests) |
-| `h264dump/h264dump.c` | Debug tool run on the VRX: saves N seconds of the H.264 ring to a file. Replaced by `vrx_http.py video`; works without the agent |
-| `rtsp_start/rtsp_start.c`, `librtsp_start.so` | Launcher of Caddx's built-in RTSP server, replaced by the agent's RTSP server |
+| `h264dump/h264dump.c` | Debug tool run on the VRX: saves N seconds of the H.264 ring to a file. Replaced by `vrx_http.py video`; works without `remoted` |
+| `rtsp_start/rtsp_start.c`, `librtsp_start.so` | Launcher of Caddx's built-in RTSP server, replaced by the mod's `rtspd` |
 
 ### Analysis helpers (`tools/analysis/`)
 
@@ -101,7 +101,7 @@ What runs on the VRX: the web app bundles these builds and installs them in `/us
 
 | Folder | Purpose |
 |---|---|
-| [`agent/`](../mods/agent/README.md) | The agent: status over the serial port, HTTP/WebSocket API on port 8080 (Live tab), RTSP on port 554 ([agent.md](mods/agent.md)), log trimming. Build: `python mods/agent/build.py`. Device check: `python mods/agent/test_on_device.py` |
+| [`statusd/`](../mods/statusd/README.md), [`rtspd/`](../mods/rtspd/README.md), [`remoted/`](../mods/remoted/README.md), [`common/`](../mods/common/README.md) | The daemons ([daemons.md](mods/daemons.md)): status over the serial port and log trimming (`statusd`), RTSP on port 554 (`rtspd`), HTTP/WebSocket API on port 8080 for the Live tab (`remoted`); `common/` is their shared code. Build: `python mods/<name>/build.py`. Device check: `python mods/test_on_device.py` |
 | [`vo_tap/`](../mods/vo_tap/README.md) | The frame tap `vo_tap.so` (takes over `AR_MPI_VO_SendFrame` in `ar_ldy_gnd`, encoder channel 12, ring buffer), the ring layout `vo_tap_ring.h`. Build: `python mods/vo_tap/build.py` |
 | [`uvc/`](../mods/uvc/uvc_stream.c) | USB webcam: streamer `uvc_stream`, gadget script `uvc_gadget.sh`, start script `uvc_start.sh` with the crash safeguard ([webcam.md](mods/webcam.md)) |
 | [`dhcpd/`](../mods/dhcpd/dhcpd.c) | DHCP server for the USB network ([phone-streaming.md](mods/phone-streaming.md#vrx-side-dhcpd-done)) |

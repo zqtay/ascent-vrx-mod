@@ -24,9 +24,9 @@
  * The marker bit flags the last packet of a picture. Every 5 s an RTCP sender report maps
  * RTP time to wall-clock time (players use it for timing and statistics).
  *
- * Each client connection runs in its own child process (net.c).
+ * Each client connection runs in its own child process (../common/net.c).
  */
-#include "agent.h"
+#include "../common/common.h"
 
 #include <arpa/inet.h>
 #include <errno.h>
@@ -270,7 +270,7 @@ static const char *reason(int code)
 static void reply(rtsp_sess *s, const rtsp_req *q, int code, const char *extra, const char *body)
 {
     buf_t b = {0};
-    buf_printf(&b, "RTSP/1.0 %d %s\r\nCSeq: %s\r\nServer: mods_agent/%s\r\n", code, reason(code), q->cseq, AGENT_VERSION);
+    buf_printf(&b, "RTSP/1.0 %d %s\r\nCSeq: %s\r\nServer: mods_rtspd/%s\r\n", code, reason(code), q->cseq, MODS_VERSION);
     if (s->session[0]) buf_printf(&b, "Session: %s;timeout=%d\r\n", s->session, SESSION_TIMEOUT);
     if (extra) buf_put(&b, extra, strlen(extra));
     if (body) {

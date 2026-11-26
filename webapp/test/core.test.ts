@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { buildFrame, OtraClient, type Transport } from "../src/core/otra";
 import { loadFirmware } from "../src/core/stock";
 import {
-  PATCH_PRE, PATCH_POST, RESTORE_PRE, HOOK_DIR, HOOK_LOG, HOOK_INSTALL, HOOK_MODE, MANIFEST, MOD_DIR, USB_MODE_FILE, UVC_FAULT_FILE, AGENT_REQUEST,
+  PATCH_PRE, PATCH_POST, RESTORE_PRE, HOOK_DIR, HOOK_LOG, HOOK_INSTALL, HOOK_MODE, MANIFEST, MOD_DIR, USB_MODE_FILE, UVC_FAULT_FILE, STATUSD_REQUEST,
   FPV, RAM_LOGS, HOOK_PRE_SECTIONS, hookSections,
   manifestFile, patchPlan, restorePlan, patchedGndRun, restoreGndRun, usbModeFile, reenableTapStep,
   reenableWebcamStep, type StockScripts,
@@ -15,17 +15,17 @@ import {
 } from "../src/core/recipes";
 import { HOOK_TEXT, PAYLOAD_FILES } from "../src/core/payload.gen";
 import { crc32, fromBase64 } from "../src/core/bytes";
-import { agentRequestFile, extractReply, NoAgentError, parseAgentPayload, parseFault, queryAgent } from "../src/core/agent";
+import { statusdRequestFile, extractReply, NoStatusdError, parseStatusdPayload, parseFault, queryStatusd } from "../src/core/statusd";
 import { netAccess, rtspUrl, wsUrl } from "../src/core/net";
 import { codecFromKeyframe, parseVideoMessage } from "../src/core/video";
 
-/** An agent reply as the agent writes it (optionally with tty ONLCR turning \n into \r\n). */
-function agentWire(nonce: string, payload: Uint8Array, onlcr = false): string {
+/** A status reply as statusd writes it (optionally with tty ONLCR turning \n into \r\n). */
+function statusdWire(nonce: string, payload: Uint8Array, onlcr = false): string {
   const b64 = Buffer.from(payload).toString("base64").replace(/(.{76})/g, "$1\r\n");
   const s = `\r\nVMRSP1 ${nonce} ${payload.length} ${crc32(payload).toString(16).padStart(8, "0")}\r\n${b64}\r\nVMEND ${nonce}\r\n`;
   return onlcr ? s.replace(/\n/g, "\r\n") : s;
 }
-const agentPayload = (files: Record<string, string | null>) =>
+const statusdPayload = (files: Record<string, string | null>) =>
   new Uint8Array(
     Buffer.from(
       Object.entries(files)
@@ -62,8 +62,8 @@ class FakeVrx implements Transport {
    */
   faults = new Map<number, "reject" | "written" | "dropped">();
   rejectAll = false;
-  /** simulated agent: answers a complete request in AGENT_REQUEST with this payload (null: no agent) */
-  agent: ((cmd: string) => Uint8Array) | null = null;
+  /** simulated statusd: answers a complete request in STATUSD_REQUEST with this payload (null: no statusd) */
+  statusd: ((cmd: string) => Uint8Array) | null = null;
   private dataCalls = 0;
   private pend: Uint8Array | null = null;
   private cur = { path: "", size: 0, data: [] as number[] };
@@ -117,8 +117,8 @@ class FakeVrx implements Transport {
       this.files.set(this.cur.path, new Uint8Array(this.cur.data));
       new DataView(ok.buffer).setUint32(4, this.cur.data.length, true);
       this.reply(cmd, seq, ok);
-      const m = this.cur.path === AGENT_REQUEST && this.agent && Buffer.from(this.cur.data).toString().match(/^mods-req 1 (\w+)\n(\w+)\nend\n$/);
-      if (m) this.rx.push(...Buffer.from(agentWire(m[1], this.agent!(m[2]), true), "latin1"));
+      const m = this.cur.path === STATUSD_REQUEST && this.statusd && Buffer.from(this.cur.data).toString().match(/^mods-req 1 (\w+)\n(\w+)\nend\n$/);
+      if (m) this.rx.push(...Buffer.from(statusdWire(m[1], this.statusd!(m[2]), true), "latin1"));
     } else throw new Error(`fake VRX got forbidden command ${cmd}`);
   }
   async read(n: number) {
@@ -198,17 +198,17 @@ await test("putFile gives up on a VRX that keeps rejecting", async () => {
   assert(/failed after 3 tries/.test(msg), `unexpected: ${msg || "no error"}`);
 });
 
-console.log("status agent");
+console.log("statusd");
 await test("request file and reply framing", () => {
-  assert(text(agentRequestFile("ab12", "dump")) === "mods-req 1 ab12\ndump\nend\n", "request shape");
-  const p = agentPayload({ status: "agent=1\nboot=3\n", "boot.log": "x".repeat(200), "rtsp.log": null });
+  assert(text(statusdRequestFile("ab12", "dump")) === "mods-req 1 ab12\ndump\nend\n", "request shape");
+  const p = statusdPayload({ status: "agent=1\nboot=3\n", "boot.log": "x".repeat(200), "rtsp.log": null });
   for (const onlcr of [false, true]) {
-    const wire = "junk before" + agentWire("ab12", p, onlcr) + "junk after";
+    const wire = "junk before" + statusdWire("ab12", p, onlcr) + "junk after";
     assert(hex(extractReply(wire, "ab12")!) === hex(p), `round trip (onlcr ${onlcr})`);
     assert(extractReply(wire.slice(0, wire.indexOf("VMEND")), "ab12") === null, "incomplete reply must wait");
     assert(extractReply(wire, "ffff") === null, "other nonce ignored");
   }
-  const bad = agentWire("ab12", p).replace(/VMRSP1 ab12 (\d+) [0-9a-f]{8}/, "VMRSP1 ab12 $1 00000000");
+  const bad = statusdWire("ab12", p).replace(/VMRSP1 ab12 (\d+) [0-9a-f]{8}/, "VMRSP1 ab12 $1 00000000");
   let threw = false;
   try {
     extractReply(bad, "ab12");
@@ -216,7 +216,7 @@ await test("request file and reply framing", () => {
     threw = true;
   }
   assert(threw, "CRC mismatch not detected");
-  const files = parseAgentPayload(p);
+  const files = parseStatusdPayload(p);
   assert(files.get("status")!.text === "agent=1\nboot=3\n" && files.get("boot.log")!.text.length === 200 && files.get("rtsp.log") === null, "payload parse");
 });
 await test("webcam fault flag parses", () => {
@@ -231,15 +231,15 @@ await test("webcam fault flag parses", () => {
   assert(t.details.includes("--- crash report") && t.details.includes("pc  0x0000007f00001a2c"), "report kept in the details");
   assert(parseFault(text(reenableTapStep().data))!.state === "cleared", "re-enable frame tap file");
 });
-await test("queryAgent against a fake VRX with an agent", async () => {
+await test("queryStatusd against a fake VRX with statusd", async () => {
   const vrx = new FakeVrx();
   const asked: string[] = [];
-  vrx.agent = (cmd) => {
+  vrx.statusd = (cmd) => {
     asked.push(cmd);
-    return agentPayload({ status: "agent=1\nusb_mode=both\nusb_mode_run=rtsp\n", "uvc_fault.txt": "disabled\nboot=2\nrc=1\n", "vo_tap_fault.txt": "disabled\nboot=2\nsig=6\n", "usb_mode.txt": "both\n", "boot.log": "l".repeat(5000) });
+    return statusdPayload({ status: "agent=1\nusb_mode=both\nusb_mode_run=rtsp\n", "uvc_fault.txt": "disabled\nboot=2\nrc=1\n", "vo_tap_fault.txt": "disabled\nboot=2\nsig=6\n", "usb_mode.txt": "both\n", "boot.log": "l".repeat(5000) });
   };
   const c = new OtraClient(vrx);
-  const r = await queryAgent(c, vrx, "dump");
+  const r = await queryStatusd(c, vrx, "dump");
   assert(asked.join() === "dump", "command");
   assert(r.status.usb_mode_run === "rtsp" && r.fault?.state === "disabled" && r.fault.boot === "2", JSON.stringify(r.status));
   assert(r.tapFault?.state === "disabled" && r.tapFault.sig === "6", "frame-tap flag");
@@ -247,20 +247,20 @@ await test("queryAgent against a fake VRX with an agent", async () => {
   // the updater still works afterwards
   await c.putFile("/tmp/x", new Uint8Array([1]));
 });
-await test("queryAgent reports a VRX without the agent", async () => {
+await test("queryStatusd reports a VRX without statusd", async () => {
   const vrx = new FakeVrx();
   let err: unknown = null;
   try {
-    await queryAgent(new OtraClient(vrx), vrx, "status", 150);
+    await queryStatusd(new OtraClient(vrx), vrx, "status", 150);
   } catch (e) {
     err = e;
   }
-  assert(err instanceof NoAgentError, `got ${err}`);
-  assert(vrx.files.has(AGENT_REQUEST), "request not written to RAM");
+  assert(err instanceof NoStatusdError, `got ${err}`);
+  assert(vrx.files.has(STATUSD_REQUEST), "request not written to RAM");
 });
 
 console.log("network (Live tab)");
-await test("network access comes from the agent's status", () => {
+await test("network access comes from the status (remoted's token)", () => {
   const tok = "0123456789abcdef0123456789abcdef";
   const a = netAccess({ http_port: "8080", http_token: tok })!;
   assert(a.base === "http://192.168.3.102:8080" && a.token === tok, JSON.stringify(a));
@@ -281,7 +281,7 @@ await test("video messages: header and codec string", () => {
 console.log("payload");
 await test("bundled files are our builds", () => {
   const names = PAYLOAD_FILES.map((f) => f.name).sort();
-  assert(JSON.stringify(names) === JSON.stringify(["agent", "crashd", "dhcpd", "fan_ctl.sh", "uvc_gadget.sh", "uvc_start.sh", "uvc_stream", "vo_tap.so"]), names.join());
+  assert(JSON.stringify(names) === JSON.stringify(["crashd", "dhcpd", "fan_ctl.sh", "remoted", "rtspd", "statusd", "uvc_gadget.sh", "uvc_start.sh", "uvc_stream", "vo_tap.so"]), names.join());
   for (const f of PAYLOAD_FILES.filter((f) => !f.name.endsWith(".sh"))) assert(text(fromBase64(f.b64)).startsWith("\x7fELF"), `${f.name} is not ELF`);
   const start = text(fromBase64(PAYLOAD_FILES.find((f) => f.name === "uvc_start.sh")!.b64));
   assert(start.includes("VD=/usrdata/fpv/mods") && start.includes('"$VD/uvc_gadget.sh"') && start.includes('"$VD/uvc_stream"') && start.includes("$VD/uvc_fault.txt"), "start script paths");
@@ -388,20 +388,26 @@ if (stock) {
       read: (n: string) => readFileSync(join(dir, "mods", n), "latin1"),
     };
   };
-  const newFiles: Record<string, string> = { agent: "new agent", "vo_tap.so": "new tap lib", dhcpd: "#!/bin/sh\nexit 0\n", uvc_stream: "new streamer" };
+  const newFiles: Record<string, string> = { statusd: "new statusd", "vo_tap.so": "new tap lib", dhcpd: "#!/bin/sh\nexit 0\n", uvc_stream: "new streamer" };
   const staged = Object.fromEntries(Object.entries(newFiles).map(([n, c]) => [`mods_new_${n}`, c]));
   const fullList = text(manifestFile(Object.entries(newFiles).map(([name, c]) => ({ name, size: c.length }))));
-  const installed = { agent: "old agent", "vo_tap.so": "old tap", dhcpd: "old dhcpd", uvc_stream: "old streamer" };
+  const installed = { statusd: "old statusd", "vo_tap.so": "old tap", dhcpd: "old dhcpd", uvc_stream: "old streamer" };
   const installedNames = Object.keys(installed).sort().join();
 
   await test("boot hook: complete upload is installed into the folder, exec bits set (simulated)", () => {
     const r = runHook("hook_ok", { ...staged, "mods_staged.lst": fullList }, { ...installed, "uvc_fault.txt": "disabled\nrc=1\n" });
     assert(r.flat === "", `left in /usrdata/fpv: ${r.flat}`);
     assert(r.mod === installedNames, r.mod); // also: an install resets the safeguard flag
-    assert(r.read("agent") === "new agent" && r.read("vo_tap.so") === "new tap lib", "staged files did not replace the old ones");
+    assert(r.read("statusd") === "new statusd" && r.read("vo_tap.so") === "new tap lib", "staged files did not replace the old ones");
     assert(/^boot 1: installed the uploaded files/.test(r.read("events.log")), r.read("events.log"));
     assert(readFileSync(join(r.dir, "ram", "boot.log"), "latin1").includes("installed the uploaded files"), "boot.log");
     if (process.platform !== "win32") assert((statSync(join(r.dir, "mods", "dhcpd")).mode & 0o111) !== 0, "dhcpd not executable");
+  });
+  await test("boot hook: an install deletes the agent of earlier patches, an incomplete upload doesn't (simulated)", () => {
+    const ok = runHook("hook_agent_ok", { ...staged, "mods_staged.lst": fullList }, { ...installed, agent: "old agent" });
+    assert(ok.mod === installedNames, `agent left after an install: ${ok.mod}`);
+    const bad = runHook("hook_agent_bad", { ...staged }, { ...installed, agent: "old agent" });
+    assert(bad.mod === [...Object.keys(installed), "agent"].sort().join(), `agent deleted without an install: ${bad.mod}`);
   });
   await test("boot hook: incomplete upload keeps the installed version (simulated)", () => {
     const { mods_new_uvc_stream: _, ...missingOne } = staged;
@@ -416,7 +422,7 @@ if (stock) {
       const r = runHook(`hook_bad${i}`, files, { ...installed, "uvc_fault.txt": "disabled\n" });
       assert(r.flat === "", `${what}: left in /usrdata/fpv: ${r.flat}`);
       assert(r.mod === [...Object.keys(installed), "uvc_fault.txt"].sort().join(), `${what}: ${r.mod}`);
-      assert(r.read("agent") === "old agent", `${what}: installed file replaced`);
+      assert(r.read("statusd") === "old statusd", `${what}: installed file replaced`);
       assert(r.read("events.log").includes("discarded an incomplete upload"), `${what}: not logged`);
     });
   });
@@ -436,12 +442,12 @@ if (stock) {
   await test("boot hook: half-written files of a power loss are deleted, complete ones kept (simulated)", () => {
     const { dir, u } = prep("hook_tmp", {}, { ...installed, "vo_tap_fault.txt.tmp": "dis", "uvc_fault.tmp": "dis", "events.log.tmp": "x" });
     mkdirSync(join(dir, "mods", "crash"), { recursive: true });
-    writeFileSync(join(dir, "mods", "crash", "agent.txt"), "report");
-    writeFileSync(join(dir, "mods", "crash", "agent.txt.tmp"), "half");
+    writeFileSync(join(dir, "mods", "crash", "statusd.txt"), "report");
+    writeFileSync(join(dir, "mods", "crash", "statusd.txt.tmp"), "half");
     sh(`VM=${u}\n${HOOK_DIR.join("\n")}\n${hookLog(u)}\n${HOOK_INSTALL.join("\n")}`, tmp);
     const left = readdirSync(join(dir, "mods")).filter((f) => f.endsWith(".tmp"));
     assert(left.length === 0, `left: ${left.join()}`);
-    assert(readdirSync(join(dir, "mods", "crash")).join() === "agent.txt", "crash reports");
+    assert(readdirSync(join(dir, "mods", "crash")).join() === "statusd.txt", "crash reports");
   });
   await test("boot hook: the text from mods/hook/*.sh, without its headers and markers, with the app's paths", () => {
     // every part of hook_pre.sh, in order, makes PATCH_PRE
@@ -462,7 +468,7 @@ if (stock) {
     const p = PATCH_PRE.join("\n");
     assert(p.indexOf(HOOK_DIR[0]) < p.indexOf(HOOK_LOG[0]) && p.indexOf(HOOK_LOG[0]) < p.indexOf(HOOK_INSTALL[0]), "hook layout");
     assert(p.indexOf(HOOK_INSTALL[0]) < p.indexOf("$VD/dhcpd usb0"), "install before the programs start");
-    assert(p.indexOf("$VD/agent </dev/null") < p.indexOf("export LD_PRELOAD"), "agent must start without LD_PRELOAD");
+    for (const d of ["statusd", "rtspd", "remoted"]) assert(p.indexOf(`$VD/${d} </dev/null`) < p.indexOf("export LD_PRELOAD"), `${d} must start without LD_PRELOAD`);
     assert(PATCH_POST.join("\n").includes('[ "$USB_RUN" = both ] && [ -f $VD/uvc_start.sh ]'), "webcam only in both");
   });
   await test("boot hook: USB mode and webcam safeguard decide what runs (simulated)", () => {
@@ -539,9 +545,9 @@ if (stock) {
       if (withCrashd) assert(pat === `|${u}/mods/crashd %p %s %c` && lim === "4", `${pat} / ${lim}`);
       else assert(pat === "core" && lim === "0", `without crashd the stock settings stay: ${pat} / ${lim}`);
     }
-    // set before the agent and the DHCP server start, so their crashes are caught too
+    // set before the daemons and the DHCP server start, so their crashes are caught too
     const p = PATCH_PRE.join("\n");
-    assert(p.indexOf("crashd %p %s %c") < p.indexOf("$VD/agent </dev/null"), "crashd must be set up before the programs start");
+    assert(p.indexOf("crashd %p %s %c") < p.indexOf("$VD/statusd </dev/null"), "crashd must be set up before the programs start");
   });
   await test("webcam start script: crash sets the safeguard, a stop by signal doesn't (simulated)", () => {
     const script = text(fromBase64(PAYLOAD_FILES.find((f) => f.name === "uvc_start.sh")!.b64));
@@ -648,8 +654,8 @@ if (stock) {
     writeFileSync(join(fpv, "mods_stock_gnd_run.sh"), s.gndRun);
     writeFileSync(join(fpv, "fpv_gnd_run.sh"), restoreGndRun(s.gndRun));
     // uploads of an interrupted Patch, and the installed mod
-    for (const n of ["mods_new_agent", "mods_staged.lst", "mods_set_usb_mode.txt"]) writeFileSync(join(fpv, n), "x");
-    for (const n of ["agent", "vo_tap.so", "crashd", "events.log", "uvc_fault.txt", "usb_mode.txt", "crash/agent.txt"]) writeFileSync(join(fpv, "mods", n), "x");
+    for (const n of ["mods_new_statusd", "mods_staged.lst", "mods_set_usb_mode.txt"]) writeFileSync(join(fpv, n), "x");
+    for (const n of ["statusd", "remoted", "vo_tap.so", "crashd", "events.log", "uvc_fault.txt", "usb_mode.txt", "crash/statusd.txt"]) writeFileSync(join(fpv, "mods", n), "x");
     writeFileSync(join(fpv, "ar_ldy_gnd"), "stock binary");
     sh(RESTORE_PRE.slice(1).join("\n").replace(/\/usrdata\/fpv/g, u), tmp);
     const left = readdirSync(fpv).sort();

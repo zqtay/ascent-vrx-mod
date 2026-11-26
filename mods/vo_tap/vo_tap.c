@@ -16,7 +16,7 @@
  * (It started as libvrx_jpeg.so, meant to feed a JPEG encoder for an MJPEG webcam. The VRX has no
  * usable JPEG encoder, so it produces H.264. It was called h264.so until 2026-11-25.)
  *
- * While a reader asks for frames (the webcam streamer uvc_stream, or the agent's RTSP and
+ * While a reader asks for frames (the webcam streamer uvc_stream, rtspd's RTSP viewers or remoted's
  * Live-video viewers; see vo_tap_ring.h):
  *   - taps every displayed frame by wrapping AR_MPI_VO_SendFrame (display unchanged),
  *   - hands ~30 fps of them (timeout 0, never blocking the display thread) to a dedicated

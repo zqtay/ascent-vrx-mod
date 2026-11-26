@@ -162,6 +162,6 @@ Read on the VRX on 2026-11-26:
 | Port | Program |
 |---|---|
 | 22 | dropbear SSH (stock `start_ssh.sh`) |
-| 554, 8080 | the mod's agent (RTSP, HTTP) |
+| 554, 8080 | the mod's `rtspd` (RTSP) and `remoted` (HTTP) |
 | 50000 | `daemon_sdio`, the radio daemon (all interfaces) |
 | 2765, 2767, 5809, 6835 | Not identified ([open-questions.md](open-questions.md)) |

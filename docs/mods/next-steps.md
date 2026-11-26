@@ -20,14 +20,14 @@
   - a WebSocket terminal (pty);
   - WebSocket H.264 video from the webcam encoder's frame buffer (`/dev/shm/vo_tap_h264`), decoded in the page with WebCodecs.
 - **Replaces telnet.** Patch drops the telnet option and then modifies only `fpv_gnd_run.sh`. `tools/device/vrx_http.py` replaces `vrx_sh.py` (now in `tools/legacy/`, with `enable_telnet.py` for emergency access).
-- **RTSP moves into the agent (decided later the same day).** The agent serves RTSP at the same address from the webcam encoder's ring, so Caddx's RTSP server and `vrxmod_rtsp.so` are no longer needed. Nothing new runs inside the video app, and the DVR doesn't pause. ✅ Built and tested on the device ([agent.md](agent.md#rtsp)).
+- **RTSP moves into the agent (decided later the same day).** The agent serves RTSP at the same address from the webcam encoder's ring, so Caddx's RTSP server and `vrxmod_rtsp.so` are no longer needed. Nothing new runs inside the video app, and the DVR doesn't pause. ✅ Built and tested on the device ([rtspd.md](rtspd.md)).
 - **Stays on serial** (no driver needed): Patch, Restore, USB mode, status, the staged install, `vrxmod_dhcpd`, the webcam, the crash safeguard and the logs.
 - **Web app changes, alongside the above:**
   - the USB modes become 3 (decided after RTSP moved into the agent; the earlier idea of `uvc` as the default was dropped);
   - the recovery hint points to **Off**, not RTSP only.
 
 **Order:**
-1. ✅ The VRX side (`vrxmod_agent` version 3 with RTSP, `tools/device/vrx_http.py`). Tested on the device from `/tmp` without installing, 2026-11-24 ([results](agent.md#measured-on-the-vrx)).
+1. ✅ The VRX side (`vrxmod_agent` version 3 with RTSP, `tools/device/vrx_http.py`). Tested on the device from `/tmp` without installing, 2026-11-24 ([results](daemons.md#measured-on-the-vrx)).
 2. ✅ The web app (2026-11-24):
    - the Live tab, with video (WebCodecs) and a terminal (xterm.js), using the key from the status;
    - telnet option removed;
@@ -64,6 +64,7 @@
 - ✅ Frame-tap hardening (2026-11-25): larger buffers for the encoder calls, the ring's memory reserved with `posix_fallocate` (no `SIGBUS` when RAM is short), and a crash safeguard: after a crash of `ar_ldy_gnd` with the frame tap loaded, the next boots run without it until re-enabled ([frame-tap.md](frame-tap.md#crash-safeguard)). Tested on the VRX with `crashd` (2026-11-25, [record](../../tools/crash/records/2026-11-25_3_ar_ldy_gnd_frame_tap.txt)).
 - ✅ The boot hook and Restore handle only the current layout (2026-11-25): the migration of earlier development installs (`vrxmod/`, `vrxmod_*`, `h264.so`, the manual install) was removed before publishing; the hook text moved to [`mods/hook/`](../../mods/hook/README.md).
 - ✅ Files in `mods/` carry their VRX names (2026-11-25): `agent`, `vo_tap.so`, `uvc_stream`, `uvc_gadget.sh`, `uvc_start.sh`, `dhcpd`, `crashd` (each build with a `.debug` twin), no `mods_` prefix. The upload names on the VRX (`mods_new_*`, `mods_set_*`) are unchanged.
+- ✅ The agent is split into three daemons (2026-11-26): `statusd` (serial status, log trimming, process watch), `rtspd` (RTSP) and `remoted` (Live tab, terminal, files, commands), with shared code in `mods/common/` ([daemons.md](daemons.md)). First step towards choosing which parts to install. Patched and checked on the device the same day: 30 of 30 checks, no measurable idle cost ([daemons.md](daemons.md#measured-on-the-vrx)).
 - Until the long test is done: for flying, USB mode **Off** keeps `ar_ldy_gnd` exactly stock.
 - ✅ Tools only the manual install uses moved to `tools/legacy/` (`rtsp_start/`, `vrx_sh.py`, `payloads/`), with `enable_telnet.py` for emergency shell access (2026-11-25).
 - Optional: 60 fps or a lower bitrate in the encoder; show the no-signal state (the stream pauses while the goggles show the 1920×1080 logo: the Live tab then waits, and VLC may time out).

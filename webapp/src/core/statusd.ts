@@ -1,20 +1,20 @@
-// Status and logs from a patched VRX, through the mod's agent (mods/agent).
+// Status and logs from a patched VRX, through the mod's status daemon (mods/statusd).
 //
 // The Caddx updater on the serial port can only write files, so the app uploads a request to
-// /tmp/mods_req (RAM) with it. The agent sees the file, deletes it and writes the answer
+// /tmp/mods_req (RAM) with it. statusd sees the file, deletes it and writes the answer
 // straight to the same serial port, framed as ASCII:
 //   "VMRSP1 <nonce> <payload bytes> <crc32 hex>" <base64 payload with line breaks> "VMEND <nonce>"
-// Nothing is written to flash. A VRX without the agent (stock) never answers.
+// Nothing is written to flash. A VRX without statusd (stock) never answers.
 
 import { crc32, fromBase64, textToBytes } from "./bytes";
 import type { OtraClient, Transport } from "./otra";
-import { AGENT_REQUEST, TAP_FAULT_FILE, UVC_FAULT_FILE } from "./recipes";
+import { STATUSD_REQUEST, TAP_FAULT_FILE, UVC_FAULT_FILE } from "./recipes";
 
-export type AgentCommand = "status" | "dump";
+export type StatusdCommand = "status" | "dump";
 
-export class NoAgentError extends Error {}
+export class NoStatusdError extends Error {}
 
-export interface AgentFile {
+export interface StatusdFile {
   name: string;
   text: string;
   /** size of the file on the VRX (the reply holds at most its newest 64 KB) */
@@ -40,10 +40,10 @@ export interface SafeguardFault {
   details: string;
 }
 
-export interface AgentReply {
+export interface StatusdReply {
   status: Record<string, string>;
   /** by name; null = the file does not exist on the VRX */
-  files: Map<string, AgentFile | null>;
+  files: Map<string, StatusdFile | null>;
   /** webcam safeguard */
   fault: SafeguardFault | null;
   /** frame-tap safeguard */
@@ -51,19 +51,19 @@ export interface AgentReply {
   at: Date;
 }
 
-export function agentRequestFile(nonce: string, cmd: AgentCommand): Uint8Array {
+export function statusdRequestFile(nonce: string, cmd: StatusdCommand): Uint8Array {
   return textToBytes(`mods-req 1 ${nonce}\n${cmd}\nend\n`);
 }
 
 const dec = new TextDecoder("utf-8");
 
 /** "@file <name> <sent> <size>\n<sent bytes>\n" ... | "@missing <name>\n" */
-export function parseAgentPayload(p: Uint8Array): Map<string, AgentFile | null> {
-  const files = new Map<string, AgentFile | null>();
+export function parseStatusdPayload(p: Uint8Array): Map<string, StatusdFile | null> {
+  const files = new Map<string, StatusdFile | null>();
   let i = 0;
   const line = () => {
     const nl = p.indexOf(0x0a, i);
-    if (nl < 0) throw new Error("agent reply: cut-off header");
+    if (nl < 0) throw new Error("status reply: cut-off header");
     const s = dec.decode(p.subarray(i, nl));
     i = nl + 1;
     return s;
@@ -74,10 +74,10 @@ export function parseAgentPayload(p: Uint8Array): Map<string, AgentFile | null> 
     if ((m = h.match(/^@missing (\S+)$/))) files.set(m[1], null);
     else if ((m = h.match(/^@file (\S+) (\d+) (\d+)$/))) {
       const sent = Number(m[2]);
-      if (i + sent > p.length) throw new Error(`agent reply: ${m[1]} is cut off`);
+      if (i + sent > p.length) throw new Error(`status reply: ${m[1]} is cut off`);
       files.set(m[1], { name: m[1], text: dec.decode(p.subarray(i, i + sent)), size: Number(m[3]), truncated: sent < Number(m[3]) });
       i += sent + 1; // data + "\n"
-    } else throw new Error(`agent reply: unexpected line "${h.slice(0, 40)}"`);
+    } else throw new Error(`status reply: unexpected line "${h.slice(0, 40)}"`);
   }
   return files;
 }
@@ -114,10 +114,10 @@ export function extractReply(rx: string, nonce: string): Uint8Array | null {
   if (end < 0) return null;
   const nl = rx.indexOf("\n", start);
   const m = rx.slice(start, nl).match(/^VMRSP1 \S+ (\d+) ([0-9a-f]{8})/);
-  if (!m) throw new Error("agent reply: bad header");
+  if (!m) throw new Error("status reply: bad header");
   const payload = fromBase64(rx.slice(nl + 1, end).replace(/[\r\n\s]/g, ""));
-  if (payload.length !== Number(m[1])) throw new Error(`agent reply: ${payload.length} bytes, expected ${m[1]}`);
-  if (crc32(payload) !== parseInt(m[2], 16)) throw new Error("agent reply: CRC mismatch");
+  if (payload.length !== Number(m[1])) throw new Error(`status reply: ${payload.length} bytes, expected ${m[1]}`);
+  if (crc32(payload) !== parseInt(m[2], 16)) throw new Error("status reply: CRC mismatch");
   return payload;
 }
 
@@ -128,13 +128,13 @@ const latin1 = (d: Uint8Array) => {
 };
 
 /**
- * Asks the VRX's agent for its status (cmd "status": status + safeguard flag + USB mode) or for
- * everything ("dump": also every log). Throws NoAgentError if nothing answers within timeoutMs.
+ * Asks the VRX's statusd for its status (cmd "status": status + safeguard flag + USB mode) or for
+ * everything ("dump": also every log). Throws NoStatusdError if nothing answers within timeoutMs.
  */
-export async function queryAgent(client: OtraClient, t: Transport, cmd: AgentCommand, timeoutMs = 4000): Promise<AgentReply> {
+export async function queryStatusd(client: OtraClient, t: Transport, cmd: StatusdCommand, timeoutMs = 4000): Promise<StatusdReply> {
   const nonce = Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(16).padStart(2, "0")).join("");
-  await client.putFile(AGENT_REQUEST, agentRequestFile(nonce, cmd), undefined, { quiet: true });
-  // the agent checks every 200 ms and waits 300 ms before answering; a dump takes longer to send
+  await client.putFile(STATUSD_REQUEST, statusdRequestFile(nonce, cmd), undefined, { quiet: true });
+  // statusd checks every 200 ms and waits 300 ms before answering; a dump takes longer to send
   const deadline = Date.now() + timeoutMs;
   let rx = "";
   let started = false;
@@ -147,7 +147,7 @@ export async function queryAgent(client: OtraClient, t: Transport, cmd: AgentCom
     started ||= rx.includes(`VMRSP1 ${nonce} `);
     const payload = extractReply(rx, nonce);
     if (payload) {
-      const files = parseAgentPayload(payload);
+      const files = parseStatusdPayload(payload);
       const fault = parseFault(files.get(UVC_FAULT_FILE.split("/").pop()!)?.text);
       const tapFault = parseFault(files.get(TAP_FAULT_FILE.split("/").pop()!)?.text);
       return { status: parseKeyValues(files.get("status")?.text ?? ""), files, fault, tapFault, at: new Date() };
@@ -155,5 +155,5 @@ export async function queryAgent(client: OtraClient, t: Transport, cmd: AgentCom
   }
   throw started
     ? new Error("The VRX's status reply was cut off. Try again.")
-    : new NoAgentError("No status from the VRX: it isn't patched with this version, or it's still booting.");
+    : new NoStatusdError("No status from the VRX: it isn't patched with this version, or it's still booting.");
 }

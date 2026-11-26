@@ -5,7 +5,7 @@ import { VRX_IP } from "../core/recipes";
 import { TerminalView } from "./TerminalView";
 
 interface Props {
-  /** status read from the VRX's agent over serial (has the network access token) */
+  /** status read from the VRX's statusd over serial (has remoted's access token) */
   status?: Record<string, string>;
   connected: boolean;
   /** reads the status again (new token after a VRX restart) */

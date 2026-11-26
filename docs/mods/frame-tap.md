@@ -1,6 +1,6 @@
 # The frame tap (`vo_tap.so`): how the mod gets the video
 
-All of the mod's video (the USB webcam, RTSP and the web app's Live tab) comes from one small library, `vo_tap.so` ([`mods/vo_tap/`](../../mods/vo_tap/README.md)). It is the only part of the mod that runs inside Caddx's video app `ar_ldy_gnd`. It takes over the app's display call, passes every frame on to the display unchanged, and sends a copy of every second frame to a spare hardware encoder channel. The encoded H.264 goes into a ring buffer in RAM, where the webcam streamer and the agent read it.
+All of the mod's video (the USB webcam, RTSP and the web app's Live tab) comes from one small library, `vo_tap.so` ([`mods/vo_tap/`](../../mods/vo_tap/README.md)). It is the only part of the mod that runs inside Caddx's video app `ar_ldy_gnd`. It takes over the app's display call, passes every frame on to the display unchanged, and sends a copy of every second frame to a spare hardware encoder channel. The encoded H.264 goes into a ring buffer in RAM, where the webcam streamer, `rtspd` and `remoted` read it.
 
 It is loaded in the USB modes `both` and `rtsp`. In `off`, and after Restore, `ar_ldy_gnd` runs exactly as stock.
 
@@ -31,7 +31,7 @@ flowchart LR
         loop2 -->|"Step 2: VENC_SendFrame(chn 0, 100 ms)<br/>only while recording"| dvr2["DVR (channel 0)"]
         enc --> worker["vo_tap.so worker thread"] --> ring[("/dev/shm/vo_tap_h264")]
     end
-    ring --> readers["uvc_stream (webcam)<br/>agent (RTSP, Live tab)"]
+    ring --> readers["uvc_stream (webcam)<br/>rtspd (RTSP)<br/>remoted (Live tab)"]
 ```
 
 ## How the display call is taken over
@@ -79,13 +79,36 @@ Why shared memory rather than a pipe or socket to each reader:
 
 Each H.264 picture depends on the ones before it, so readers take the ring in order, start at a keyframe, and if they fall more than a few frames behind they skip ahead to the next keyframe. To keep a reader from using a slot that is being rewritten, the writer sets the slot's sequence number to 0 before copying and to the new number after; readers check the number before and after their own copy.
 
-The readers: `uvc_stream` for the USB webcam ([webcam.md](webcam.md)), and the agent for RTSP and the Live tab ([agent.md](agent.md#video-source)). To save the stream on the PC: `python tools/device/vrx_http.py video out.h264`.
+## The readers
+
+```mermaid
+flowchart LR
+    tap["vo_tap.so in ar_ldy_gnd"] --> enc["encoder channel 12"] --> ring[("/dev/shm/vo_tap_h264<br/>8 frames")]
+    ring --> uvc["uvc_stream"] --> phone["USB webcam (phone)"]
+    ring --> api["remoted /api/video"] --> web["web app Live tab (WebSocket)"]
+    ring --> rtsp["rtspd"] --> vlc["VLC, ffmpeg"]
+```
+
+| Reader | Sends the video to | Details |
+|---|---|---|
+| `uvc_stream` | The USB webcam (phone) | [webcam.md](webcam.md) |
+| `rtspd` | RTSP players: VLC, ffmpeg | [rtspd.md](rtspd.md) |
+| `remoted` | The web app's Live tab, `vrx_http.py video` | [remoted.md](remoted.md#video-websocket) |
+
+- **Encoding happens once,** however many viewers there are. Each extra viewer only copies frames: about 3% of one core.
+- **Readers don't affect each other.** They take frames by sequence number without removing them. A slow reader falls behind on its own and skips to the next keyframe.
+- **Encoder on demand:** readers send a heartbeat; the encoder runs only while someone watches.
+- **Stream:** 1280×720, about 6 Mbit/s, a keyframe every second, about 29.4 fps.
+- **Only while the frame tap is loaded:** in the USB modes `both` and `rtsp`. In `off`, `/api/video` and RTSP's `DESCRIBE` answer `503`.
+- **No signal:** while the goggles show the 1920×1080 no-signal logo, the encoder pauses and no frames come.
+
+To save the stream on the PC: `python tools/device/vrx_http.py video out.h264`.
 
 ## Cost and measurements
 
 - Per displayed frame in the display thread: the forwarded call, a few comparisons and, for every second frame while someone watches, one non-blocking encoder hand-off.
 - With a webcam viewer, `ar_ldy_gnd` rose from about 29% to 35% of one core (encoding at 30 fps); with the DVR recording at the same time, total CPU was about 48% of the two cores and the display kept 60 fps. The frame tap counted 600 displayed frames per 10 s, and the webcam encoder had 0 failed sends ([performance.md](performance.md)).
-- Stream: 1280×720, about 6 Mbit/s, a keyframe every second, about 29.4 fps ([agent.md](agent.md#video-source)). A 4 s recording decoded 118 of 118 frames ([webcam.md](webcam.md#verification-and-host-compatibility)).
+- Stream: 1280×720, about 6 Mbit/s, a keyframe every second, about 29.4 fps ([the readers](#the-readers)). A 4 s recording decoded 118 of 118 frames ([webcam.md](webcam.md#verification-and-host-compatibility)).
 - RAM: the 4 MB ring, reserved on the first demand and kept until power-off.
 
 ## Risks
@@ -107,6 +130,6 @@ Like the webcam ([webcam.md](webcam.md#crash-safeguard)), the frame tap has a sa
 Not detected: a crash without a dump, i.e. the app killed with `SIGKILL` (e.g. by the kernel when memory runs out), and a hang. A crash of `ar_ldy_gnd` without the frame tap loaded (USB mode Off) keeps the stock behaviour: a `core` file in its working folder, if that can be written ([core dumps](../stock/system-architecture.md#core-dumps)).
 
 **Tested on the VRX (2026-11-25)**, [record](../../tools/crash/records/2026-11-25_3_ar_ldy_gnd_frame_tap.txt):
-1. `kill -SEGV $(pidof ar_ldy_gnd)`. The goggle video stopped, and `ar_ldy_gnd` was gone 1 s later. `crashd` wrote the flag, the report and the event line. No core file was written, and the agent, the webcam streamer and `GlassesUI` kept running.
+1. `kill -SEGV $(pidof ar_ldy_gnd)`. The goggle video stopped, and `ar_ldy_gnd` was gone 1 s later. `crashd` wrote the flag, the report and the event line. No core file was written, and the agent (today `statusd`, `rtspd` and `remoted`), the webcam streamer and `GlassesUI` kept running.
 2. After a power-cycle: `usb_mode_run=off`, `tap_fault=disabled`, and `ar_ldy_gnd` as stock (no `vo_tap.so` mapped, no `LD_PRELOAD`, no webcam). The goggles worked, and the web app showed the banner.
 3. **Re-enable video output**, then a power-cycle: the flag was removed ("frame tap re-enabled by the app"), the frame tap was loaded again, and the webcam was back.

@@ -1,5 +1,5 @@
 /*
- * ring.c - reading the webcam encoder's H.264 ring buffer (/dev/shm/vo_tap_h264).
+ * ring.c - reading the frame tap's H.264 ring buffer (/dev/shm/vo_tap_h264).
  *
  * The producer is the H.264 library preloaded into ar_ldy_gnd (vo_tap.so, source
  * mods/vo_tap/vo_tap.c). It encodes the display picture on hardware encoder channel 12 and
@@ -12,7 +12,7 @@
  *   ring->want_idr    a reader asks for a keyframe; every reader gets it
  *
  * There is one producer and any number of readers: the webcam streamer (uvc_stream), and in
- * the agent each video (WebSocket) and RTSP viewer. Readers never remove or modify frames,
+ * remoted each video (WebSocket) viewer, in rtspd each RTSP viewer. Readers never remove or modify frames,
  * and the producer never waits for them. A slow reader falls behind on its own and skips
  * ahead to the next keyframe; nobody else notices.
  *
@@ -20,7 +20,7 @@
  * producer reused the slot meanwhile and the copy is discarded. The memory barriers make
  * sure the slot's fields are read after seq, and seq is checked after the copy.
  */
-#include "agent.h"
+#include "common.h"
 
 #include <fcntl.h>
 #include <string.h>

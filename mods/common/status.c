@@ -1,15 +1,20 @@
 /*
  * status.c - what the status reports, and the status/dump payload.
  *
- * The same payload answers both the serial request (serial.c) and GET /api/status and
- * /api/dump (http.c). The web app parses it in webapp/src/core/agent.ts (parseAgentPayload).
+ * The same payload answers both the serial request (statusd/serial.c) and remoted's GET
+ * /api/status and /api/dump (remoted/http.c). The web app parses it in
+ * webapp/src/core/agent.ts (parseAgentPayload).
  *
- * Also here: the process watch. It writes a timeline of process starts and exits to
- * agent.log, which is the only record if ar_ldy_gnd (the video app, which runs the mod's
- * preloaded libraries) ever dies: the stock script starts it in the background and nothing
+ * The status learns about the other daemons only from outside, so it works whichever of them
+ * are installed: whether a port is listening (/proc/net/tcp), their process IDs (/proc), and
+ * remoted's access token (the file it writes, /tmp/mods/token).
+ *
+ * Also here: the process watch (statusd). It writes a timeline of process starts and exits to
+ * statusd.log, which is the only record if ar_ldy_gnd (the video app, which runs the mod's
+ * preloaded frame tap) ever dies: the stock script starts it in the background and nothing
  * else notices.
  */
-#include "agent.h"
+#include "common.h"
 
 #include <ctype.h>
 #include <dirent.h>
@@ -33,6 +38,9 @@ struct proc {
 };
 static struct proc procs[] = {
     {"ar_ldy_gnd", "ar_ldy_gnd", 0},      /* Caddx video app: decoder, display, DVR */
+    {"statusd", "statusd", 0},           /* the mod's daemons */
+    {"rtspd", "rtspd", 0},
+    {"remoted", "remoted", 0},
     {"uvc_stream", "uvc_stream", 0},     /* webcam streamer */
     {"dhcpd", "dhcpd", 0},               /* DHCP server on the USB network */
     {"telnetd", "telnetd", 0},            /* optional telnet shell */
@@ -66,7 +74,7 @@ static void scan_procs(int found[NPROC])
 void procs_watch(int full, int first)
 {
     /* The full scan reads every process's comm file (~300 system calls). Most seconds only
-       the cheap check runs: kill(pid, 0) on the 5 known PIDs (signal 0 only tests existence). */
+       the cheap check runs: kill(pid, 0) on the known PIDs (signal 0 only tests existence). */
     if (!full) {
         for (size_t i = 0; i < NPROC; i++)
             if (procs[i].pid && kill(procs[i].pid, 0) < 0 && errno == ESRCH) {
@@ -87,13 +95,14 @@ void procs_watch(int full, int first)
 
 /* ---- other live state ---- */
 
-/* RTSP server on its port (554): is it listening, and how many
- * viewers are connected? Read from /proc/net/tcp, where each line has "local IP:port" in hex
- * and a state (0A = listening, 01 = established). */
-static void rtsp_state(int *listening, int *clients)
+/* A server's TCP port: is something listening, and how many clients are connected? Read from
+ * /proc/net/tcp, where each line has "local IP:port" in hex and a state (0A = listening,
+ * 01 = established). */
+static void port_state(int port, int *listening, int *clients)
 {
-    unsigned want = cfg.rtsp_port > 0 ? (unsigned)cfg.rtsp_port : 554;
+    unsigned want = (unsigned)port;
     *listening = *clients = 0;
+    if (port <= 0) return;
     FILE *f = fopen("/proc/net/tcp", "r");
     if (!f) return;
     char line[256];
@@ -181,7 +190,7 @@ void status_build(buf_t *b)
 {
     char up[32], path[256];
     uptime_str(up, sizeof(up));
-    buf_printf(b, "agent=%s\nuptime=%s\n", AGENT_VERSION, up);
+    buf_printf(b, "version=%s\nfrom=%s\nuptime=%s\n", MODS_VERSION, prog_name, up);
 
     /* what the boot hook decided this boot (boot number, USB mode, safeguard, preloads) */
     snprintf(path, sizeof(path), "%s/state", cfg.ram_dir);
@@ -196,15 +205,20 @@ void status_build(buf_t *b)
     scan_procs(now);
     for (size_t i = 0; i < NPROC; i++) buf_printf(b, "proc_%s=%d\n", procs[i].label, now[i]);
     int l, c;
-    rtsp_state(&l, &c);
-    /* rtsp_server: "agent" while we listen on the RTSP port, else "none" */
-    const char *server = net_listen_fd(NET_RTSP) >= 0 ? "agent" : "none";
-    buf_printf(b, "rtsp_server=%s\nrtsp_port=%d\nrtsp_listening=%d\nrtsp_clients=%d\n", server,
+    port_state(cfg.rtsp_port, &l, &c);
+    /* rtsp_server: "rtspd" while it listens on the RTSP port, else "none" */
+    buf_printf(b, "rtsp_server=%s\nrtsp_port=%d\nrtsp_listening=%d\nrtsp_clients=%d\n", l ? "rtspd" : "none",
                cfg.rtsp_port > 0 ? cfg.rtsp_port : 554, l, c);
     /* f3 is the webcam function's link in the USB gadget (added by the webcam script) */
     buf_printf(b, "webcam_in_usb=%d\n", access("/sys/kernel/config/usb_gadget/g1/configs/b.1/f3", F_OK) == 0);
-    buf_printf(b, "http_port=%d\nhttp_listening=%d\nhttp_token=%s\n", cfg.http_port, net_listen_fd(NET_HTTP) >= 0,
-               cfg.http_port ? http_token : "");
+    /* remoted: its port, and the access token it made at its start (empty without remoted) */
+    char token[33] = {0};
+    snprintf(path, sizeof(path), "%s/token", cfg.ram_dir);
+    buf_t t = {0};
+    if (cfg.http_port > 0 && read_tail(path, 64, &t) == 32 && strspn(t.p, "0123456789abcdef") == 32) memcpy(token, t.p, 32);
+    buf_free(&t);
+    port_state(cfg.http_port, &l, &c);
+    buf_printf(b, "http_port=%d\nhttp_listening=%d\nhttp_token=%s\n", cfg.http_port, l, token);
     meminfo(b);
 }
 
@@ -236,7 +250,8 @@ void reply_build(const char *cmd, buf_t *out)
     char path[256];
     /* in mod_dir: the two safeguard flags, the USB mode and the fan curve (status), plus the event log (dump) */
     static const char *flash[] = {"uvc_fault.txt", "vo_tap_fault.txt", "usb_mode.txt", "fan_curve.txt", "events.log"};
-    static const char *ram[] = {"boot.log", "agent.log", "uvc.log", "vo_tap.log", "dhcpd.log", "crashd.log", "fan.log"}; /* in ram_dir */
+    static const char *ram[] = {"boot.log", "statusd.log", "rtspd.log", "remoted.log", "uvc.log", "vo_tap.log",
+                                "dhcpd.log", "crashd.log", "fan.log"}; /* in ram_dir */
     for (size_t i = 0; i < sizeof(flash) / sizeof(flash[0]); i++) {
         if (!strcmp(cmd, "status") && i == 4) break; /* status: flags + settings only */
         snprintf(path, sizeof(path), "%s/%s", cfg.mod_dir, flash[i]);

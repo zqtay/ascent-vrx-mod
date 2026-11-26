@@ -93,7 +93,7 @@ That is how the mod gets onto the VRX: its files are uploaded to `/usrdata` inst
 
 ## Reading back
 
-None of the commands returns file contents: `0x3c` returns fixed strings, and `0x78` returns the parsed `/factory/fpv_bb_freq.json`. The mod answers over this port anyway, through its own agent, without changing the updater ([../mods/agent.md](../mods/agent.md#serial-status)).
+None of the commands returns file contents: `0x3c` returns fixed strings, and `0x78` returns the parsed `/factory/fpv_bb_freq.json`. The mod answers over this port anyway, through its own status daemon `statusd`, without changing the updater ([../mods/statusd.md](../mods/statusd.md#serial-status)).
 
 ## Usage
 

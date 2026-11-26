@@ -12,10 +12,12 @@ const out = resolve(here, "../src/core/payload.gen.ts");
 
 /**
  * name on the VRX (in /usrdata/fpv/mods/), source file, optional text transform.
- * No RTSP launcher (tools/legacy/rtsp_start) any more: the agent serves RTSP itself.
+ * No RTSP launcher (tools/legacy/rtsp_start) any more: rtspd serves RTSP itself.
  */
 const FILES = [
-  { name: "agent", src: "agent/agent", what: "Agent: status over serial, network server (Live tab, RTSP)" },
+  { name: "statusd", src: "statusd/statusd", what: "Status daemon: status and logs over serial, log trimming" },
+  { name: "rtspd", src: "rtspd/rtspd", what: "RTSP server (VLC) on the USB network" },
+  { name: "remoted", src: "remoted/remoted", what: "Remote access on the USB network: Live video, terminal, files" },
   { name: "vo_tap.so", src: "vo_tap/vo_tap.so", what: "Frame tap + encoder in the video app (webcam, RTSP, Live video)" },
   { name: "dhcpd", src: "dhcpd/dhcpd", what: "DHCP server for the USB network" },
   { name: "crashd", src: "crashd/crashd", what: "Crash collector: crash reports instead of core dumps in flash" },

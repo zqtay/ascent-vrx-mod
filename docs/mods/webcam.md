@@ -16,15 +16,17 @@ flowchart LR
     enc --> ring[("ring buffer /dev/shm/vo_tap_h264<br/>8 slots, keyframe flags")]
     subgraph readers["separate processes"]
         uvc["uvc_stream"]
-        agent["agent"]
+        rtspd["rtspd"]
+        remoted["remoted"]
     end
     ring --> uvc -->|"/dev/video0 (f_uvc), USB"| phone["phone camera app"]
-    ring --> agent -->|"RTSP, Live tab"| pc["VLC, web app"]
+    ring --> rtspd -->|"RTSP"| vlc["VLC"]
+    ring --> remoted -->|"Live tab"| web["web app"]
 ```
 
 - **Video source:** the frame tap `vo_tap.so`, preloaded into `ar_ldy_gnd`, takes over its display call, passes every frame on to the display first, and encodes a copy on channel 12 into the ring. How it works, its cost and its risks: [frame-tap.md](frame-tap.md).
 - **No DVR conflict:** channel 12, while the DVR uses channel 0 ([../stock/video-encoder.md](../stock/video-encoder.md#encoder-channels)). The DVR keeps recording while the webcam streams.
-- **Idle when unused:** the producer only encodes while a reader sends a heartbeat. `uvc_stream` does so only while the host actually collects frames (`DQBUF` within 2 s), because in bulk mode the host never signals "stream off" ([../stock/usb-gadget.md](../stock/usb-gadget.md#artosyn-f_uvc-quirks)). The agent's viewers send their own heartbeat ([agent.md](agent.md#video-source)).
+- **Idle when unused:** the producer only encodes while a reader sends a heartbeat. `uvc_stream` does so only while the host actually collects frames (`DQBUF` within 2 s), because in bulk mode the host never signals "stream off" ([../stock/usb-gadget.md](../stock/usb-gadget.md#artosyn-f_uvc-quirks)). `rtspd`'s and `remoted`'s viewers send their own heartbeat ([frame-tap.md](frame-tap.md#the-readers)).
 - **In-order H.264:** readers take the ring in order, start on a keyframe (asking the encoder for an IDR), and resync on a keyframe if they fall behind or the host pauses.
 
 The webcam works within the Artosyn UVC driver's quirks: USB is disconnected until the video node is opened, and gone until a reboot once it's closed ([../stock/usb-gadget.md](../stock/usb-gadget.md#artosyn-f_uvc-quirks)). That is why the streamer must never exit, and why the crash safeguard exists.
@@ -38,7 +40,7 @@ The webcam works within the Artosyn UVC driver's quirks: USB is disconnected unt
 | `uvc_gadget.sh` | [`mods/uvc/uvc_gadget.sh`](../../mods/uvc/uvc_gadget.sh) | Adds `functions/uvc.usb0` (framebased H.264 1280×720 at 60/30) as `f3` next to `rndis` (`f1`) and `acm` (`f2`); composite/IAD class `0xEF/0x02/0x01` |
 | `uvc_start.sh` | [`mods/uvc/uvc_start.sh`](../../mods/uvc/uvc_start.sh) | Started by the boot hook in mode `both`: waits for the ring (max 60 s), adds the webcam to the gadget, runs `uvc_stream`; writes the safeguard flag if the streamer exits. Logs to `/tmp/mods/uvc.log` |
 
-Shared ring layout: [`mods/vo_tap/vo_tap_ring.h`](../../mods/vo_tap/vo_tap_ring.h). To save the stream on the PC: `python tools/device/vrx_http.py video out.h264` (reads the ring through the agent). The older on-device tool [`h264dump`](../../tools/legacy/h264dump/h264dump.c) does the same without the agent. Build: `python mods/vo_tap/build.py` (the frame tap); the streamer with `python -m ziglang cc -target aarch64-linux-gnu.2.25 -O2 -o uvc_stream uvc_stream.c`.
+Shared ring layout: [`mods/vo_tap/vo_tap_ring.h`](../../mods/vo_tap/vo_tap_ring.h). To save the stream on the PC: `python tools/device/vrx_http.py video out.h264` (reads the ring through `remoted`). The older on-device tool [`h264dump`](../../tools/legacy/h264dump/h264dump.c) does the same without it. Build: `python mods/vo_tap/build.py` (the frame tap); the streamer with `python -m ziglang cc -target aarch64-linux-gnu.2.25 -O2 -o uvc_stream uvc_stream.c`.
 
 USB modes ([device-modifications.md](device-modifications.md)): `both` (default) = webcam in USB plus network video; `rtsp` = network video only, no webcam in USB; `off` = no video, USB as stock. The manual install's webcam files (`uvc_start.sh`, `uvc_run.sh`, `usb_mode.txt`, `testframes/` for the MJPEG test pattern, `uvc_restart.sh`, `uvc_gadget_off.sh`) are in `tools/legacy/uvc/` ([manual-install.md](manual-install.md#webcam)).
 
@@ -57,7 +59,7 @@ If the streamer exits, USB (serial and network too) is gone until a power-cycle.
 
 | Step | Result |
 |---|---|
-| Crash: `kill -SEGV $(pidof uvc_stream)` over the agent (delayed 2 s, so the reply arrives first) | USB (COM port and network) gone about 2 s later; goggles unaffected |
+| Crash: `kill -SEGV $(pidof uvc_stream)` over the agent, today `remoted` (delayed 2 s, so the reply arrives first) | USB (COM port and network) gone about 2 s later; goggles unaffected |
 | Flag written before USB dropped | `disabled`, `boot=3`, `rc=139`, `uptime=292.73`, log tails with `Segmentation fault`; event log line `boot 3: webcam streamer exited (rc=139) … webcam disabled by the safeguard` |
 | Next boot | Boot log `webcam skipped: disabled by the crash safeguard`; `usb_mode=both`, `usb_mode_run=rtsp`; gadget without `f3`; serial and network work; RTSP listening; the app shows the banner and the details |
 | Re-enable webcam in the app, power-cycle | Boot log `new setting: uvc_fault.txt`, `webcam re-enabled by the app`; flag gone; `f3` back, streamer running |

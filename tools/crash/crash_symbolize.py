@@ -18,7 +18,7 @@ Usage:
 
 Where files are looked for:
   - the mod's builds with debug information in mods/ (vo_tap.so -> mods/vo_tap/vo_tap.so.debug,
-    uvc_stream, agent, dhcpd, crashd: the .debug file next to each installed build);
+    uvc_stream, statusd, rtspd, remoted, dhcpd, crashd: the .debug file next to each installed build);
     they must be the builds that were installed on the VRX (same commit), or the lines are wrong;
   - the stock firmware unpacked in extracted/fs/ (ar_ldy_gnd, libc-2.25.so, Artosyn's libraries...),
     see docs/stock/firmware-image-format.md.
@@ -38,7 +38,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 MOD_BUILDS = {
     "vo_tap.so": "mods/vo_tap/vo_tap.so.debug",
     "uvc_stream": "mods/uvc/uvc_stream.debug",
-    "agent": "mods/agent/agent.debug",
+    "statusd": "mods/statusd/statusd.debug",
+    "rtspd": "mods/rtspd/rtspd.debug",
+    "remoted": "mods/remoted/remoted.debug",
     "dhcpd": "mods/dhcpd/dhcpd.debug",
     "crashd": "mods/crashd/crashd.debug",
 }

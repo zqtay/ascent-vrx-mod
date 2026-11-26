@@ -15,14 +15,14 @@ The docs are in two folders:
 | Firmware image unpacked (all partitions and filesystems) | ✅ Done |
 | USB network link to the VRX (RNDIS, `192.168.3.102`) | ✅ Working; the mod's DHCP server gives the PC an address |
 | **Phone via USB webcam (UVC)** | ✅ Live FPV video (H.264 1280×720 at 30 fps) in an Android USB camera app; the DVR keeps recording; starts at boot |
-| PC via RTSP (VLC) and the web app's Live tab | ✅ Served by the mod's agent from the same encoder; the DVR keeps recording |
+| PC via RTSP (VLC) and the web app's Live tab | ✅ Served by the mod's `rtspd` and `remoted` from the same encoder; the DVR keeps recording |
 | Web app: Patch, Restore, USB mode, Fan, Status, Live | ✅ Tested on the VRX (2026-11-24/25), including Restore → Patch ([webapp/](../webapp/README.md)) |
 | Webcam crash safeguard | ✅ Tested on the VRX: after a streamer crash the next boot skips the webcam so serial and network stay reachable; Re-enable brings it back |
 | Frame-tap crash safeguard | ✅ Tested on the VRX: after a crash of the video app with the frame tap loaded, the next boots run it as stock; Re-enable brings the frame tap back ([frame-tap.md](mods/frame-tap.md#crash-safeguard)) |
 | Crash collector `crashd` | ✅ Installed and tested on the VRX: reports for the mod's programs, stock core files for the rest, the frame-tap flag ([crash-reports.md](mods/crash-reports.md), records in [tools/crash/records/](../tools/crash/records/README.md)) |
-| Shell on the VRX | ✅ The agent's terminal (web app Live tab, `vrx_http.py term`), key-protected; telnet only as emergency access |
+| Shell on the VRX | ✅ `remoted`'s terminal (web app Live tab, `vrx_http.py term`), key-protected; telnet only as emergency access |
 | Phone via RTSP over RNDIS | ❌ The test phone has no RNDIS host support |
-| Load measurements | ✅ Worst case (DVR + webcam) about 48% CPU, display kept 60 fps; RTSP through the agent still to measure |
+| Load measurements | ✅ Worst case (DVR + webcam) about 48% CPU, display kept 60 fps; RTSP through `rtspd` still to measure |
 
 ## Stock firmware (`stock/`)
 
@@ -42,7 +42,10 @@ The docs are in two folders:
 | File | Contents |
 |---|---|
 | [device-modifications.md](mods/device-modifications.md) | Every file the web app installs or the mod creates, and how to revert to stock |
-| [agent.md](mods/agent.md) | The agent: serial status, the key-protected HTTP/WebSocket API (Live tab), RTSP, measurements, the `vrx_http.py` client |
+| [daemons.md](mods/daemons.md) | The mod's three daemons at a glance: how they relate, running copies by hand, what changed when the agent was split |
+| [statusd.md](mods/statusd.md) | `statusd`: status and logs over the serial port (protocol, payload), log trimming, process watch |
+| [remoted.md](mods/remoted.md) | `remoted`: the key-protected HTTP/WebSocket API (Live tab: video, terminal; files, commands), the `vrx_http.py` client |
+| [rtspd.md](mods/rtspd.md) | `rtspd`: the RTSP server (VLC), compared with Caddx's |
 | [frame-tap.md](mods/frame-tap.md) | How the mod gets the video: `vo_tap.so` takes over the video app's display call, the stock and modded paths, the encoder thread, the ring buffer, cost and risks |
 | [webcam.md](mods/webcam.md) | The USB webcam: architecture, files, crash safeguard and its test, host compatibility |
 | [fan.md](mods/fan.md) | The fan controller: fan speed from the chip temperature along a curve (`fan_curve.txt`), its safety rules, status and test |
@@ -70,4 +73,4 @@ To modify a VRX, use the [web app](../webapp/README.md). It needs only Chrome or
 - Nothing in the boot chain is modified: the bootloader, kernel, root filesystem and signed partitions stay stock.
 - All changes are in the writable `/usrdata` partition in internal flash ([mods/device-modifications.md](mods/device-modifications.md)), and the web app's Restore reverts them.
 - A stock Caddx firmware update rewrites `/usrdata` and removes the mod.
-- The mod's only code inside the Caddx video app is the small frame tap `vo_tap.so`, which takes over its display call ([mods/frame-tap.md](mods/frame-tap.md)); a crash there would stop the goggle video until a power-cycle, and its crash safeguard then starts the video app without it until re-enabled. Webcam, RTSP and the agent run as separate programs. A long bench test (over 30 minutes) is still to do.
+- The mod's only code inside the Caddx video app is the small frame tap `vo_tap.so`, which takes over its display call ([mods/frame-tap.md](mods/frame-tap.md)); a crash there would stop the goggle video until a power-cycle, and its crash safeguard then starts the video app without it until re-enabled. The webcam and the daemons run as separate programs. A long bench test (over 30 minutes) is still to do.

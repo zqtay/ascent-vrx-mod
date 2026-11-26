@@ -1,10 +1,11 @@
 /*
  * http.h - internals of the network server, shared by http*.c and ws.c.
  *
- * Everything declared here runs in a connection's child process (see net.c), one request
- * per connection ("Connection: close"): read the request, answer it, exit. The API itself
- * is documented in docs/mods/agent.md.
+ * Everything declared here runs in a connection's child process (see ../common/net.c), one
+ * request per connection ("Connection: close"): read the request, answer it, exit. The API
+ * itself is documented in docs/mods/remoted.md.
  *
+ *   main.c        start-up, the access token
  *   http.c        request parsing, replies, query parameters, token check, routing
  *   http_files.c  GET/PUT/DELETE /api/file
  *   http_exec.c   POST /api/exec
@@ -15,7 +16,13 @@
 #ifndef MODS_HTTP_H
 #define MODS_HTTP_H
 
-#include "agent.h"
+#include "../common/common.h"
+
+/* Access token: 32 lowercase hex digits, new at every start (main.c). */
+extern char http_token[33];
+
+/* Serves one HTTP connection (in its own child process). */
+void http_handle(int fd);
 
 /* One HTTP request. The header block is read into buf; anything after it that arrived in the
  * same reads is the start of the body (or the first WebSocket frames). */
@@ -32,7 +39,7 @@ typedef struct {
     size_t body_off;     /* where the unread body bytes in buf start */
 } http_req;
 
-/* ---- http.c ---- (http_handle, the entry point, is declared in agent.h) */
+/* ---- http.c ---- */
 
 /* Reads the next up to n body bytes (first those already in r->buf, then from the socket).
  * Returns the count, 0 at the end of the connection, -1 on error or timeout. */

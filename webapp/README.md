@@ -37,17 +37,17 @@ No driver install and no network setup for Patch, Restore, USB mode and Status: 
 | Windows PC (RTSP in VLC) | Once: install the RNDIS driver. Device Manager → RNDIS → Update driver → Browse my computer → Let me pick → Network adapters → Microsoft → **Remote NDIS Compatible Device**. The patch's DHCP server then gives the PC `192.168.3.20`–`.29`, so no static IP is needed (if the adapter gets no `192.168.3.x` address, set `192.168.3.10` / `255.255.255.0`). Open `rtsp://192.168.3.102/live.ch01` in VLC |
 | This app's Live tab (video, terminal) | Same network link as RTSP. Connect over serial as usual (the app reads the access key from the status), then open **Live**. The terminal replaces the telnet shell of older versions |
 
-Windows camera apps can't show the H.264 webcam (see [../docs/mods/webcam.md](../docs/mods/webcam.md)), so use RTSP or the Live tab on a PC. RTSP is served by the mod's agent from the same encoder as the webcam, so the DVR keeps recording while you watch.
+Windows camera apps can't show the H.264 webcam (see [../docs/mods/webcam.md](../docs/mods/webcam.md)), so use RTSP or the Live tab on a PC. RTSP is served by the mod's `rtspd` from the same encoder as the webcam, so the DVR keeps recording while you watch.
 
 ## What it writes
 
 | Action | Files | Takes effect |
 |---|---|---|
-| Patch | 8 payload files as `/usrdata/fpv/mods_new_*`, then the manifest `mods_staged.lst` (name + size of each), then `fpv_gnd_run.sh` (stock + boot hook), optionally the USB mode setting `mods_set_usb_mode.txt` and the fan setting `mods_set_fan_curve.txt` | Next power-on: the hook creates `/usrdata/fpv/mods/`. If the manifest is complete and every size matches, it moves `mods_new_*` into the folder; otherwise it discards them and keeps the installed version. Then it moves settings in and sets exec bits |
+| Patch | 10 payload files as `/usrdata/fpv/mods_new_*`, then the manifest `mods_staged.lst` (name + size of each), then `fpv_gnd_run.sh` (stock + boot hook), optionally the USB mode setting `mods_set_usb_mode.txt` and the fan setting `mods_set_fan_curve.txt` | Next power-on: the hook creates `/usrdata/fpv/mods/`. If the manifest is complete and every size matches, it moves `mods_new_*` into the folder; otherwise it discards them and keeps the installed version. Then it moves settings in and sets exec bits |
 | Restore | `mods_stock_gnd_run.sh` (stock copy), `fpv_gnd_run.sh` (one-time cleanup + stock) | Next power-on: the cleanup deletes the folder `mods/` and any `mods_*` uploads, then moves the stock copy over itself. From then on the VRX is stock |
 | USB mode | `/usrdata/fpv/mods_set_usb_mode.txt` (internal flash) | Next power-on: moved to `mods/usb_mode.txt` and read. Restore deletes it with the folder |
 | Fan | `/usrdata/fpv/mods_set_fan_curve.txt` (internal flash): the curve, or `off` | Next power-on: moved to `mods/fan_curve.txt`; the hook starts the fan controller if the file is there and not `off`. Restore deletes it with the folder |
-| Status | `/tmp/mods_req` (RAM): a request that the agent deletes when it answers over the serial port | Right away. Nothing in flash |
+| Status | `/tmp/mods_req` (RAM): a request that `statusd` deletes when it answers over the serial port | Right away. Nothing in flash |
 | Re-enable webcam | `/usrdata/fpv/mods_set_uvc_fault.txt` with `cleared` (only shown after a webcam crash) | Next power-on: the hook moves it over the flag, deletes it and starts the webcam again |
 | Re-enable video output | `/usrdata/fpv/mods_set_vo_tap_fault.txt` with `cleared` (only shown after a crash of the video app) | Next power-on: the hook moves it over the flag, deletes it and loads the frame tap again |
 | Live | Nothing: video and terminal over the USB network, with the access key from the status | – |
@@ -66,7 +66,9 @@ On the VRX, after patching:
 
 | File | Source |
 |---|---|
-| `mods/agent` | `mods/agent/agent` (status, network server, RTSP) |
+| `mods/statusd` | `mods/statusd/statusd` (status over serial, log trimming) |
+| `mods/rtspd` | `mods/rtspd/rtspd` (RTSP) |
+| `mods/remoted` | `mods/remoted/remoted` (Live tab: video, terminal; files, commands) |
 | `mods/vo_tap.so` | `mods/vo_tap/vo_tap.so` (frame tap + video encoder) |
 | `mods/dhcpd` | `mods/dhcpd/dhcpd` |
 | `mods/crashd` | `mods/crashd/crashd` (crash collector) |
@@ -74,7 +76,7 @@ On the VRX, after patching:
 | `mods/uvc_gadget.sh` | `mods/uvc/uvc_gadget.sh` |
 | `mods/uvc_start.sh` | `mods/uvc/uvc_start.sh` (web-app version with the crash safeguard) |
 
-The H.264 library is preloaded in the `both` and `rtsp` modes (not in `off`); the webcam runs only in `both`. Caddx's RTSP launcher (`tools/legacy/rtsp_start`) is no longer installed: the agent serves RTSP.
+The H.264 library is preloaded in the `both` and `rtsp` modes (not in `off`); the webcam runs only in `both`. Caddx's RTSP launcher (`tools/legacy/rtsp_start`) is no longer installed: `rtspd` serves RTSP.
 
 ## No Caddx code inside
 
@@ -99,7 +101,7 @@ npm run dev              # dev server (http://localhost:5173, Web Serial works o
 | `src/core/webserial.ts` | Web Serial transport |
 | `src/core/lzo.ts`, `firmware.ts`, `stock.ts` | Reading and verifying the stock scripts from the `.img` |
 | `src/core/recipes.ts` | Assembles the boot hook and the restore cleanup from `mods/hook/*.sh` into `fpv_gnd_run.sh`; write plans, USB mode setting, crash safeguard |
-| `src/core/agent.ts` | Status/log requests to the agent over serial and parsing its replies |
+| `src/core/statusd.ts` | Status/log requests to `statusd` over serial and parsing its replies |
 | `src/core/net.ts`, `src/core/video.ts` | Live tab: network access from the status, WebSocket URLs; video decoding with WebCodecs |
 | `src/ui/` | React UI (`Guide.tsx` is the "How it works" page) |
 | `assets/` | Screenshots shown in "How it works" (VLC, PuTTY); inlined into the single-file build |

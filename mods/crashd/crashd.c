@@ -11,7 +11,7 @@
  * power-on ("core" and 0).
  *
  * What it does with a crash:
- *   - a program of the mod (one in this program's folder: agent, dhcpd, uvc_stream): writes a crash
+ *   - a program of the mod (one in this program's folder: statusd, rtspd, remoted, dhcpd, uvc_stream): writes a crash
  *     report to crash/<program>.txt next to this program, and a copy to /tmp/mods/crash_<program>.txt
  *     (RAM; uvc_start.sh puts it into the webcam's safeguard flag). The dump itself is discarded.
  *   - a process with the frame tap vo_tap.so loaded (ar_ldy_gnd): the same report as
@@ -74,7 +74,7 @@ static double uptime(void)
 
 static void lg(const char *fmt, ...)
 {
-    FILE *f = fopen(RAM_DIR "/crashd.log", "a"); /* append: the agent trims RAM logs in place */
+    FILE *f = fopen(RAM_DIR "/crashd.log", "a"); /* append: statusd trims RAM logs in place */
     if (!f) return;
     fprintf(f, "[%.2f] crashd: ", uptime());
     va_list ap;

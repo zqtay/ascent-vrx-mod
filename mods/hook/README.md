@@ -4,7 +4,7 @@ The mod starts from Caddx's own boot script `/usrdata/fpv/fpv_gnd_run.sh`. These
 
 | File | Goes | What it does |
 |---|---|---|
-| [`hook_pre.sh`](hook_pre.sh) | Before the stock `ar_ldy_gnd` start line | Creates `mods/`, moves older installs in, starts the logs, installs uploaded files and settings, hands crash dumps to `crashd`, starts the agent and the DHCP server, reads the USB mode and the two crash safeguards, and sets the frame tap's `LD_PRELOAD` |
+| [`hook_pre.sh`](hook_pre.sh) | Before the stock `ar_ldy_gnd` start line | Creates `mods/`, moves older installs in, starts the logs, installs uploaded files and settings, hands crash dumps to `crashd`, starts the daemons (`statusd`, `rtspd`, `remoted`), the DHCP server and the fan controller, reads the USB mode and the two crash safeguards, and sets the frame tap's `LD_PRELOAD` |
 | [`hook_post.sh`](hook_post.sh) | After that line | Clears `LD_PRELOAD` again and starts the webcam |
 | [`restore.sh`](restore.sh) | After the first line (`#!/bin/sh`) of the stock script, for Restore | Runs once at the next boot: deletes everything the mod left and moves the stock copy over `fpv_gnd_run.sh` |
 

@@ -151,7 +151,7 @@ flowchart TD
 | SSH (dropbear, port 22) / UART `getty` | Need the root password. Only the MD5-crypt hash `$1$SIkMVjLY$AH8zRE.jxuQ5NP3lYBDq..` is known; about 30 common/vendor passwords didn't match |
 | Reflashing modified firmware | Blocked by the unresolved image signature ([firmware-image-format.md](firmware-image-format.md#signature-open-question)) |
 
-BusyBox has `telnetd`, `uudecode`, `wget`, `tftp` and `od`, but no `base64`, `nc` or `httpd`. `/etc/profile` sets `PATH=/bin:/sbin:/usr/bin:/usr/sbin:/local/bin/:/local/usr/bin/:/local/usr/sbin:/usrdata/bin:.`. How the mod gets a shell: [../mods/agent.md](../mods/agent.md) (today) and [../mods/manual-install.md](../mods/manual-install.md#telnet-shell) (first, over telnet).
+BusyBox has `telnetd`, `uudecode`, `wget`, `tftp` and `od`, but no `base64`, `nc` or `httpd`. `/etc/profile` sets `PATH=/bin:/sbin:/usr/bin:/usr/sbin:/local/bin/:/local/usr/bin/:/local/usr/sbin:/usrdata/bin:.`. How the mod gets a shell: [../mods/remoted.md](../mods/remoted.md) (today, `remoted`'s terminal) and [../mods/manual-install.md](../mods/manual-install.md#telnet-shell) (first, over telnet).
 
 ## Useful GPIOs (from `/usrdata/run.sh`)
 

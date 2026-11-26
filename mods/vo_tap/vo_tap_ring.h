@@ -1,5 +1,5 @@
 /* Shared-memory H.264 frame ring: written by vo_tap.so (in ar_ldy_gnd), read by uvc_stream (webcam),
- * the agent (RTSP, Live video) and the legacy debug tool h264dump. Readers never remove frames, so any number can read.
+ * rtspd (RTSP), remoted (Live video) and the legacy debug tool h264dump. Readers never remove frames, so any number can read.
  * H.264 frames depend on each other, so a reader reads frames in order from a ring
  * (not just "the latest"), and resynchronises on a keyframe if it falls behind. */
 #ifndef VO_TAP_RING_H

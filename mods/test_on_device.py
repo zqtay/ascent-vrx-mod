@@ -1,6 +1,6 @@
-"""Checks every function of a running mods_agent on the VRX, from the PC.
+"""Checks every function of the mod's running daemons on the VRX (statusd, remoted, rtspd), from the PC.
 
-Usage:  python mods/agent/test_on_device.py [--dir /tmp/mods_test/t]
+Usage:  python mods/test_on_device.py [--dir /tmp/mods_test/t]
 
 Needs the USB serial port (for the token) and the USB network link. Uses tools/device/vrx_http.py.
 Writes only inside --dir (RAM by default) and deletes it at the end. The video check is
@@ -13,7 +13,7 @@ import sys
 import time
 import zlib
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools", "device"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools", "device"))
 import vrx_http as v  # noqa: E402
 
 DIR = sys.argv[sys.argv.index("--dir") + 1] if "--dir" in sys.argv else "/tmp/mods_test/t"
@@ -44,7 +44,7 @@ def exec_(cmd, timeout=30):
 def test_access():
     print("access")
     st, _, body = raw("GET", "/api/hello")
-    check("hello without token", st == 200 and b"mods_agent" in body, body.decode().strip())
+    check("hello without token", st == 200 and b"mods_remoted" in body, body.decode().strip())
     st, _, _ = raw("GET", "/api/status")
     check("no token -> 403", st == 403)
     st, _, _ = raw("GET", "/api/status", "?token=" + "0" * 32)
@@ -60,9 +60,9 @@ def test_status():
     check("token over serial", len(tok) == 32, "%.1f s" % (time.time() - t0))
     p = v.parse_payload(v.request("GET", "/api/status")[1])
     st = v.kv(p["status"])
-    check("status payload", st.get("agent") == "3" and st.get("http_token") == tok, "agent=%s" % st.get("agent"))
+    check("status payload", st.get("version") == "5" and st.get("http_token") == tok, "version=%s" % st.get("version"))
     p = v.parse_payload(v.request("GET", "/api/dump")[1])
-    check("dump has the agent log", bool(p.get("agent.log")))
+    check("dump has the daemons' logs", all(p.get(n) for n in ("statusd.log", "remoted.log")))
 
 
 def test_exec():
@@ -183,8 +183,8 @@ def test_rtsp():
     import subprocess
     print("rtsp")
     st = v.kv(v.parse_payload(v.request("GET", "/api/status")[1])["status"])
-    if st.get("rtsp_server") != "agent":
-        print("  skip  the agent isn't serving RTSP (rtsp_server=%s: its port is taken, or MODS_RTSP_PORT=0)" % st.get("rtsp_server"))
+    if st.get("rtsp_server") != "rtspd":
+        print("  skip  rtspd isn't serving RTSP (rtsp_server=%s: not installed, its port is taken, or MODS_RTSP_PORT=0)" % st.get("rtsp_server"))
         return
     ff = find_ffmpeg()
     if not ff:

@@ -1,11 +1,11 @@
 /*
- * codec.c - CRC-32, base64 and SHA-1, written out here so the agent needs no extra libraries.
+ * codec.c - CRC-32, base64 and SHA-1, written out here so the daemons need no extra libraries.
  *
  *   CRC-32  checks the serial reply and HTTP uploads (same values as zlib.crc32 in Python)
  *   base64  the serial reply is ASCII only, so tty output processing can't alter it
  *   SHA-1   the WebSocket handshake (RFC 6455) requires it; not used for anything secret
  */
-#include "agent.h"
+#include "common.h"
 
 #include <stdlib.h>
 #include <string.h>

@@ -1,15 +1,15 @@
 # Legacy tools (manual install)
 
-Tools of the **manual development install**, from before the web app and its agent. The web app doesn't use any of them. They're kept for reference and for emergency shell access.
+Tools of the **manual development install**, from before the web app and its daemons. The web app doesn't use any of them. They're kept for reference and for emergency shell access.
 
 | Path | What it is |
 |---|---|
-| [`enable_telnet.py`](enable_telnet.py) | **Emergency shell access.** Turns the telnet root shell on or off through the Caddx updater alone, for when the mod's agent isn't available. `python tools/legacy/enable_telnet.py on` (or `off`), then wait 60 s and power-cycle |
-| [`vrx_sh.py`](vrx_sh.py) | Telnet client: run commands, `push`/`pull` files (base64 through the shell). Replaced by [`../device/vrx_http.py`](../device/vrx_http.py), which uses the agent |
+| [`enable_telnet.py`](enable_telnet.py) | **Emergency shell access.** Turns the telnet root shell on or off through the Caddx updater alone, for when the mod's `remoted` isn't available. `python tools/legacy/enable_telnet.py on` (or `off`), then wait 60 s and power-cycle |
+| [`vrx_sh.py`](vrx_sh.py) | Telnet client: run commands, `push`/`pull` files (base64 through the shell). Replaced by [`../device/vrx_http.py`](../device/vrx_http.py), which uses `remoted` |
 | [`payloads/`](payloads/) | The manual install's boot scripts and their stock originals: `fpv_sync_mp_cfg.sh` (+ the telnetd line; used by `enable_telnet.py`) and `fpv_gnd_run.sh` (with the manual RTSP/webcam/DHCP hook). The `.orig` files are firmware 18.21.10's stock copies; the web app's tests use `fpv_gnd_run.sh.orig` when no firmware image is given |
 | [`uvc/`](uvc/) | The manual install's webcam start script `uvc_start.sh`, the SD-card setting template `usb_mode.txt`, the bench harness `uvc_run.sh` (watchdog, reboot on failure), `uvc_restart.sh` (never worked: USB can't come back without a reboot), `uvc_gadget_off.sh`, and `testframes/` (JPEGs for the MJPEG test pattern that `uvc_stream` had until 2026-11-25). Replaced by `mods/uvc/uvc_start.sh` and the web app's USB mode |
-| [`h264dump/`](h264dump/h264dump.c) | Debug tool run on the VRX: reads the H.264 ring `/dev/shm/vo_tap_h264` from a keyframe and writes N seconds as Annex B `.h264`. Replaced by `vrx_http.py video`, which reads it through the agent; this one needs no agent. Build command in the source |
-| [`rtsp_start/`](rtsp_start/) | `librtsp_start.so`: started Caddx's built-in RTSP server (`main_rtsp`) inside `ar_ldy_gnd`. Replaced by the agent's own RTSP server, which keeps the DVR recording ([../../docs/mods/agent.md](../../docs/mods/agent.md#rtsp)) |
+| [`h264dump/`](h264dump/h264dump.c) | Debug tool run on the VRX: reads the H.264 ring `/dev/shm/vo_tap_h264` from a keyframe and writes N seconds as Annex B `.h264`. Replaced by `vrx_http.py video`, which reads it through `remoted`; this one doesn't need it. Build command in the source |
+| [`rtsp_start/`](rtsp_start/) | `librtsp_start.so`: started Caddx's built-in RTSP server (`main_rtsp`) inside `ar_ldy_gnd`. Replaced by the mod's own `rtspd`, which keeps the DVR recording ([../../docs/mods/rtspd.md](../../docs/mods/rtspd.md)) |
 
 About telnet: a root shell with no password, open to anything on the USB network link. Turn it off when done (`enable_telnet.py off`). Neither Patch nor Restore in the web app touches `fpv_sync_mp_cfg.sh`, so they don't remove it.
 

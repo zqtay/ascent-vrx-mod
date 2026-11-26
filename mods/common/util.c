@@ -1,9 +1,9 @@
 /*
- * util.c - small helpers used throughout the agent: time, a growable buffer, file reading,
+ * util.c - small helpers shared by the daemons: time, a growable buffer, file reading,
  * writing with a deadline, sending on sockets, random bytes, and signal reset for child
  * processes.
  */
-#include "agent.h"
+#include "common.h"
 
 #include <errno.h>
 #include <fcntl.h>

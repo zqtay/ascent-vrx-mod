@@ -15,7 +15,7 @@
 #   - faster at once, slower by at most STEP_DOWN percent per cycle;
 #   - 100 % again when it stops (TERM/INT/HUP, e.g. at a reboot). A SIGKILL can't be caught: the fan
 #     then stays where it was.
-# State for the agent's status: $VL/fan (fan_temp_c=, fan_pct=, fan_mode=). Log: $VL/fan.log.
+# State for the status (statusd): $VL/fan (fan_temp_c=, fan_pct=, fan_mode=). Log: $VL/fan.log.
 #
 # For tests, everything can be pointed elsewhere: VD, VL, FAN_PWM (the pwm1 directory), FAN_TEMP (the
 # temperature command), FAN_INTERVAL (seconds); "fan_ctl.sh once" runs one cycle and exits,

@@ -44,7 +44,7 @@ OPTS = {"yes": False, "app": False, "out": os.path.join(HERE, "records")}
 # ---- talking to the VRX ----
 
 def sh(cmd, timeout=60):
-    """Runs a shell command on the VRX through the agent; returns its output."""
+    """Runs a shell command on the VRX through remoted; returns its output."""
     _, data = vh.request("POST", "/api/exec", {"timeout": timeout}, cmd.encode(), timeout=timeout + 15)
     return data.decode("utf-8", "replace")
 
@@ -65,17 +65,17 @@ def status():
 
 
 def connect():
-    """New access key over serial (the agent restarts at every boot); returns the status."""
+    """New access key over serial (remoted makes a new one at every boot); returns the status."""
     try:
         vh.token(fresh=True)
         return status()
     except SystemExit as e:
-        sys.exit("cannot reach the agent: %s" % e)
+        sys.exit("cannot reach remoted: %s" % e)
 
 
 def wait_for_boot(old_boot, limit=300):
-    """After a power-cycle by hand: waits until the agent of a new boot answers."""
-    print("  waiting for the VRX (agent of a new boot, up to %d s)..." % limit)
+    """After a power-cycle by hand: waits until remoted of a new boot answers."""
+    print("  waiting for the VRX (remoted of a new boot, up to %d s)..." % limit)
     t0 = time.time()
     while time.time() - t0 < limit:
         try:
@@ -165,8 +165,8 @@ def save(step, name, title, st, commands, checks, report=None, files=None):
     head = [
         "Crash test %d: %s" % (step, title),
         "Run by tools/crash/crash_test.py on %s; %s" % (time.strftime("%Y-%m-%d %H:%M"), "ALL CHECKS PASSED" if checks.passed() else "SOME CHECKS FAILED"),
-        "VRX at the start: boot %s, up %s s, USB mode %s (running as %s), agent %s" % (
-            st.get("boot"), st.get("uptime"), st.get("usb_mode"), st.get("usb_mode_run"), st.get("agent")),
+        "VRX at the start: boot %s, up %s s, USB mode %s (running as %s), mod version %s" % (
+            st.get("boot"), st.get("uptime"), st.get("usb_mode"), st.get("usb_mode_run"), st.get("version")),
         "Commands:",
     ] + ["  " + c for c in commands] + ["Checks:", checks.text()]
     if files:
@@ -202,7 +202,7 @@ def test_check():
     c(sh("cat /proc/sys/kernel/core_pipe_limit").strip() == "4", "core_pipe_limit 4")
     c(sh("[ -x %s/crashd ] && echo yes" % MODS).strip() == "yes", "crashd installed")
     c("crash dumps go to crashd" in sh("cat %s/boot.log" % RAM), "boot.log: crash dumps go to crashd")
-    for p in ["agent", "dhcpd", "ar_ldy_gnd"]:
+    for p in ["statusd", "rtspd", "remoted", "dhcpd", "ar_ldy_gnd"]:
         c(pid_of(p), "%s running" % p)
     if st.get("usb_mode_run") == "both":
         c(pid_of("uvc_stream"), "uvc_stream running (USB mode both)")
@@ -302,7 +302,7 @@ def test_vo_tap():
     c(ev and "frame tap disabled by the safeguard" in ev[-1], "events.log line", ev[-1] if ev else "missing")
     found = cores()
     c(not found, "no core file", ", ".join(found) or "none")
-    for p in ["agent", "GlassesUI"]:
+    for p in ["statusd", "remoted", "GlassesUI"]:
         c(pid_of(p), "%s still running" % p)
 
     power_cycle("The frame tap's safeguard should now start the video app without it.")

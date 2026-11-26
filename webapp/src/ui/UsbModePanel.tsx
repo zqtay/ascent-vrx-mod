@@ -4,7 +4,7 @@ import { PlanList } from "./PlanList";
 import { ModeCards } from "./ModeCards";
 
 interface Props {
-  /** status read from the VRX's agent, if any */
+  /** status read from the VRX's statusd, if any */
   current?: Record<string, string>;
   canWrite: boolean;
   /** why writing is disabled, if it is for a reason the user can fix */

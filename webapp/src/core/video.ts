@@ -1,4 +1,4 @@
-// Live video from the agent (WebSocket /api/video), decoded in the browser with WebCodecs.
+// Live video from remoted (WebSocket /api/video), decoded in the browser with WebCodecs.
 //
 // Each WebSocket message is one H.264 access unit (one picture) in Annex B format, after a
 // 12-byte header: le32 sequence, le16 width, le16 height, u8 keyframe, 3 bytes 0. The stream
@@ -36,7 +36,7 @@ export function codecFromKeyframe(d: Uint8Array): string | null {
 
 export const webCodecsSupported = () => typeof window !== "undefined" && "VideoDecoder" in window;
 
-/** Plays the agent's video on a canvas. */
+/** Plays remoted's video on a canvas. */
 export class LiveVideo {
   private ws: WebSocket | null = null;
   private decoder: VideoDecoder | null = null;

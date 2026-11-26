@@ -21,7 +21,7 @@ At every boot, before it starts the mod's programs, the boot hook sets two kerne
 
 | Crashed process | What `crashd` does | Core file |
 |---|---|---|
-| A program of the mod: one in `/usrdata/fpv/mods/` (`agent`, `dhcpd`, `uvc_stream`) | Writes the report to `mods/crash/<program>.txt`, and a copy to `/tmp/mods/crash_<program>.txt` (RAM). `uvc_start.sh` puts the webcam's copy into its safeguard flag | None |
+| A program of the mod: one in `/usrdata/fpv/mods/` (`statusd`, `rtspd`, `remoted`, `dhcpd`, `uvc_stream`) | Writes the report to `mods/crash/<program>.txt`, and a copy to `/tmp/mods/crash_<program>.txt` (RAM). `uvc_start.sh` puts the webcam's copy into its safeguard flag | None |
 | Any process with the frame tap `vo_tap.so` loaded (`ar_ldy_gnd` in the `both`/`rtsp` modes) | Writes the report to `mods/crash/ar_ldy_gnd.txt`, and the frame-tap safeguard flag `mods/vo_tap_fault.txt` with the report ([frame-tap.md](frame-tap.md#crash-safeguard)) | None: it would hold about 19 MB of memory, with 6 MB free in that flash |
 | Anything else: Caddx's programs, and `ar_ldy_gnd` without the frame tap (USB mode Off) | What the kernel does without the mod: the dump unchanged, as `core` in the process's working folder | Yes, as stock: mode `0600`, cut at the process's core size limit (none below one page), never-used memory left as holes |
 
@@ -68,7 +68,7 @@ python tools/crash/crash_symbolize.py vo_tap_fault.txt
 ```
 
 - **Where it looks for files:**
-  - the mod's builds in `mods/` (`vo_tap.so`, `uvc_stream`, `agent`, `dhcpd`);
+  - the mod's builds in `mods/` (`vo_tap.so`, `uvc_stream`, `statusd`, `rtspd`, `remoted`, `dhcpd`, `crashd`);
   - everything else (`ar_ldy_gnd`, `libc-2.25.so`, Artosyn's libraries) in the unpacked firmware in `extracted/fs/` ([firmware-image-format.md](../stock/firmware-image-format.md)).
 - **The mod's builds must match.** For the mod's programs it reads the `mods_<name>.debug` files: the same build as the installed copies, with debug information ([mods/README.md](../../mods/README.md#build)). They must come from the build that was installed on the VRX, or the lines are wrong. `--bin <name>=<path>` points it at another file.
 - **Return addresses:** for these (everything except `pc`), it shows the line of the call, i.e. the instruction before the address.
@@ -95,7 +95,7 @@ Installed by a Patch and tested on the VRX the same day. Each test's report, sym
 
 | Test | Result |
 |---|---|
-| Boot hook | `core_pattern` = `|/usrdata/fpv/mods/crashd %p %s %c`, `core_pipe_limit` = 4, set before the agent starts ("crash dumps go to crashd" in `boot.log`) |
+| Boot hook | `core_pattern` = `|/usrdata/fpv/mods/crashd %p %s %c`, `core_pipe_limit` = 4, set before the daemons start ("crash dumps go to crashd" in `boot.log`) |
 | `kill -SEGV` of `dhcpd` (a program of the mod) | Report `crash/dhcpd.txt` and event line, no core file. Symbolized: `pc` in libc, `lr` in `main`, `dhcpd.c:123` (waiting for a packet) |
 | `kill -SEGV` of busybox `sleep` in `/tmp` (stock) | `/tmp/ct2/core` as the kernel writes it (mode `0600`, with holes), event line "written as stock", no report |
 | `kill -SEGV` of `ar_ldy_gnd` (frame tap loaded) | Gone after 1 s; report and `vo_tap_fault.txt`, no core file. Next boot as stock; Re-enable restored the frame tap ([frame-tap.md](frame-tap.md#crash-safeguard)) |
@@ -106,4 +106,4 @@ Installed by a Patch and tested on the VRX the same day. Each test's report, sym
 - **`SIGKILL`:** for example the kernel ending a program when memory runs out. It never produces a dump.
 - **Hangs:** a program that stops responding without crashing isn't detected.
 - **Caddx's code:** functions built without frame pointers break the backtrace. The list of code addresses on the stack then shows likely callers, but it can include stale values.
-- **The agent and `dhcpd`** get reports but no safeguard: nothing restarts them after a crash.
+- **The daemons (`statusd`, `rtspd`, `remoted`) and `dhcpd`** get reports but no safeguard: nothing restarts them after a crash. A crash of one no longer takes the others down, since the split.

@@ -5,7 +5,7 @@
  *   PUT    /api/file?path=/abs[&mode=755]   body becomes the file (atomic replace)
  *   DELETE /api/file?path=/abs              delete the file
  *
- * Paths must be absolute. There is no path restriction: the agent runs as root, and the token
+ * Paths must be absolute. There is no path restriction: remoted runs as root, and the token
  * holder can already run any command (/api/exec), so a restriction here would add nothing.
  */
 #include "http.h"

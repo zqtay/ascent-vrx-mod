@@ -75,7 +75,7 @@ const PARTS: Part[] = [
     tag: "PC · USB modes: Webcam + network video, Network video only",
     about: (
       <>
-        The mod's agent serves the video as an RTSP stream over the VRX's USB network link (RNDIS): the same H.264 as the webcam, 1280×720 at about
+        The mod's RTSP server (rtspd) serves the video as an RTSP stream over the VRX's USB network link (RNDIS): the same H.264 as the webcam, 1280×720 at about
         30 fps. It runs in its own program, not inside the Caddx video app, and the DVR keeps recording while you watch.
       </>
     ),
@@ -108,7 +108,7 @@ const PARTS: Part[] = [
     about: (
       <>
         The Live tab shows the video right in this app, decoded as it arrives with no player buffer, and opens a root shell on the VRX for
-        development and debugging. Both talk to the mod's agent over the USB network. The agent makes a new access key at every boot, and the app
+        development and debugging. Both talk to the mod's remoted over the USB network. remoted makes a new access key at every boot, and the app
         reads it over the serial port, so other programs and web pages on the PC can't use them.
       </>
     ),
@@ -297,18 +297,20 @@ export function Guide({ tab, onTab, onBack, focus }: { tab: GuideTab; onTab: (t:
             <section className="part">
               <h3>Status and logs</h3>
               <p>
-                The updater can't send files back, so the mod includes a small agent (<code>mods/agent</code>). The app uploads a short request to{" "}
-                <code>/tmp/mods_req</code> (RAM). The agent sees it, deletes it, and writes the answer straight to the same serial port: the live
-                state, the logs, and the access key for its network server. The Caddx updater itself is not changed. A VRX without the agent never
+                The updater can't send files back, so the mod includes a small status daemon (<code>mods/statusd</code>). The app uploads a short
+                request to <code>/tmp/mods_req</code> (RAM). statusd sees it, deletes it, and writes the answer straight to the same serial port: the
+                live state, the logs, and remoted's access key. The Caddx updater itself is not changed. A VRX without statusd never
                 answers, and the app then reports that the mod isn't installed.
               </p>
               <p>
-                The same agent serves RTSP (port 554) and, for the Live tab, video and a terminal (port 8080) on the USB network. Each viewer or session
+                Two more daemons serve the USB network: rtspd the RTSP stream (port 554), and remoted the Live tab's video and terminal (port 8080). Each
+                viewer or session
                 runs in its own process, so a problem there can't affect the goggles or the serial port.
               </p>
               <p>
-                Logs are in <code>/tmp/mods</code> in RAM and start fresh at every power-on: the boot hook, the agent (processes starting and
-                exiting, network and RTSP viewers), the webcam, the frame tap and the DHCP server. Each is kept under 96 KB. Kept in flash:{" "}
+                Logs are in <code>/tmp/mods</code> in RAM and start fresh at every power-on: the boot hook, the daemons (statusd: processes
+                starting and exiting; rtspd and remoted: viewers and sessions), the webcam, the frame tap, the DHCP server, the crash collector and the fan
+                controller. Each is kept under 96 KB. Kept in flash:{" "}
                 <code>mods/events.log</code> (one line per boot, installs and webcam crashes, under 16 KB) and the safeguard flag. Use Save all logs in
                 the Status tab to keep a copy, for example to report a problem.
               </p>

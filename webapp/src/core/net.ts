@@ -1,7 +1,7 @@
-// The agent's network server on the USB network link (http://192.168.3.102:8080), used by the Live
-// tab: video (WebSocket /api/video) and terminal (WebSocket /api/term). API: docs/mods/agent.md.
+// The mod's remoted on the USB network link (http://192.168.3.102:8080), used by the Live tab:
+// video (WebSocket /api/video) and terminal (WebSocket /api/term). API: docs/mods/remoted.md.
 //
-// Access needs the token the agent makes at every boot. The app gets it from the status it reads
+// Access needs the token remoted makes at every boot. The app gets it from the status it reads
 // over the serial port (http_token=), so only someone with the USB cable and the serial port gets in.
 
 import { VRX_IP } from "./recipes";
@@ -12,7 +12,7 @@ export interface NetAccess {
   token: string;
 }
 
-/** Network access from the status the agent reported over serial; null for agents without a network server. */
+/** Network access from the status statusd reported over serial; null without remoted (no token). */
 export function netAccess(status: Record<string, string> | undefined): NetAccess | null {
   const port = Number(status?.http_port);
   const token = status?.http_token;
@@ -45,7 +45,7 @@ export function wsUrl(a: NetAccess, path: string, params: Record<string, string 
   return `${a.base.replace(/^http/, "ws")}${path}?${q}`;
 }
 
-/** RTSP address of the agent's RTSP server (for VLC). */
+/** RTSP address of rtspd (for VLC). */
 export function rtspUrl(status: Record<string, string> | undefined): string {
   const port = Number(status?.rtsp_port) || 554;
   return `rtsp://${VRX_IP}${port === 554 ? "" : `:${port}`}/live.ch01`;

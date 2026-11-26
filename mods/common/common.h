@@ -1,20 +1,21 @@
 /*
- * agent.h - declarations shared by all source files of the agent.
+ * common.h - declarations shared by the mod's daemons (README.md in this folder).
  *
- * The agent is the helper program of the Ascent VRX USB Mod (web-app install). The boot
- * hook in fpv_gnd_run.sh starts it once per boot and it runs until power-off. It has these
- * jobs, all in one program (README.md in this folder has the overview and a file map):
+ * The Ascent VRX USB Mod (web-app install) runs three small daemons, each a program of its own
+ * that the boot hook in fpv_gnd_run.sh starts once per boot, if it is installed:
  *
- *   serial status   answers status/log requests over the USB serial port   serial.c, status.c
- *   network server  HTTP/WebSocket API on port 8080 of the USB network     net.c, http*.c, ws.c
- *   RTSP server     the video for VLC & co. on port 554 of the USB network net.c, rtsp.c
- *   housekeeping    keeps the RAM logs small, logs process starts/exits    log.c, status.c
+ *   statusd   answers status/log requests over the USB serial port; keeps the RAM logs small and
+ *             logs process starts/exits                                    ../statusd/
+ *   rtspd     RTSP server: the video for VLC & co. on port 554             ../rtspd/
+ *   remoted   HTTP/WebSocket API on port 8080: Live video, terminal, files, commands ../remoted/
  *
- * Video for the network and RTSP servers comes from the webcam encoder's ring buffer
- * (ring.c). The sections below follow the source files. Every .c file includes this first.
+ * This folder holds what they share: settings, small helpers, the log, the status payload, the
+ * listening socket with its child process per connection (rtspd, remoted) and the reader of the
+ * frame tap's ring buffer (rtspd, remoted). Each program compiles in the files it uses. Every .c
+ * file includes this first.
  */
-#ifndef MODS_AGENT_H
-#define MODS_AGENT_H
+#ifndef MODS_COMMON_H
+#define MODS_COMMON_H
 
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE /* accept4, pipe2, strcasestr, posix_openpt, ... */
@@ -26,28 +27,38 @@
 
 #include "../vo_tap/vo_tap_ring.h" /* layout of the H.264 ring buffer written by vo_tap.so */
 
-#define AGENT_VERSION "4" /* reported in the status ("agent=") and by /api/hello.
-                             3: RTSP. 4: folders renamed to /usrdata/fpv/mods and /tmp/mods */
+#define MODS_VERSION "5" /* reported in the status ("version="), by /api/hello and in RTSP replies.
+                            3: RTSP. 4: folders /usrdata/fpv/mods and /tmp/mods.
+                            5: the agent split into statusd, rtspd and remoted */
 
-/* ---- main.c: settings and process-wide state ----------------------------------------- */
+/* ---- config.c: settings and process set-up --------------------------------------------- */
+
+/* Set by each program's main.c: "statusd", "rtspd" or "remoted". Names its log
+ * (/tmp/mods/<name>.log) and its single-instance lock (/tmp/mods/<name>.lock). */
+extern const char *prog_name;
 
 /* Paths and settings. The defaults are the real VRX paths; each can be overridden with an
  * environment variable for testing (in brackets), e.g. to run a second copy from /tmp. */
-struct agent_config {
+struct mods_config {
     const char *mod_dir; /* the mod's files in flash           /usrdata/fpv/mods [MODS_DIR]     */
-    const char *ram_dir; /* RAM folder: logs, state, token, lock /tmp/mods        [MODS_RAM_DIR] */
+    const char *ram_dir; /* RAM folder: logs, state, token, locks /tmp/mods       [MODS_RAM_DIR] */
     const char *req; /* serial request file (uploaded by app)   /tmp/mods_req     [MODS_REQ]     */
     const char *tty; /* serial port the Caddx updater uses      /dev/ttyGS0       [MODS_TTY]     */
-    const char *shm; /* H.264 ring buffer of the webcam encoder /dev/shm/vo_tap_h264 [MODS_SHM]     */
-    int http_port;   /* network server port, 0 = off            8080   [MODS_HTTP_PORT] */
-    int rtsp_port;   /* RTSP server port, 0 = off               554    [MODS_RTSP_PORT] */
+    const char *shm; /* H.264 ring buffer of the frame tap      /dev/shm/vo_tap_h264 [MODS_SHM]  */
+    int http_port;   /* remoted's port, 0 = off                 8080   [MODS_HTTP_PORT] */
+    int rtsp_port;   /* rtspd's port, 0 = off                   554    [MODS_RTSP_PORT] */
 };
-extern struct agent_config cfg;
+extern struct mods_config cfg;
 
-/* File descriptors of the main process that the per-connection child processes must close
- * (see net.c). -1 when not open. */
-extern int lock_fd; /* single-instance lock, held while the agent runs */
-extern int ino_fd;  /* inotify watch for the serial request file */
+/* Applies the MODS_* environment overrides, ignores SIGPIPE and SIGHUP, and creates the RAM
+ * folder. Call first in main. */
+void mods_setup(void);
+
+/* Takes the program's single-instance lock (/tmp/mods/<prog_name>.lock). Returns 0 if this is
+ * the only copy using this RAM folder, -1 if another one already runs. The kernel releases the
+ * lock when the program exits, so a crash never leaves a stale lock behind. */
+int take_lock(void);
+extern int lock_fd; /* the lock's descriptor (child processes close it), -1 before take_lock */
 
 /* ---- util.c: small helpers ------------------------------------------------------------- */
 
@@ -59,7 +70,7 @@ void uptime_str(char *out, size_t n);
 
 /* Growable byte buffer. Start with buf_t b = {0}; free with buf_free(&b). The content is
  * always followed by a 0 byte, so b.p can be used as a C string when it holds text.
- * On out-of-memory, appends are dropped silently (the agent keeps running). */
+ * On out-of-memory, appends are dropped silently (the program keeps running). */
 typedef struct {
     char *p;    /* data (NULL while empty) */
     size_t n;   /* bytes used */
@@ -83,7 +94,7 @@ int write_all(int fd, const void *p, size_t n, int64_t deadline_ms);
 int send_all(int fd, const void *p, size_t n, int flags);
 
 /* For processes we start (shells, commands): default handling for every signal and nothing
- * blocked. Needed because ignored signals survive exec, and the boot hook starts the agent in
+ * blocked. Needed because ignored signals survive exec, and the boot hook starts the daemons in
  * the background of a script, which ignores SIGINT: without this, Ctrl-C would do nothing. */
 void reset_signals(void);
 
@@ -101,77 +112,48 @@ void base64_encode(const void *d, size_t n, buf_t *out, int wrap76);
 /* SHA-1 digest of d (needed only for the WebSocket handshake). */
 void sha1(const void *d, size_t n, uint8_t out[20]);
 
-/* ---- log.c: the agent's own log and the RAM log limit --------------------------------- */
+/* ---- log.c: the program's own log and the RAM log limit ------------------------------- */
 
-/* Appends "[uptime] message" to /tmp/mods/agent.log (printf-style). Safe from any process. */
+/* Appends "[uptime] message" to /tmp/mods/<prog_name>.log (printf-style). Safe from any process. */
 void log_msg(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 
-/* Cuts every *.log in /tmp/mods above 96 KB back to its newest 48 KB (whole lines). */
+/* Cuts every *.log in /tmp/mods above 96 KB back to its newest 48 KB (whole lines). statusd
+ * calls it every 10 s. */
 void logs_trim(void);
 
-/* ---- status.c: what the status reports ------------------------------------------------ */
+/* ---- status.c: what the status reports (statusd, and remoted's /api/status) ------------ */
 
-/* Logs processes of interest that started or exited since the last call (agent.log).
+/* Logs processes of interest that started or exited since the last call (statusd.log).
  * full = 0: cheap check of the known PIDs only (rescans if one is gone);
  * full = 1: rescan /proc to also notice newly started processes.
  * first = 1 on the first call: logs "running" instead of "started". */
 void procs_watch(int full, int first);
 
-/* Takes a CPU-time sample from /proc/stat. Call once a second from the main loop: the status
- * reports the share of time the cores were busy over the last 10 s ("cpu_busy="). */
+/* Takes a CPU-time sample from /proc/stat. statusd calls it once a second: the status reports
+ * the share of time the cores were busy over the last 10 s ("cpu_busy="). A program that
+ * doesn't sample (remoted) reports no CPU use. */
 void cpu_sample(void);
 
-/* Appends the status as key=value lines (agent version, uptime, boot hook state, process IDs,
+/* Appends the status as key=value lines (version, uptime, boot hook state, fan, process IDs,
  * RTSP, webcam, network server and token, memory, CPU use). */
 void status_build(buf_t *out);
 
 /* Builds the reply payload for "status" or "dump": a sequence of
  *   "@file <name> <bytes sent> <file size>\n<bytes>\n"  or  "@missing <name>\n"
- * sections. The first is "status"; "status" adds the two safeguard flags and the USB mode setting,
- * "dump" also the event log and every RAM log (newest 64 KB of each). */
+ * sections. The first is "status"; "status" adds the two safeguard flags and the settings
+ * (USB mode, fan curve), "dump" also the event log, the crash reports and every RAM log
+ * (newest 64 KB of each). */
 void reply_build(const char *cmd, buf_t *out);
 
-/* ---- serial.c: status requests over the USB serial port ------------------------------- */
+/* ---- net.c: one server's listening socket and its connections (rtspd, remoted) -------- */
 
-/* Starts watching the request file's folder with inotify. Returns the inotify fd (also
- * stored in ino_fd), or -1 if inotify isn't available (the main loop then polls). */
-int serial_watch_init(void);
+/* Runs a server for ever: listens on port (retrying every 5 s while that fails, e.g. port still
+ * busy at boot), accepts only clients on the USB network link or the VRX itself, and serves
+ * each connection with serve(fd) in its own child process (at most 10 at a time). name is for
+ * the log. Never returns. */
+void net_serve(const char *name, int port, void (*serve)(int fd));
 
-/* Reads the pending inotify events. Returns 1 if one of them concerns the request file. */
-int serial_watch_drain(void);
-
-/* Looks at the request file: if it is complete and valid, answers it on the serial port and
- * deletes it; if it stays incomplete or invalid for 10 s, deletes it. Cheap when absent. */
-void serial_check_request(void);
-
-/* ---- net.c: listening sockets and connections ----------------------------------------- */
-
-enum { NET_HTTP, NET_RTSP, NET_COUNT }; /* the servers, in net.c's listener table */
-
-/* Access token for the HTTP API: 32 lowercase hex digits, new at every start. */
-extern char http_token[33];
-
-/* Creates the token and saves it to /tmp/mods/token (mode 600). */
-void token_create(void);
-
-/* Opens every enabled server's listening socket that isn't open yet. A failed attempt is
- * retried after 5 s (e.g. port still busy at boot). Call from the main loop. */
-void net_open(void);
-
-/* Adds a pollfd (POLLIN) for each open listening socket to pf (room for NET_COUNT), stores
- * the server of each in ids, and returns how many were added. */
-int net_pollfds(struct pollfd *pf, int *ids);
-
-/* Accepts every waiting connection of a server and hands each to its own child process. */
-void net_accept(int id);
-
-/* The listening socket of a server, or -1 while not listening. */
-int net_listen_fd(int id);
-
-/* Collects child processes that have finished (call regularly from the main loop). */
-void net_reap(void);
-
-/* ---- ring.c: reading the webcam encoder's H.264 ring buffer --------------------------- */
+/* ---- ring.c: reading the frame tap's H.264 ring buffer (rtspd, remoted) ---------------- */
 
 /* A reader's position in the ring. Each reader (video viewer, RTSP viewer) has its own. */
 struct ring_reader {
@@ -189,8 +171,8 @@ struct ring_frame {
 };
 #define RING_FRAME_MAX VO_TAP_SLOT_MAX
 
-/* Maps the ring buffer. NULL if it doesn't exist or isn't initialised (the H.264 library
- * isn't loaded: USB modes without the webcam). Release with ring_close. */
+/* Maps the ring buffer. NULL if it doesn't exist or isn't initialised (the frame tap isn't
+ * loaded: USB mode off). Release with ring_close. */
 struct vo_tap_ring *ring_open(void);
 void ring_close(struct vo_tap_ring *ring);
 
@@ -207,15 +189,5 @@ void ring_want_keyframe(struct vo_tap_ring *ring);
 /* Copies the next frame in order into f->data. Returns 1 with f filled in, 0 if no new frame
  * is ready yet. A reader that fell behind skips ahead to the next keyframe. */
 int ring_take(struct vo_tap_ring *ring, struct ring_reader *rd, struct ring_frame *f);
-
-/* ---- rtsp.c: RTSP server ---------------------------------------------------------------- */
-
-/* Serves one RTSP client connection (in its own child process, see net.c). */
-void rtsp_handle(int fd);
-
-/* ---- http.c: network server ------------------------------------------------------------- */
-
-/* Serves one HTTP connection (in its own child process, see net.c). */
-void http_handle(int fd);
 
 #endif

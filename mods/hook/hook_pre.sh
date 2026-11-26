@@ -37,6 +37,7 @@ VM_X=; [ -f $VM/mods_staged.lst ] && VM_X=1; for f in $VM/mods_new_*; do [ -f "$
 if mods_staged_ok; then
     for f in $VM/mods_new_*; do [ -f "$f" ] && mv -f "$f" "$VD/${f#$VM/mods_new_}"; done
     rm -f $VD/uvc_fault.txt $VD/vo_tap_fault.txt  # new files: the webcam and the frame tap get another chance
+    [ -f $VD/statusd ] && rm -f $VD/agent  # the agent of earlier patches, now split into statusd, rtspd and remoted
     sync
     mods_log "installed the uploaded files; safeguards reset"
     echo "boot $VM_BOOT: installed the uploaded files; safeguards reset" >>$VE
@@ -50,7 +51,7 @@ rm -f $VM/mods_new_* $VM/mods_staged.lst  # installed, or an incomplete upload
 rm -f $VD/*.tmp $VD/crash/*.tmp
 # settings from the app (USB mode, safeguard re-enable): uploaded next to the folder, moved in now
 for f in $VM/mods_set_*; do [ -f "$f" ] || continue; VM_N=${f#$VM/mods_set_}; mv -f "$f" "$VD/$VM_N" && mods_log "new setting: $VM_N"; done
-for f in $VD/agent $VD/dhcpd $VD/uvc_stream $VD/crashd; do if [ -f $f ] && [ ! -x $f ]; then chmod 755 $f; fi; done
+for f in $VD/statusd $VD/rtspd $VD/remoted $VD/dhcpd $VD/uvc_stream $VD/crashd; do if [ -f $f ] && [ ! -x $f ]; then chmod 755 $f; fi; done
 #@ section crash
 # crashes: the kernel streams every crash dump to the mod's crash collector crashd, which writes a report for the
 # mod's programs (and the frame-tap flag for ar_ldy_gnd with vo_tap.so) and the stock core file for all others.
@@ -58,7 +59,10 @@ for f in $VD/agent $VD/dhcpd $VD/uvc_stream $VD/crashd; do if [ -f $f ] && [ ! -
 VK=/proc/sys/kernel
 if [ -x $VD/crashd ]; then echo 4 >$VK/core_pipe_limit && echo "|$VD/crashd %p %s %c" >$VK/core_pattern && mods_log "crash dumps go to crashd"; fi
 #@ section programs
-[ -x $VD/agent ] && setsid $VD/agent </dev/null >>$VL/agent.log 2>&1 &
+# the daemons: status over serial (statusd), RTSP (rtspd), Live tab and remote access (remoted)
+[ -x $VD/statusd ] && setsid $VD/statusd </dev/null >>$VL/statusd.log 2>&1 &
+[ -x $VD/rtspd ] && setsid $VD/rtspd </dev/null >>$VL/rtspd.log 2>&1 &
+[ -x $VD/remoted ] && setsid $VD/remoted </dev/null >>$VL/remoted.log 2>&1 &
 [ -x $VD/dhcpd ] && $VD/dhcpd usb0 </dev/null >>$VL/dhcpd.log 2>&1 &
 # fan speed from the chip temperature along fan_curve.txt (set in the app), in every USB mode;
 # no fan_curve.txt: the controller is off and the fan stays at the stock 100 %

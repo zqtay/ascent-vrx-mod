@@ -1,17 +1,17 @@
 import { useState } from "react";
-import type { AgentReply } from "../core/agent";
+import type { StatusdReply } from "../core/statusd";
 import { MOD_DIR, RAM_LOGS, reenableTapStep, reenableWebcamStep, usbModeTitle, type WriteStep } from "../core/recipes";
 
-export interface AgentState {
-  reply: AgentReply | null;
-  /** last query failed: the message, and whether it was simply "no agent" */
+export interface StatusdState {
+  reply: StatusdReply | null;
+  /** last query failed: the message, and whether it was simply "no statusd" (not patched) */
   error: string | null;
-  noAgent: boolean;
+  noStatusd: boolean;
   loading: boolean;
 }
 
 interface Props {
-  agent: AgentState;
+  statusd: StatusdState;
   connected: boolean;
   /** a query or an upload may run now */
   canQuery: boolean;
@@ -24,9 +24,11 @@ interface Props {
 
 /** Log files in the order shown, with a short description. */
 const LOGS: [string, string][] = [
-  ["status", "Live state, as the agent sees it now"],
+  ["status", "Live state, as statusd sees it now"],
   ["boot.log", "Boot hook: install, USB mode, safeguard"],
-  ["agent.log", "Agent: processes, network server, RTSP viewers"],
+  ["statusd.log", "Status daemon: processes starting and exiting, status requests"],
+  ["rtspd.log", "RTSP server: viewers"],
+  ["remoted.log", "Remote access: Live video viewers, terminal, commands, files"],
   ["uvc.log", "Webcam start script and streamer"],
   ["vo_tap.log", "Frame tap and encoder inside ar_ldy_gnd"],
   ["dhcpd.log", "DHCP server"],
@@ -49,9 +51,9 @@ function uptimeText(s: string | undefined) {
   return m < 1 ? `${Math.round(v)} s` : m < 120 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
 }
 
-export function StatusPanel({ agent, connected, canQuery, canWrite, blocked, onQuery, onRun, onHow }: Props) {
+export function StatusPanel({ statusd, connected, canQuery, canWrite, blocked, onQuery, onRun, onHow }: Props) {
   const [log, setLog] = useState("boot.log");
-  const { reply } = agent;
+  const { reply } = statusd;
   const s = reply?.status ?? {};
   const fault = reply?.fault ?? null;
   const tap = reply?.tapFault ?? null;
@@ -86,13 +88,13 @@ export function StatusPanel({ agent, connected, canQuery, canWrite, blocked, onQ
 
       <div>
         <button className="primary" disabled={!canQuery} onClick={() => onQuery("dump")}>
-          {agent.loading ? "Reading…" : hasLogs ? "Refresh" : "Read status and logs"}
+          {statusd.loading ? "Reading…" : hasLogs ? "Refresh" : "Read status and logs"}
         </button>
         {!connected && blocked && <span className="muted small hint">{blocked}</span>}
         {reply && <span className="muted small hint">Read at {reply.at.toLocaleTimeString()}</span>}
       </div>
 
-      {agent.error && <p className={agent.noAgent ? "notice" : "banner"}>{agent.error}</p>}
+      {statusd.error && <p className={statusd.noStatusd ? "notice" : "banner"}>{statusd.error}</p>}
 
       {tap?.state === "disabled" && (
         <div className="fault">
@@ -200,9 +202,9 @@ export function StatusPanel({ agent, connected, canQuery, canWrite, blocked, onQ
             )}
             {s.usb_mode_run === "off" && <span className="muted"> · no video in USB mode Off</span>}
           </dd>
-          <dt>Network server</dt>
+          <dt>Remote access</dt>
           <dd>
-            {s.http_listening === "1" ? <span className="good">listening</span> : <span className="muted">not listening yet</span>} · DHCP{" "}
+            remoted {s.http_listening === "1" ? <span className="good">listening</span> : <span className="muted">not listening yet</span>} · DHCP{" "}
             {running(s.proc_dhcpd)}
           </dd>
           <dt>Fan</dt>

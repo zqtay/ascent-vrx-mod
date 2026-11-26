@@ -12,12 +12,12 @@ import { FanPanel } from "./FanPanel";
 import { RunView, type RunState } from "./RunView";
 import { LogView, type LogLine } from "./LogView";
 import { Guide, type GuideTab } from "./Guide";
-import { StatusPanel, type AgentState } from "./StatusPanel";
+import { StatusPanel, type StatusdState } from "./StatusPanel";
 import { LivePanel } from "./LivePanel";
-import { NoAgentError, queryAgent, type AgentCommand } from "../core/agent";
+import { NoStatusdError, queryStatusd, type StatusdCommand } from "../core/statusd";
 
 type Tab = "patch" | "restore" | "mode" | "fan" | "status" | "live";
-const NO_AGENT: AgentState = { reply: null, error: null, noAgent: false, loading: false };
+const NO_STATUSD: StatusdState = { reply: null, error: null, noStatusd: false, loading: false };
 const SETTLE_SECONDS = 60;
 
 export default function App() {
@@ -52,7 +52,7 @@ export default function App() {
   };
   const [run, setRun] = useState<RunState | null>(null);
   const [log, setLog] = useState<LogLine[]>([]);
-  const [agent, setAgent] = useState<AgentState>(NO_AGENT);
+  const [statusd, setStatusd] = useState<StatusdState>(NO_STATUSD);
   const clientRef = useRef<OtraClient | null>(null);
   const transportRef = useRef<WebSerialTransport | null>(null);
 
@@ -69,28 +69,28 @@ export default function App() {
     transportRef.current = null;
     setTransport(null);
     setInfo(null);
-    setAgent(NO_AGENT);
+    setStatusd(NO_STATUSD);
   }, [transport]);
 
-  /** Asks the mod's agent on the VRX for its status (and logs, for "dump"). */
+  /** Asks the mod's statusd on the VRX for its status (and logs, for "dump"). */
   const query = useCallback(
-    async (cmd: AgentCommand) => {
+    async (cmd: StatusdCommand) => {
       const c = clientRef.current;
       const t = transportRef.current;
       if (!c || !t) return;
-      setAgent((a) => ({ ...a, loading: true, error: null }));
+      setStatusd((a) => ({ ...a, loading: true, error: null }));
       try {
-        const reply = await queryAgent(c, t, cmd);
-        setAgent({ reply, error: null, noAgent: false, loading: false });
+        const reply = await queryStatusd(c, t, cmd);
+        setStatusd({ reply, error: null, noStatusd: false, loading: false });
         const s = reply.status;
         addLog(`Status: mod installed, boot ${s.boot ?? "?"}, USB mode ${s.usb_mode ?? "?"}${s.usb_mode_run !== s.usb_mode ? ` (running as ${s.usb_mode_run})` : ""}.`);
         if (reply.tapFault?.state === "disabled")
           addLog("The video app crashed while the frame tap was loaded; the frame-tap safeguard has turned video output off. See the Status tab.", "warn");
         if (reply.fault?.state === "disabled") addLog("The webcam crash safeguard has disabled the webcam. See the Status tab.", "warn");
       } catch (e) {
-        const noAgent = e instanceof NoAgentError;
-        setAgent({ reply: null, error: (e as Error).message, noAgent, loading: false });
-        addLog(`Status: ${(e as Error).message}`, noAgent ? "info" : "error");
+        const noStatusd = e instanceof NoStatusdError;
+        setStatusd({ reply: null, error: (e as Error).message, noStatusd, loading: false });
+        addLog(`Status: ${(e as Error).message}`, noStatusd ? "info" : "error");
       }
     },
     [addLog],
@@ -105,7 +105,7 @@ export default function App() {
         transportRef.current = null;
         setTransport(null);
         setInfo(null);
-        setAgent(NO_AGENT);
+        setStatusd(NO_STATUSD);
       };
       const c = new OtraClient(t, (m) => addLog(m));
       let i: DeviceInfo;
@@ -119,7 +119,7 @@ export default function App() {
       transportRef.current = t;
       setTransport(t);
       setInfo(i);
-      setAgent(NO_AGENT);
+      setStatusd(NO_STATUSD);
       addLog(`Connected: ${i.words.join(" | ")}`);
       if (i.version !== SUPPORTED_VERSION) addLog(`This VRX runs firmware ${i.version ?? "?"}; only ${SUPPORTED_VERSION} is supported. Writing is disabled.`, "error");
       else await query("status"); // shows a webcam crash right away
@@ -161,7 +161,7 @@ export default function App() {
       }
       setRun((r) => r && { ...r, current: steps.length, bytes: total, phase: "settling", settleLeft: SETTLE_SECONDS });
       addLog(`${title}: all files written and confirmed. Wait ${SETTLE_SECONDS} s, then power-cycle the VRX.`);
-      if (agent.reply) await query("status"); // e.g. shows the safeguard flag as cleared
+      if (statusd.reply) await query("status"); // e.g. shows the safeguard flag as cleared
     } catch (e) {
       setRun((r) => r && { ...r, phase: "failed", error: (e as Error).message });
       addLog(`${title} failed: ${(e as Error).message}`, "error");
@@ -190,10 +190,10 @@ export default function App() {
   }, [busy]);
 
   // one conversation with the VRX at a time: no upload while a status read runs, and the reverse
-  const canWrite = !!transport && versionOk && !busy && !agent.loading && run?.phase !== "settling";
-  const canQuery = !!transport && versionOk && !busy && !agent.loading;
-  const webcamFault = agent.reply?.fault?.state === "disabled";
-  const tapFault = agent.reply?.tapFault?.state === "disabled";
+  const canWrite = !!transport && versionOk && !busy && !statusd.loading && run?.phase !== "settling";
+  const canQuery = !!transport && versionOk && !busy && !statusd.loading;
+  const webcamFault = statusd.reply?.fault?.state === "disabled";
+  const tapFault = statusd.reply?.tapFault?.state === "disabled";
   // why writing is disabled, shown next to the action button (nothing while an upload runs)
   const blocked = !transport ? "Connect the VRX first." : !versionOk ? `Needs a VRX with firmware ${SUPPORTED_VERSION}.` : null;
 
@@ -265,11 +265,11 @@ export default function App() {
           <main className="panel">
             {tab === "patch" && <PatchPanel firmware={firmware} canWrite={canWrite} blocked={blocked} onRun={execute} onHow={howPatch} />}
             {tab === "restore" && <RestorePanel firmware={firmware} canWrite={canWrite} blocked={blocked} onRun={execute} onHow={howPatch} />}
-            {tab === "mode" && <UsbModePanel current={agent.reply?.status} canWrite={canWrite} blocked={blocked} onRun={execute} onHow={howPatch} />}
+            {tab === "mode" && <UsbModePanel current={statusd.reply?.status} canWrite={canWrite} blocked={blocked} onRun={execute} onHow={howPatch} />}
             {tab === "fan" && (
               <FanPanel
-                current={agent.reply?.status}
-                installed={agent.reply ? (f => (f === undefined ? undefined : f === null ? null : f.text))(agent.reply.files.get("fan_curve.txt")) : undefined}
+                current={statusd.reply?.status}
+                installed={statusd.reply ? (f => (f === undefined ? undefined : f === null ? null : f.text))(statusd.reply.files.get("fan_curve.txt")) : undefined}
                 canWrite={canWrite}
                 blocked={blocked}
                 onRun={execute}
@@ -278,7 +278,7 @@ export default function App() {
             )}
             {tab === "status" && (
               <StatusPanel
-                agent={agent}
+                statusd={statusd}
                 connected={!!transport}
                 canQuery={canQuery}
                 canWrite={canWrite}
@@ -289,7 +289,7 @@ export default function App() {
               />
             )}
             {tab === "live" && (
-              <LivePanel status={agent.reply?.status} connected={!!transport} onRefresh={() => query("status")} canRefresh={canQuery} onHowNetwork={howNetwork} />
+              <LivePanel status={statusd.reply?.status} connected={!!transport} onRefresh={() => query("status")} canRefresh={canQuery} onHowNetwork={howNetwork} />
             )}
           </main>
         </div>

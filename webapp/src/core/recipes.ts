@@ -41,8 +41,8 @@ const SETTING_PREFIX = `${FPV}/mods_set_`;
 export const MANIFEST = `${FPV}/mods_staged.lst`;
 /** RAM folder of the mod's logs (gone at power-off). */
 export const RAM_LOGS = "/tmp/mods";
-/** Request file for the status agent (RAM; the agent deletes it). */
-export const AGENT_REQUEST = "/tmp/mods_req";
+/** Request file for statusd (RAM; statusd deletes it). */
+export const STATUSD_REQUEST = "/tmp/mods_req";
 /** The VRX on its USB network link (fixed by the stock firmware). */
 export const VRX_IP = "192.168.3.102";
 export const SUPPORTED_VERSION = "18.21.10";
@@ -63,7 +63,7 @@ export interface StockScripts { gndRun: Uint8Array }
 
 /**
  * What a patched VRX outputs. The frame tap (vo_tap.so in ar_ldy_gnd, with its encoder) runs in "both" and
- * "rtsp"; the agent then serves RTSP and the Live video, and in "both" the webcam is also in the
+ * "rtsp"; rtspd then serves RTSP and remoted the Live video, and in "both" the webcam is also in the
  * USB device.
  */
 export type UsbMode = "both" | "rtsp" | "off";
@@ -103,14 +103,14 @@ export function patchBootActions(): BootActions {
     nextBoot: [
       `Creates the folder ${MOD_DIR} if needed.`,
       `Checks the manifest. If every file arrived complete, moves the ${PAYLOAD_FILES.length} uploaded files into the folder; otherwise discards them and keeps the current version.`,
-      "Makes agent, dhcpd, uvc_stream and crashd executable.",
-      "After an install: clears both crash safeguards (webcam and frame tap), so they get another chance.",
+      "Makes statusd, rtspd, remoted, dhcpd, uvc_stream and crashd executable.",
+      "After an install: clears both crash safeguards (webcam and frame tap), so they get another chance, and deletes the agent of earlier patches (now statusd, rtspd and remoted).",
       "Deletes the manifest, any leftover uploads, and half-written files of a power loss.",
     ],
     everyBoot: [
       `Writes logs to ${RAM_LOGS} (RAM), plus one line per boot to mods/events.log (internal flash, kept under 16 KB).`,
       "Hands crash dumps to the mod's crash collector (crashd): a crash of one of the mod's programs, or of the video app with the frame tap loaded, gives a short crash report in mods/crash/ instead of a core dump in flash; every other program's crash still gives its stock core file.",
-      "Starts the agent (status over the serial port; network server with RTSP and the Live tab) and the DHCP server on the USB network.",
+      "Starts the daemons: statusd (status over the serial port), rtspd (RTSP for VLC) and remoted (Live tab: video and terminal), and the DHCP server on the USB network.",
       "Starts the fan controller if it's switched on (mods/fan_curve.txt, set in the Patch or Fan tab): the fan speed follows the chip temperature along a curve instead of the stock 100 %. Off, or no setting: the stock fan.",
       "Reads the USB mode setting (default: Webcam + network video).",
       "Skips the webcam if its crash safeguard disabled it (Webcam + network video then runs as Network video only).",
@@ -291,7 +291,7 @@ export function fanCurveFile(s: FanSetting): Uint8Array {
   );
 }
 
-/** The setting in a fan_curve.txt (as the agent sends it); null if it can't be read. */
+/** The setting in a fan_curve.txt (as statusd sends it); null if it can't be read. */
 export function parseFanCurve(text: string | undefined): FanSetting | null {
   if (text === undefined) return null;
   const lines = text.split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("#"));
@@ -388,8 +388,8 @@ export const RUNTIME_FILES: FileChange[] = [
   { label: "Frame-tap safeguard flag: only after a crash of the video app while the frame tap was loaded", path: TAP_FAULT_FILE, kind: "runtime" },
   { label: "Crash reports of the crash collector: the latest per program, only after a crash (about 4 KB each)", path: `${MOD_DIR}/crash/*.txt`, kind: "runtime" },
   { label: "Crash dump settings of the kernel, set at every boot to hand dumps to crashd (RAM: stock again at power-on without the mod)", path: "/proc/sys/kernel/core_pattern, core_pipe_limit", kind: "runtime" },
-  { label: "Logs of the boot hook, agent (with RTSP), webcam, encoder and DHCP, in RAM (gone at power-off; each kept under 96 KB)", path: `${RAM_LOGS}/*.log`, kind: "runtime" },
-  { label: "Access token of the network server, new at every boot (RAM)", path: `${RAM_LOGS}/token`, kind: "runtime" },
+  { label: "Logs of the boot hook, the daemons, webcam, frame tap, DHCP, crash collector and fan controller, in RAM (gone at power-off; each kept under 96 KB)", path: `${RAM_LOGS}/*.log`, kind: "runtime" },
+  { label: "Access token of remoted (Live tab), new at every boot (RAM)", path: `${RAM_LOGS}/token`, kind: "runtime" },
   { label: "Fan controller's current temperature and fan speed (RAM)", path: `${RAM_LOGS}/fan`, kind: "runtime" },
 ];
 
@@ -417,7 +417,7 @@ export function reenableTapStep(): WriteStep {
 
 /** What the Status tab writes, for the guide. */
 export const statusOverview = (): FileChange[] => [
-  { label: "Status request (RAM): deleted by the agent when it answers, gone at power-off anyway", path: AGENT_REQUEST, kind: "temp" },
+  { label: "Status request (RAM): deleted by statusd when it answers, gone at power-off anyway", path: STATUSD_REQUEST, kind: "temp" },
   { ...sized(reenableWebcamStep()), label: "Re-enable webcam only: replaces the safeguard flag with “cleared”, which is deleted at the next power-on" },
   { ...sized(reenableTapStep()), label: "Re-enable video output only: replaces the frame-tap safeguard flag with “cleared”, deleted at the next power-on" },
 ];
@@ -427,7 +427,7 @@ export const STATUS_BOOT_ACTIONS: BootActions = {
     "After Re-enable webcam: deletes the flag and starts the webcam again (in Webcam + network video).",
     "After Re-enable video output: deletes the flag and loads the frame tap into the video app again (USB mode as set).",
   ],
-  everyBoot: ["Nothing extra: the agent runs as part of the patch."],
+  everyBoot: ["Nothing extra: statusd runs as part of the patch."],
 };
 
 /** The file USB mode writes, for the guide. */
