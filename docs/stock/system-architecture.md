@@ -5,7 +5,7 @@
 | Component | Details |
 |---|---|
 | Main SoC | Artosyn **AR9301** (AR9311 peripherals), codename "Sirius", 2× ARM Cortex-A53 (aarch64), 256 MB RAM (`mem=256m`) |
-| Radio baseband | Artosyn **AR8030**, connected over SDIO (`artosyn_sdio.ko`, firmware `bb_demo_gnd_*.img`) |
+| Radio baseband | Artosyn **AR8030**, connected over SDIO (`artosyn_sdio.ko`, firmware `bb_demo_gnd_*.img`); daemon `daemon_sdio` on TCP port 50000 ([radio.md](radio.md)) |
 | Storage | SPI-NAND (Macronix MX35LF1GE4AB driver present), UBI/UBIFS |
 | HDMI | Lontium **LT9611** MIPI-DSI → HDMI bridge (I2C, reset GPIO 107, IRQ GPIO 106) |
 | IMU | InvenSense MPU-6509 (SPI) |
@@ -171,3 +171,27 @@ BusyBox has `telnetd`, `uudecode`, `wget`, `tftp` and `od`, but no `base64`, `nc
 | 107 | LT9611 reset / LCD standby |
 | 108 | Buzzer/beep (used by the upgrader) |
 | PWM 0 | Startup beep; PWM 5 = LCD backlight (50 kHz) |
+
+## PWM outputs (`/sys/class/pwm/pwmchip0`, 8 channels)
+
+Read on the VRX on 2026-11-25 (boot 5, USB mode `rtsp`, about 6 min after power-on):
+
+| Channel | Period | Duty | What it drives | Set by |
+|---|---|---|---|---|
+| `pwm0` | 1 ms (1 kHz) | 0 | Buzzer: `run.sh` pulses it at 10 % for 5 ms at boot (a click); `GlassesUI` has `beep_pwm_ctrl` | `run.sh`, `GlassesUI` |
+| `pwm1` | 40 µs (25 kHz, the usual 4-wire fan frequency) | 40,000 ns = 100 % | **The fan.** Confirmed by ear: at duty 20,000 (50 %) it slows down audibly | `GlassesUI` (`platform_pwm_ctrl_fan`), apparently once at start: a changed value stayed for the 10 s of the test, and 100 % stayed unchanged for the next minute |
+| `pwm5` | 20 µs (50 kHz) | 9,000 ns = 45 % | LCD backlight (`run.sh`: `LCD_A, LCD_K`, 95 % at boot) | `run.sh`, then `GlassesUI` (brightness) |
+
+**Why 100 %: it's hard-coded in `GlassesUI`** (firmware 18.21.10, stripped binary; addresses from its disassembly):
+
+| Function | What it does |
+|---|---|
+| `platform_pwm_ctrl_fan(channel, period, percent)` (`0x489b88`) | Sets a PWM output through `/sys/class/pwm/pwmchip0/pwm<channel>` |
+| `fan_set(percent)` (`0x486ec0`) | Returns −1 above 100; otherwise calls it with channel 1 and period 40,000 ns. Any speed from 0 to 100 % would work |
+| `fan_full()` (`0x418100`) | The only caller of `fan_set`: `if (fan_level != 100) { fan_set(100); fan_level = 100; }`. A global remembers the value, so it writes once |
+| `0x433f78` | The only caller of `fan_full()`: apparently the routine that processes the radio link's status (strings `set_disconnect, bb_connected …`, `tssi`, `txgain`, `freq_ofst`) |
+
+There's no temperature reading on this path and no value other than 100. Because `fan_level` stays 100, `GlassesUI` doesn't write the fan again, so a value written from outside lasts until the next power-on.
+
+The fan's speed is `echo <0..40000> > /sys/class/pwm/pwmchip0/pwm1/duty_cycle`. It's a RAM setting, so it's back to `GlassesUI`'s value at the next power-on. The SoC temperature during the test was steady at about 58–59 (`/etc/temp_ar9301.sh 1` gives 590,000 and 584,680; `run.sh` waits at boot while it's 1,120,000 or more, so the unit is probably 1/10,000 °C). Running with less airflow wasn't tried for longer than 10 s.
+

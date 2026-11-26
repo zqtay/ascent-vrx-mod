@@ -33,6 +33,7 @@ The docs are in two folders:
 | [upgrade-serial-protocol.md](stock/upgrade-serial-protocol.md) | The updater's protocol on the USB serial port (COM port), its pitfalls, and the unrestricted file write it allows |
 | [rtsp-server.md](stock/rtsp-server.md) | The dormant RTSP server inside `ar_ldy_gnd`: call chain, stream, behaviour and risks |
 | [video-encoder.md](stock/video-encoder.md) | Display and encoder API: channels, what works and what doesn't, attribute layout |
+| [radio.md](stock/radio.md) | The AR8030 radio: firmware loading, the radio daemon on TCP port 50000 and its protocol, the firmware's debug commands, and that it has no raw sample capture |
 | [usb-gadget.md](stock/usb-gadget.md) | USB gadget setup, the USB controller's endpoint/FIFO limits, the Artosyn UVC driver's quirks |
 | [open-questions.md](stock/open-questions.md) | What isn't known yet (signature, root password, unknown ports, …) |
 
