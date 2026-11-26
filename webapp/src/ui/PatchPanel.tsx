@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import type { LoadedFirmware } from "../core/stock";
-import { patchPlan, RUNTIME_FILES, type UsbMode, type WriteStep } from "../core/recipes";
+import { DEFAULT_FAN_CURVE, patchPlan, RUNTIME_FILES, type FanPoint, type UsbMode, type WriteStep } from "../core/recipes";
+import { FanCards, FanCurveEditor, type FanChoice } from "./FanCurveEditor";
+import { fanSettingOf } from "./FanPanel";
 import { PlanList } from "./PlanList";
 import { ModeCards } from "./ModeCards";
 
@@ -16,9 +18,17 @@ interface Props {
 
 export function PatchPanel({ firmware, canWrite, blocked, onRun, onHow }: Props) {
   const [mode, setMode] = useState<UsbMode | "">("");
+  const [fan, setFan] = useState<FanChoice>("");
+  const [curve, setCurve] = useState<FanPoint[]>(() => DEFAULT_FAN_CURVE.map((p) => ({ ...p })));
   const [ack, setAck] = useState(false);
 
-  const plan = useMemo(() => (firmware ? patchPlan(firmware.stock, { usbMode: mode || null }) : null), [firmware, mode]);
+  const fanSetting = fanSettingOf(fan, curve);
+  const fanInvalid = fan === "on" && !fanSetting;
+  const plan = useMemo(
+    () => (firmware ? patchPlan(firmware.stock, { usbMode: mode || null, fan: fanSetting }) : null),
+    // fanSetting is new at every render; its inputs are fan and curve
+    [firmware, mode, fan, curve],
+  );
 
   return (
     <div className="stack">
@@ -28,6 +38,11 @@ export function PatchPanel({ firmware, canWrite, blocked, onRun, onHow }: Props)
         <div className="select">
           <b>USB mode</b>
           <ModeCards name="patch-usbmode" value={mode} onChange={setMode} withKeep />
+        </div>
+        <div className="select">
+          <b>Fan controller</b>
+          <FanCards name="patch-fan" value={fan} onChange={setFan} withKeep />
+          {fan === "on" && <FanCurveEditor curve={curve} onChange={setCurve} />}
         </div>
       </div>
 
@@ -39,10 +54,11 @@ export function PatchPanel({ firmware, canWrite, blocked, onRun, onHow }: Props)
             <span>I understand this modifies the VRX's boot script (Restore undoes it), and I do this at my own risk.</span>
           </label>
           <div>
-            <button className="primary" disabled={!canWrite || !ack} onClick={() => onRun("Patch", plan, "Power-cycle the VRX to apply.")}>
+            <button className="primary" disabled={!canWrite || !ack || fanInvalid} onClick={() => onRun("Patch", plan, "Power-cycle the VRX to apply.")}>
               Patch VRX
             </button>
             {!canWrite && blocked && <span className="muted small hint">{blocked}</span>}
+            {fanInvalid && <span className="muted small hint">Fix the fan curve first.</span>}
           </div>
         </>
       ) : (

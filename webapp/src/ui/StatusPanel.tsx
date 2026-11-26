@@ -31,10 +31,12 @@ const LOGS: [string, string][] = [
   ["vo_tap.log", "Frame tap and encoder inside ar_ldy_gnd"],
   ["dhcpd.log", "DHCP server"],
   ["crashd.log", "Crash collector: what it did with each crash"],
+  ["fan.log", "Fan controller: temperature and speed changes"],
   ["events.log", "Event log in flash: every boot, installs, crashes"],
   ["uvc_fault.txt", "Webcam safeguard flag"],
   ["vo_tap_fault.txt", "Frame-tap safeguard flag"],
   ["usb_mode.txt", "USB mode setting"],
+  ["fan_curve.txt", "Fan controller setting"],
 ];
 
 const modeTitle = usbModeTitle;
@@ -202,6 +204,16 @@ export function StatusPanel({ agent, connected, canQuery, canWrite, blocked, onQ
           <dd>
             {s.http_listening === "1" ? <span className="good">listening</span> : <span className="muted">not listening yet</span>} · DHCP{" "}
             {running(s.proc_dhcpd)}
+          </dd>
+          <dt>Fan</dt>
+          <dd>
+            {s.fan_mode === "curve" ? (
+              <>
+                {s.fan_pct} % · chip {s.fan_temp_c} °C <span className="muted">(fan controller)</span>
+              </>
+            ) : (
+              <span className="muted">100 %, stock (fan controller off)</span>
+            )}
           </dd>
           <dt>Video app</dt>
           <dd>ar_ldy_gnd {running(s.proc_ar_ldy_gnd)}</dd>

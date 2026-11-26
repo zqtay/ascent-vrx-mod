@@ -12,6 +12,7 @@ Each file here has the name it gets on the VRX, in `/usrdata/fpv/mods/`. Patch u
 | | `uvc_gadget.sh` | Adds the webcam to the USB gadget |
 | | `uvc_start.sh` | Starts the webcam at boot (mode `both`), with the crash safeguard |
 | [`dhcpd/`](dhcpd/dhcpd.c) | `dhcpd` | DHCP server on the USB network (`usb0`) |
+| [`fan/`](fan/fan_ctl.sh) | `fan_ctl.sh` | Fan controller: fan speed from the chip temperature along a curve, instead of the stock 100 % ([fan.md](../docs/mods/fan.md)) |
 | [`crashd/`](crashd/crashd.c) | `crashd` | Crash collector: the kernel hands it every crash dump; reports for the mod's programs and the frame tap, stock core files for the rest ([crash-reports.md](../docs/mods/crash-reports.md)) |
 
 The web app's list of what it installs is `FILES` in [`webapp/scripts/gen-payload.mjs`](../webapp/scripts/gen-payload.mjs). Everything else in these folders (sources, `build.py`, the `.debug` files, READMEs, `test_on_device.py`) stays on the PC.

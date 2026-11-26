@@ -19,6 +19,7 @@ const FILES = [
   { name: "vo_tap.so", src: "vo_tap/vo_tap.so", what: "Frame tap + encoder in the video app (webcam, RTSP, Live video)" },
   { name: "dhcpd", src: "dhcpd/dhcpd", what: "DHCP server for the USB network" },
   { name: "crashd", src: "crashd/crashd", what: "Crash collector: crash reports instead of core dumps in flash" },
+  { name: "fan_ctl.sh", src: "fan/fan_ctl.sh", what: "Fan controller: fan speed from the chip temperature (curve)" },
   { name: "uvc_stream", src: "uvc/uvc_stream", what: "Webcam streamer" },
   { name: "uvc_gadget.sh", src: "uvc/uvc_gadget.sh", what: "Webcam USB setup" },
   // the web-app version of the start script: paths in /usrdata/fpv/mods, logs in /tmp/mods, crash safeguard

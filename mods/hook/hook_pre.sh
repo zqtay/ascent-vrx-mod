@@ -60,6 +60,9 @@ if [ -x $VD/crashd ]; then echo 4 >$VK/core_pipe_limit && echo "|$VD/crashd %p %
 #@ section programs
 [ -x $VD/agent ] && setsid $VD/agent </dev/null >>$VL/agent.log 2>&1 &
 [ -x $VD/dhcpd ] && $VD/dhcpd usb0 </dev/null >>$VL/dhcpd.log 2>&1 &
+# fan speed from the chip temperature along fan_curve.txt (set in the app), in every USB mode;
+# no fan_curve.txt: the controller is off and the fan stays at the stock 100 %
+[ -f $VD/fan_ctl.sh ] && [ -f $VD/fan_curve.txt ] && setsid sh $VD/fan_ctl.sh </dev/null >/dev/null 2>&1 &
 #@ section mode
 USB_MODE=both
 if [ -f $VD/usb_mode.txt ]; then

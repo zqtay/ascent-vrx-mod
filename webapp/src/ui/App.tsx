@@ -8,6 +8,7 @@ import { FirmwareCard } from "./FirmwareCard";
 import { PatchPanel } from "./PatchPanel";
 import { RestorePanel } from "./RestorePanel";
 import { UsbModePanel } from "./UsbModePanel";
+import { FanPanel } from "./FanPanel";
 import { RunView, type RunState } from "./RunView";
 import { LogView, type LogLine } from "./LogView";
 import { Guide, type GuideTab } from "./Guide";
@@ -15,7 +16,7 @@ import { StatusPanel, type AgentState } from "./StatusPanel";
 import { LivePanel } from "./LivePanel";
 import { NoAgentError, queryAgent, type AgentCommand } from "../core/agent";
 
-type Tab = "patch" | "restore" | "mode" | "status" | "live";
+type Tab = "patch" | "restore" | "mode" | "fan" | "status" | "live";
 const NO_AGENT: AgentState = { reply: null, error: null, noAgent: false, loading: false };
 const SETTLE_SECONDS = 60;
 
@@ -219,7 +220,7 @@ export default function App() {
         <div className="main-col">
           <div className="setup">
             <ConnectCard transport={transport} info={info} versionOk={versionOk} busy={busy} onConnect={connect} onDisconnect={disconnect} onHelp={howConnect} />
-            <FirmwareCard notNeeded={tab === "mode" || tab === "status" || tab === "live"} firmware={firmware} error={fwError} loading={fwLoading} busy={busy} onPick={pickFirmware} />
+            <FirmwareCard notNeeded={tab === "mode" || tab === "fan" || tab === "status" || tab === "live"} firmware={firmware} error={fwError} loading={fwLoading} busy={busy} onPick={pickFirmware} />
           </div>
 
           {tapFault && tab !== "status" && (
@@ -249,6 +250,7 @@ export default function App() {
                 ["patch", "Patch"],
                 ["restore", "Restore"],
                 ["mode", "USB mode"],
+                ["fan", "Fan"],
                 ["status", "Status"],
                 ["live", "Live"],
               ] as [Tab, string][]
@@ -264,6 +266,16 @@ export default function App() {
             {tab === "patch" && <PatchPanel firmware={firmware} canWrite={canWrite} blocked={blocked} onRun={execute} onHow={howPatch} />}
             {tab === "restore" && <RestorePanel firmware={firmware} canWrite={canWrite} blocked={blocked} onRun={execute} onHow={howPatch} />}
             {tab === "mode" && <UsbModePanel current={agent.reply?.status} canWrite={canWrite} blocked={blocked} onRun={execute} onHow={howPatch} />}
+            {tab === "fan" && (
+              <FanPanel
+                current={agent.reply?.status}
+                installed={agent.reply ? (f => (f === undefined ? undefined : f === null ? null : f.text))(agent.reply.files.get("fan_curve.txt")) : undefined}
+                canWrite={canWrite}
+                blocked={blocked}
+                onRun={execute}
+                onHow={howPatch}
+              />
+            )}
             {tab === "status" && (
               <StatusPanel
                 agent={agent}

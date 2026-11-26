@@ -3,7 +3,7 @@ import vlcPng from "../../assets/vlc.png";
 import rndisPng from "../../assets/rndis.png";
 import comportPng from "../../assets/comport.png";
 import {
-  patchBootActions, patchOverview, RESTORE_BOOT_ACTIONS, restoreOverview, STATUS_BOOT_ACTIONS, statusOverview, USB_MODE_BOOT_ACTIONS, usbModeOverview,
+  patchBootActions, patchOverview, RESTORE_BOOT_ACTIONS, restoreOverview, STATUS_BOOT_ACTIONS, statusOverview, USB_MODE_BOOT_ACTIONS, usbModeOverview, FAN_BOOT_ACTIONS, fanOverview,
   type BootActions, type FileChange,
 } from "../core/recipes";
 import { BootList, FileGroups } from "./PlanList";
@@ -176,7 +176,7 @@ export type GuideTab = "connection" | "patch";
 const ACTIONS: { name: string; about: ReactNode; files: FileChange[]; boot: BootActions }[] = [
   {
     name: "Patch",
-    about: <>Installs the mod, or updates it on a VRX that is already patched. Choosing a USB mode adds the setting file.</>,
+    about: <>Installs the mod, or updates it on a VRX that is already patched. Choosing a USB mode or a fan setting adds its setting file.</>,
     files: patchOverview(),
     boot: patchBootActions(),
   },
@@ -191,6 +191,12 @@ const ACTIONS: { name: string; about: ReactNode; files: FileChange[]; boot: Boot
     about: <>Writes only the USB mode setting.</>,
     files: usbModeOverview(),
     boot: USB_MODE_BOOT_ACTIONS,
+  },
+  {
+    name: "Fan",
+    about: <>Writes only the fan controller setting: Off (the stock 100 %), or the temperature curve.</>,
+    files: fanOverview(),
+    boot: FAN_BOOT_ACTIONS,
   },
   {
     name: "Status",

@@ -4,6 +4,7 @@ An offline React app for the Caddx **Ascent VRX** (the base model, not the Ascen
 - **Patch** the VRX: live video over USB (webcam, RTSP, DHCP) and a network server for the Live tab;
 - **Restore** it to stock;
 - change the **USB mode** (stored in the VRX's internal flash; the SD card is not used);
+- switch the optional **Fan** controller on or off and edit its temperature curve;
 - show the mod's **Status** and logs, and re-enable the webcam or the video output if a crash safeguard has turned it off;
 - show the video and a root terminal in its **Live** tab, over the USB network.
 
@@ -26,7 +27,7 @@ No driver install and no network setup for Patch, Restore, USB mode and Status: 
 3. **Connect:** pick the VRX's serial port. First close the Caddx PC Tool and any serial terminal.
 4. **Firmware image** (Patch and Restore only): choose your official `Ascent_G_Gnd_18_21_10.img`. The app takes the stock boot script `fpv_gnd_run.sh` from it and checks it by SHA-256.
 5. On connect, the app reads the mod's status. If a crash safeguard is active (the webcam's, or the frame tap's after a crash of the video app), a banner says so; the **Status** tab shows the details, the logs (**Save all logs** keeps a copy) and a **Re-enable webcam** or **Re-enable video output** button. On a VRX without the mod, Status reports that it isn't installed.
-6. Run Patch, Restore or USB mode. Before you confirm, each tab has a **What changes on the VRX** line (counts and size) that opens the exact file list for your options. **How it works → VRX patch** has the full file lists of Patch, Restore and USB mode, and what the boot hook does at the next and every power-on. **How it works → Connection** explains the webcam, RTSP, the Live tab and the USB network, with screenshots. Wait for the 60 s countdown, then power-cycle the VRX.
+6. Run Patch, Restore, USB mode or Fan. Before you confirm, each tab has a **What changes on the VRX** line (counts and size) that opens the exact file list for your options. **How it works → VRX patch** has the full file lists of Patch, Restore, USB mode and Fan, and what the boot hook does at the next and every power-on. **How it works → Connection** explains the webcam, RTSP, the Live tab and the USB network, with screenshots. Wait for the 60 s countdown, then power-cycle the VRX.
 
 ## After patching
 
@@ -42,9 +43,10 @@ Windows camera apps can't show the H.264 webcam (see [../docs/mods/webcam.md](..
 
 | Action | Files | Takes effect |
 |---|---|---|
-| Patch | 7 payload files as `/usrdata/fpv/mods_new_*`, then the manifest `mods_staged.lst` (name + size of each), then `fpv_gnd_run.sh` (stock + boot hook), optionally the USB mode setting `mods_set_usb_mode.txt` | Next power-on: the hook creates `/usrdata/fpv/mods/`. If the manifest is complete and every size matches, it moves `mods_new_*` into the folder; otherwise it discards them and keeps the installed version. Then it moves settings in and sets exec bits |
+| Patch | 8 payload files as `/usrdata/fpv/mods_new_*`, then the manifest `mods_staged.lst` (name + size of each), then `fpv_gnd_run.sh` (stock + boot hook), optionally the USB mode setting `mods_set_usb_mode.txt` and the fan setting `mods_set_fan_curve.txt` | Next power-on: the hook creates `/usrdata/fpv/mods/`. If the manifest is complete and every size matches, it moves `mods_new_*` into the folder; otherwise it discards them and keeps the installed version. Then it moves settings in and sets exec bits |
 | Restore | `mods_stock_gnd_run.sh` (stock copy), `fpv_gnd_run.sh` (one-time cleanup + stock) | Next power-on: the cleanup deletes the folder `mods/` and any `mods_*` uploads, then moves the stock copy over itself. From then on the VRX is stock |
 | USB mode | `/usrdata/fpv/mods_set_usb_mode.txt` (internal flash) | Next power-on: moved to `mods/usb_mode.txt` and read. Restore deletes it with the folder |
+| Fan | `/usrdata/fpv/mods_set_fan_curve.txt` (internal flash): the curve, or `off` | Next power-on: moved to `mods/fan_curve.txt`; the hook starts the fan controller if the file is there and not `off`. Restore deletes it with the folder |
 | Status | `/tmp/mods_req` (RAM): a request that the agent deletes when it answers over the serial port | Right away. Nothing in flash |
 | Re-enable webcam | `/usrdata/fpv/mods_set_uvc_fault.txt` with `cleared` (only shown after a webcam crash) | Next power-on: the hook moves it over the flag, deletes it and starts the webcam again |
 | Re-enable video output | `/usrdata/fpv/mods_set_vo_tap_fault.txt` with `cleared` (only shown after a crash of the video app) | Next power-on: the hook moves it over the flag, deletes it and loads the frame tap again |

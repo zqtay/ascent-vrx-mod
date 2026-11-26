@@ -11,6 +11,7 @@ import {
   FPV, RAM_LOGS, HOOK_PRE_SECTIONS, hookSections,
   manifestFile, patchPlan, restorePlan, patchedGndRun, restoreGndRun, usbModeFile, reenableTapStep,
   reenableWebcamStep, type StockScripts,
+  DEFAULT_FAN_CURVE, FAN_CURVE_FILE, fanCurveError, fanCurveFile, fanPctAt, fanStep, parseFanCurve,
 } from "../src/core/recipes";
 import { HOOK_TEXT, PAYLOAD_FILES } from "../src/core/payload.gen";
 import { crc32, fromBase64 } from "../src/core/bytes";
@@ -280,7 +281,7 @@ await test("video messages: header and codec string", () => {
 console.log("payload");
 await test("bundled files are our builds", () => {
   const names = PAYLOAD_FILES.map((f) => f.name).sort();
-  assert(JSON.stringify(names) === JSON.stringify(["agent", "crashd", "dhcpd", "uvc_gadget.sh", "uvc_start.sh", "uvc_stream", "vo_tap.so"]), names.join());
+  assert(JSON.stringify(names) === JSON.stringify(["agent", "crashd", "dhcpd", "fan_ctl.sh", "uvc_gadget.sh", "uvc_start.sh", "uvc_stream", "vo_tap.so"]), names.join());
   for (const f of PAYLOAD_FILES.filter((f) => !f.name.endsWith(".sh"))) assert(text(fromBase64(f.b64)).startsWith("\x7fELF"), `${f.name} is not ELF`);
   const start = text(fromBase64(PAYLOAD_FILES.find((f) => f.name === "uvc_start.sh")!.b64));
   assert(start.includes("VD=/usrdata/fpv/mods") && start.includes('"$VD/uvc_gadget.sh"') && start.includes('"$VD/uvc_stream"') && start.includes("$VD/uvc_fault.txt"), "start script paths");
@@ -354,6 +355,10 @@ if (stock) {
     assert(plan[n + 2].path === "/usrdata/fpv/mods_set_usb_mode.txt" && plan[n + 2].installAs === USB_MODE_FILE, plan[n + 2].path);
     assert(text(plan[n + 2].data).trimEnd().endsWith("\nrtsp"), "usb mode value");
     assert(patchPlan(s, { usbMode: null }).length === n + 2, "plan without a mode");
+    // the fan setting: after the USB mode, only if chosen
+    const withFan = patchPlan(s, { usbMode: "rtsp", fan: { on: false } });
+    assert(withFan.length === n + 4 && withFan[n + 3].path === "/usrdata/fpv/mods_set_fan_curve.txt" && withFan[n + 3].installAs === FAN_CURVE_FILE, "fan step");
+    assert(patchPlan(s, { usbMode: null, fan: null }).length === n + 2, "plan without a fan setting");
     // disclosure categories shown in the UI
     assert(plan.map((p) => p.kind).join() === [...Array(n).fill("added"), "temp", "modified", "added"].join(), plan.map((p) => p.kind).join());
     assert(plan.slice(0, n).every((p) => p.installAs === `${MOD_DIR}/${p.path.slice("/usrdata/fpv/mods_new_".length)}`), "installAs");
@@ -565,6 +570,76 @@ if (stock) {
         assert(ev.startsWith(`boot 5: webcam streamer exited (rc=${rc}${pc ? `, pc ${pc}` : ""})`), `event: ${ev}`);
       }
     }
+  });
+  await test("fan setting: file, parsing, checks, preview", () => {
+    const on = { on: true as const, curve: DEFAULT_FAN_CURVE };
+    const t = text(fanCurveFile(on));
+    assert(t.endsWith("\n45 60\n55 75\n62 90\n68 100\n") && t.split("\n").slice(0, -5).every((l) => l.startsWith("#")), t);
+    assert(JSON.stringify(parseFanCurve(t)) === JSON.stringify(on), "round trip");
+    const off = text(fanCurveFile({ on: false }));
+    assert(off.endsWith("\noff\n") && JSON.stringify(parseFanCurve(off)) === '{"on":false}', off);
+    assert(parseFanCurve(undefined) === null && parseFanCurve("# only comments\n") === null && parseFanCurve("45 sixty\n") === null, "unreadable");
+    assert(fanCurveError(DEFAULT_FAN_CURVE) === null, "default is valid");
+    assert(fanCurveError([{ c: 45, pct: 60 }])?.includes("2 to 8") === true, "too few");
+    assert(fanCurveError([{ c: 45, pct: 30 }, { c: 60, pct: 100 }])?.includes("40 to 100") === true, "below the floor");
+    assert(fanCurveError([{ c: 60, pct: 60 }, { c: 60, pct: 100 }])?.includes("rise") === true, "same temperature");
+    assert(fanCurveError([{ c: 50, pct: 90 }, { c: 60, pct: 80 }])?.includes("drop") === true, "falling speed");
+    assert(fanCurveError([{ c: NaN, pct: 60 }, { c: 60, pct: 80 }]) !== null, "empty field");
+    let threw = false;
+    try {
+      fanCurveFile({ on: true, curve: [{ c: 1, pct: 1 }] });
+    } catch {
+      threw = true;
+    }
+    assert(threw, "an invalid curve is never written");
+    // the preview matches the script (see the next test): 40 -> 60, 59 -> 84, 70 -> 100, 81 -> 100
+    assert([40, 59, 70, 81].map((c) => fanPctAt(DEFAULT_FAN_CURVE, c)).join() === "60,84,100,100", "preview");
+    assert(fanStep({ on: false }).installAs === FAN_CURVE_FILE && fanStep(on).label.includes("4-point"), "step");
+    // the hook starts the controller only with a setting file
+    assert(PATCH_PRE.some((l) => l.includes("[ -f $VD/fan_curve.txt ] && setsid sh $VD/fan_ctl.sh")), "hook start condition");
+  });
+  await test("fan controller: curve, limits, unreadable temperature, off, gradual slow-down (simulated)", () => {
+    const script = text(fromBase64(PAYLOAD_FILES.find((f) => f.name === "fan_ctl.sh")!.b64));
+    const DEF = text(fanCurveFile({ on: true, curve: DEFAULT_FAN_CURVE }));
+    const run = (name: string, tempMilli: string | null, opts: { curve?: string | null; cycles?: number; duty?: number } = {}) => {
+      const dir = join(tmp, name);
+      mkdirSync(join(dir, "mods"), { recursive: true });
+      mkdirSync(join(dir, "ram"), { recursive: true });
+      mkdirSync(join(dir, "pwm1"), { recursive: true });
+      writeFileSync(join(dir, "pwm1", "period"), "40000\n");
+      writeFileSync(join(dir, "pwm1", "duty_cycle"), `${opts.duty ?? 40000}\n`);
+      writeFileSync(join(dir, "ram", "state"), "boot=7\n");
+      const curve = opts.curve === undefined ? DEF : opts.curve; // null: no file
+      if (curve !== null) writeFileSync(join(dir, "mods", "fan_curve.txt"), curve);
+      writeFileSync(join(dir, "temp.sh"), tempMilli === null ? "exit 1\n" : `echo ${tempMilli}\n`);
+      writeFileSync(join(dir, "fan_ctl.sh"), script);
+      const u = dir.replace(/\\/g, "/");
+      sh(`VD=${u}/mods VL=${u}/ram FAN_PWM=${u}/pwm1 FAN_TEMP="sh ${u}/temp.sh" sh ${u}/fan_ctl.sh cycles ${opts.cycles ?? 1}`, tmp);
+      const ev = existsSync(join(dir, "mods", "events.log")) ? readFileSync(join(dir, "mods", "events.log"), "latin1") : "";
+      return { duty: readFileSync(join(dir, "pwm1", "duty_cycle"), "latin1").trim(), state: readFileSync(join(dir, "ram", "fan"), "latin1"), ev };
+    };
+    // the app's default curve: 60 % up to 45 degC, 75 % at 55, 90 % at 62, 100 % from 68. It starts at 100 % and slows
+    // down 2 % per cycle, so the steady values need about 20 cycles
+    const S = { cycles: 30 };
+    assert(run("fan40", "400000", S).duty === "24000", "40 degC -> 60 %");
+    const f59 = run("fan59", "590000", S); // 75 + 15 * 4/7 = 83.6 -> 84 %
+    assert(f59.duty === "33600" && f59.state.includes("fan_temp_c=59.00\nfan_pct=84\nfan_mode=curve"), f59.duty + " " + f59.state);
+    assert(run("fan70", "700000").duty === "40000", "70 degC -> 100 %");
+    const hot = run("fan81", "810000");
+    assert(hot.duty === "40000" && hot.ev.includes("boot 7: fan controller: 81.00 degC, at or above 80 degC, fan 100 %"), hot.ev);
+    // unreadable temperature: full speed
+    const none = run("fan_none", null, { duty: 20000 });
+    assert(none.duty === "40000" && none.state.includes("fan_temp_c=?\nfan_pct=100"), none.state);
+    // a curve file, and its floor of 40 %
+    assert(run("fan_curve", "500000", { ...S, curve: "# mine\n40 30\n60 100\n" }).duty === "26000", "custom curve 50 degC -> 65 %");
+    assert(run("fan_floor", "300000", { ...S, curve: "40 30\n60 100\n" }).duty === "16000", "never below 40 %");
+    // "off", or no file: the fan is left alone
+    const nofile = run("fan_nofile", "400000", { curve: null, duty: 12345 });
+    assert(nofile.duty === "12345" && nofile.state.includes("fan_mode=off"), nofile.state);
+    const off = run("fan_off", "400000", { curve: text(fanCurveFile({ on: false })), duty: 12345 });
+    assert(off.duty === "12345" && off.state.includes("fan_mode=off"), off.state);
+    // slowing down: at most 2 % per cycle (100 -> 98 -> 96 -> 94), speeding up at once
+    assert(run("fan_down", "400000", { cycles: 3 }).duty === "37600", "3 cycles from 100 % towards 60 %");
   });
   await test("restore prefix: puts stock script back and removes everything (simulated)", () => {
     const fpv = join(tmp, "fpv");

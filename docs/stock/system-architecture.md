@@ -191,7 +191,7 @@ Read on the VRX on 2026-11-25 (boot 5, USB mode `rtsp`, about 6 min after power-
 | `fan_full()` (`0x418100`) | The only caller of `fan_set`: `if (fan_level != 100) { fan_set(100); fan_level = 100; }`. A global remembers the value, so it writes once |
 | `0x433f78` | The only caller of `fan_full()`: apparently the routine that processes the radio link's status (strings `set_disconnect, bb_connected …`, `tssi`, `txgain`, `freq_ofst`) |
 
-There's no temperature reading on this path and no value other than 100. Because `fan_level` stays 100, `GlassesUI` doesn't write the fan again, so a value written from outside lasts until the next power-on.
+There's no temperature reading on this path and no value other than 100. The mod's fan controller sets the speed from the temperature instead ([../mods/fan.md](../mods/fan.md)). Because `fan_level` stays 100, `GlassesUI` doesn't write the fan again, so a value written from outside lasts until the next power-on.
 
 The fan's speed is `echo <0..40000> > /sys/class/pwm/pwmchip0/pwm1/duty_cycle`. It's a RAM setting, so it's back to `GlassesUI`'s value at the next power-on. The SoC temperature during the test was steady at about 58–59 (`/etc/temp_ar9301.sh 1` gives 590,000 and 584,680; `run.sh` waits at boot while it's 1,120,000 or more, so the unit is probably 1/10,000 °C). Running with less airflow wasn't tried for longer than 10 s.
 

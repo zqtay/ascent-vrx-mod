@@ -187,6 +187,10 @@ void status_build(buf_t *b)
     snprintf(path, sizeof(path), "%s/state", cfg.ram_dir);
     read_tail(path, 4096, b);
     if (b->n && b->p[b->n - 1] != '\n') BUF_PUTS(b, "\n");
+    /* the fan controller's last cycle: fan_temp_c, fan_pct, fan_mode (fan_ctl.sh) */
+    snprintf(path, sizeof(path), "%s/fan", cfg.ram_dir);
+    read_tail(path, 512, b);
+    if (b->n && b->p[b->n - 1] != '\n') BUF_PUTS(b, "\n");
 
     int now[NPROC];
     scan_procs(now);
@@ -230,11 +234,11 @@ void reply_build(const char *cmd, buf_t *out)
     buf_free(&st);
 
     char path[256];
-    /* in mod_dir: the two safeguard flags and the USB mode (status), plus the event log (dump) */
-    static const char *flash[] = {"uvc_fault.txt", "vo_tap_fault.txt", "usb_mode.txt", "events.log"};
-    static const char *ram[] = {"boot.log", "agent.log", "uvc.log", "vo_tap.log", "dhcpd.log", "crashd.log"}; /* in ram_dir */
+    /* in mod_dir: the two safeguard flags, the USB mode and the fan curve (status), plus the event log (dump) */
+    static const char *flash[] = {"uvc_fault.txt", "vo_tap_fault.txt", "usb_mode.txt", "fan_curve.txt", "events.log"};
+    static const char *ram[] = {"boot.log", "agent.log", "uvc.log", "vo_tap.log", "dhcpd.log", "crashd.log", "fan.log"}; /* in ram_dir */
     for (size_t i = 0; i < sizeof(flash) / sizeof(flash[0]); i++) {
-        if (!strcmp(cmd, "status") && i == 3) break; /* status: flags + mode only */
+        if (!strcmp(cmd, "status") && i == 4) break; /* status: flags + settings only */
         snprintf(path, sizeof(path), "%s/%s", cfg.mod_dir, flash[i]);
         add_file(out, flash[i], path);
     }

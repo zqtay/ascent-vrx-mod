@@ -26,6 +26,8 @@ export const FPV = "/usrdata/fpv";
 export const MOD_DIR = `${FPV}/mods`;
 /** USB mode setting (read at power-on). */
 export const USB_MODE_FILE = `${MOD_DIR}/usb_mode.txt`;
+/** Fan controller setting (optional): the curve, or "off"; no file = off. Read by mods/fan_ctl.sh. */
+export const FAN_CURVE_FILE = `${MOD_DIR}/fan_curve.txt`;
 /** Webcam crash safeguard: first line "disabled" = the boot hook skips the webcam. Written by the webcam start script. */
 export const UVC_FAULT_FILE = `${MOD_DIR}/uvc_fault.txt`;
 /** Frame-tap crash safeguard: first line "disabled" = the boot hook starts ar_ldy_gnd without vo_tap.so (as USB mode off).
@@ -109,6 +111,7 @@ export function patchBootActions(): BootActions {
       `Writes logs to ${RAM_LOGS} (RAM), plus one line per boot to mods/events.log (internal flash, kept under 16 KB).`,
       "Hands crash dumps to the mod's crash collector (crashd): a crash of one of the mod's programs, or of the video app with the frame tap loaded, gives a short crash report in mods/crash/ instead of a core dump in flash; every other program's crash still gives its stock core file.",
       "Starts the agent (status over the serial port; network server with RTSP and the Live tab) and the DHCP server on the USB network.",
+      "Starts the fan controller if it's switched on (mods/fan_curve.txt, set in the Patch or Fan tab): the fan speed follows the chip temperature along a curve instead of the stock 100 %. Off, or no setting: the stock fan.",
       "Reads the USB mode setting (default: Webcam + network video).",
       "Skips the webcam if its crash safeguard disabled it (Webcam + network video then runs as Network video only).",
       "Runs as Off (no frame tap, the video app as stock) if the frame-tap safeguard disabled it after a crash of the video app.",
@@ -230,7 +233,91 @@ export async function verifyStock(s: StockScripts): Promise<void> {
     throw new Error(`${STOCK.gndRun.imagePath} in this image does not match firmware ${SUPPORTED_VERSION} (SHA-256 ${h.slice(0, 12)}…). Only ${SUPPORTED_VERSION} is supported.`);
 }
 
-export interface PatchOptions { usbMode: UsbMode | null }
+/** One point of the fan curve: at c degC, pct percent (linear in between). */
+export interface FanPoint { c: number; pct: number }
+/** The fan controller's setting: off (stock: GlassesUI runs the fan at 100 %), or on with a curve. */
+export type FanSetting = { on: false } | { on: true; curve: FanPoint[] };
+
+/** Conservative default curve: about 84 % at the 59 degC measured at idle, full speed from 68 degC. */
+export const DEFAULT_FAN_CURVE: FanPoint[] = [
+  { c: 45, pct: 60 },
+  { c: 55, pct: 75 },
+  { c: 62, pct: 90 },
+  { c: 68, pct: 100 },
+];
+/** Built into fan_ctl.sh: never slower than this; 100 % at or above FAN_HOT_C, and when the temperature can't be read. */
+export const FAN_MIN_PCT = 40;
+export const FAN_HOT_C = 80;
+
+/** Why a curve can't be used, or null. */
+export function fanCurveError(curve: FanPoint[]): string | null {
+  if (curve.length < 2 || curve.length > 8) return "Use 2 to 8 points.";
+  for (let i = 0; i < curve.length; i++) {
+    const { c, pct } = curve[i];
+    if (!Number.isInteger(c) || c < 20 || c > 90) return `Point ${i + 1}: the temperature must be a whole number from 20 to 90 °C.`;
+    if (!Number.isInteger(pct) || pct < FAN_MIN_PCT || pct > 100) return `Point ${i + 1}: the speed must be a whole number from ${FAN_MIN_PCT} to 100 %.`;
+    if (i > 0 && c <= curve[i - 1].c) return `Point ${i + 1}: temperatures must rise from point to point.`;
+    if (i > 0 && pct < curve[i - 1].pct) return `Point ${i + 1}: the speed must not drop as the temperature rises.`;
+  }
+  return null;
+}
+
+/** Fan speed for a temperature, as fan_ctl.sh computes it (for the preview). */
+export function fanPctAt(curve: FanPoint[], c: number): number {
+  if (c >= FAN_HOT_C || curve.length === 0) return 100;
+  let p = curve[curve.length - 1].pct;
+  if (c <= curve[0].c) p = curve[0].pct;
+  else
+    for (let i = 0; i < curve.length - 1; i++)
+      if (c >= curve[i].c && c <= curve[i + 1].c) {
+        p = curve[i].pct + ((curve[i + 1].pct - curve[i].pct) * (c - curve[i].c)) / (curve[i + 1].c - curve[i].c);
+        break;
+      }
+  return Math.min(100, Math.max(FAN_MIN_PCT, Math.round(p)));
+}
+
+export function fanCurveFile(s: FanSetting): Uint8Array {
+  if (s.on && fanCurveError(s.curve)) throw new Error(`fan curve: ${fanCurveError(s.curve)}`);
+  return textToBytes(
+    [
+      "# Fan controller setting, written by the Ascent VRX USB Mod app (Patch or Fan tab) and read by mods/fan_ctl.sh.",
+      "#",
+      '#   "off"                 the fan is left to the stock firmware (always 100 %)',
+      '#   lines "<degC> <pct>"  the fan speed follows the chip temperature along this curve (linear in between),',
+      `#                         never below ${FAN_MIN_PCT} %, 100 % from ${FAN_HOT_C} degC and whenever the temperature can't be read`,
+      ...(s.on ? s.curve.map((p) => `${p.c} ${p.pct}`) : ["off"]),
+      "",
+    ].join("\n"),
+  );
+}
+
+/** The setting in a fan_curve.txt (as the agent sends it); null if it can't be read. */
+export function parseFanCurve(text: string | undefined): FanSetting | null {
+  if (text === undefined) return null;
+  const lines = text.split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("#"));
+  if (lines.length === 0) return null;
+  if (lines[0].toLowerCase() === "off") return { on: false };
+  const curve: FanPoint[] = [];
+  for (const l of lines) {
+    const m = l.match(/^(-?\d+)\s+(\d+)$/);
+    if (!m) return null;
+    curve.push({ c: Number(m[1]), pct: Number(m[2]) });
+  }
+  return { on: true, curve };
+}
+
+export function fanStep(s: FanSetting): WriteStep {
+  return {
+    label: s.on ? `Fan controller: on, ${s.curve.length}-point curve` : "Fan controller: off (stock, 100 %)",
+    path: `${SETTING_PREFIX}fan_curve.txt`,
+    data: fanCurveFile(s),
+    kind: "added",
+    installAs: FAN_CURVE_FILE,
+  };
+}
+
+/** usbMode / fan: null or undefined = keep what the VRX has. */
+export interface PatchOptions { usbMode: UsbMode | null; fan?: FanSetting | null }
 
 /** Our payload as staged uploads plus the manifest (needs no firmware image). */
 function stagedSteps(): WriteStep[] {
@@ -260,6 +347,7 @@ export function patchPlan(stock: StockScripts, opt: PatchOptions): WriteStep[] {
   // the boot script after the payload: if anything above fails, the VRX still boots as before
   steps.push({ label: GND_PATCHED_LABEL, path: STOCK.gndRun.vrxPath, data: patchedGndRun(stock.gndRun), kind: "modified" });
   if (opt.usbMode) steps.push(usbModeStep(opt.usbMode));
+  if (opt.fan) steps.push(fanStep(opt.fan));
   return steps;
 }
 
@@ -271,6 +359,7 @@ export function patchOverview(): FileChange[] {
     ...stagedSteps().map(sized),
     { label: GND_PATCHED_LABEL, path: STOCK.gndRun.vrxPath, kind: "modified" },
     { ...sized(usbModeStep("both")), label: "USB mode setting, only if you choose a USB mode", size: undefined },
+    { ...sized(fanStep({ on: false })), label: "Fan controller setting, only if you choose one", size: undefined },
     ...RUNTIME_FILES,
   ];
 }
@@ -301,6 +390,7 @@ export const RUNTIME_FILES: FileChange[] = [
   { label: "Crash dump settings of the kernel, set at every boot to hand dumps to crashd (RAM: stock again at power-on without the mod)", path: "/proc/sys/kernel/core_pattern, core_pipe_limit", kind: "runtime" },
   { label: "Logs of the boot hook, agent (with RTSP), webcam, encoder and DHCP, in RAM (gone at power-off; each kept under 96 KB)", path: `${RAM_LOGS}/*.log`, kind: "runtime" },
   { label: "Access token of the network server, new at every boot (RAM)", path: `${RAM_LOGS}/token`, kind: "runtime" },
+  { label: "Fan controller's current temperature and fan speed (RAM)", path: `${RAM_LOGS}/fan`, kind: "runtime" },
 ];
 
 /** Overwrites the safeguard flag with "cleared": the boot hook deletes it and starts the webcam again. */
@@ -342,3 +432,13 @@ export const STATUS_BOOT_ACTIONS: BootActions = {
 
 /** The file USB mode writes, for the guide. */
 export const usbModeOverview = (): FileChange[] => [{ ...sized(usbModeStep("both")), label: "USB mode setting", size: undefined }];
+export const fanOverview = (): FileChange[] => [{ ...sized(fanStep({ on: false })), label: "Fan controller setting: the curve, or off", size: undefined }];
+
+export const FAN_BOOT_ACTIONS: BootActions = {
+  nextBoot: [`The boot hook moves the setting into ${MOD_DIR}.`],
+  everyBoot: [
+    "On: the boot hook starts the fan controller, which sets the fan from the chip temperature every 3 s along the curve.",
+    "Off (or no setting): the controller isn't started, and the stock firmware runs the fan at 100 %.",
+    "Restore deletes the setting with the rest of the mod.",
+  ],
+};

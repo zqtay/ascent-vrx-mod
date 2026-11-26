@@ -555,6 +555,69 @@ summary:focus-visible {
   font-size: 13px;
 }
 
+.fan-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.fan-chart {
+  width: 100%;
+  max-width: 480px;
+  height: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.fan-grid {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+.fan-floor {
+  stroke: var(--muted);
+  stroke-dasharray: 4 3;
+}
+.fan-axis {
+  fill: var(--muted);
+  font-size: 11px;
+}
+.fan-hot {
+  fill: var(--bad);
+  opacity: 0.12;
+}
+.fan-now {
+  stroke: var(--good);
+  stroke-width: 2;
+  stroke-dasharray: 3 3;
+}
+.fan-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.5;
+}
+.fan-point {
+  fill: var(--accent);
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+.fan-points {
+  border-collapse: collapse;
+  width: fit-content;
+}
+.fan-points th {
+  text-align: left;
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--muted);
+  padding: 0 16px 4px 0;
+}
+.fan-points td {
+  padding: 3px 16px 3px 0;
+  white-space: nowrap;
+}
+.fan-points input {
+  width: 4.5em;
+}
+
 .run {
   border-width: 2px;
 }
