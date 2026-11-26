@@ -20,6 +20,7 @@
 
 import { fromBase64, scriptToText, sha256Hex, textToBytes } from "./bytes";
 import { HOOK_TEXT, PAYLOAD_FILES } from "./payload.gen";
+import { ALL_COMPONENTS, componentFiles, withRequirements, type ComponentId } from "./components";
 
 export const FPV = "/usrdata/fpv";
 /** The mod's folder in internal flash (created by the boot hook). */
@@ -73,6 +74,26 @@ export const USB_MODES: { mode: UsbMode; title: string; detail: string }[] = [
   { mode: "off", title: "Off", detail: "No video. USB works exactly as stock." },
 ];
 
+/**
+ * The USB modes that make sense for a set of installed parts, titled for it: without the webcam there's no "both",
+ * without a network video server (rtspd, remoted) no "rtsp", and without video capture no USB mode at all (empty).
+ */
+export function usbModesFor(parts: Set<ComponentId>): { mode: UsbMode; title: string; detail: string }[] {
+  if (!parts.has("video")) return [];
+  const webcam = parts.has("webcam");
+  const net = [parts.has("rtspd") ? "VLC (RTSP)" : "", parts.has("remoted") ? "the Live tab" : ""].filter(Boolean).join(" and ");
+  const modes: { mode: UsbMode; title: string; detail: string }[] = [];
+  if (webcam)
+    modes.push({
+      mode: "both",
+      title: net ? "Webcam + network video" : "Webcam",
+      detail: net ? `Default. Phone camera app over USB; ${net} over the USB network.` : "Default. Phone camera app over USB.",
+    });
+  if (net) modes.push({ mode: "rtsp", title: webcam ? "Network video only" : "Network video", detail: `${net[0].toUpperCase()}${net.slice(1)} over the USB network.${webcam ? " No webcam in USB." : ""}` });
+  modes.push(USB_MODES[2]);
+  return modes;
+}
+
 /** Title of a USB mode as reported by the VRX (older settings included). */
 export const usbModeTitle = (m: string | undefined) => USB_MODES.find((x) => x.mode === m)?.title ?? m ?? "?";
 
@@ -102,7 +123,7 @@ export function patchBootActions(): BootActions {
   return {
     nextBoot: [
       `Creates the folder ${MOD_DIR} if needed.`,
-      `Checks the manifest. If every file arrived complete, moves the ${PAYLOAD_FILES.length} uploaded files into the folder; otherwise discards them and keeps the current version.`,
+      "Checks the manifest. If every file arrived complete, moves the uploaded files into the folder, and deletes the program files of parts you left out (and the agent of earlier patches); otherwise discards the upload and keeps the current version.",
       "Makes statusd, rtspd, remoted, dhcpd, uvc_stream and crashd executable.",
       "After an install: clears both crash safeguards (webcam and frame tap), so they get another chance, and deletes the agent of earlier patches (now statusd, rtspd and remoted).",
       "Deletes the manifest, any leftover uploads, and half-written files of a power loss.",
@@ -111,8 +132,9 @@ export function patchBootActions(): BootActions {
       `Writes logs to ${RAM_LOGS} (RAM), plus one line per boot to mods/events.log (internal flash, kept under 16 KB).`,
       "Hands crash dumps to the mod's crash collector (crashd): a crash of one of the mod's programs, or of the video app with the frame tap loaded, gives a short crash report in mods/crash/ instead of a core dump in flash; every other program's crash still gives its stock core file.",
       "Starts the daemons: statusd (status over the serial port), rtspd (RTSP for VLC) and remoted (Live tab: video and terminal), and the DHCP server on the USB network.",
-      "Starts the fan controller if it's switched on (mods/fan_curve.txt, set in the Patch or Fan tab): the fan speed follows the chip temperature along a curve instead of the stock 100 %. Off, or no setting: the stock fan.",
+      "Starts the fan controller if it's switched on (mods/fan_curve.txt, set in the Fan tab): the fan speed follows the chip temperature along a curve instead of the stock 100 %. Off, or no setting: the stock fan.",
       "Reads the USB mode setting (default: Webcam + network video).",
+      "Runs only what's installed: without the webcam, Webcam + network video runs as Network video only; without RTSP and the Live tab's server, Network video only runs as Off; without video capture, everything runs as Off.",
       "Skips the webcam if its crash safeguard disabled it (Webcam + network video then runs as Network video only).",
       "Runs as Off (no frame tap, the video app as stock) if the frame-tap safeguard disabled it after a crash of the video app.",
       "Loads the frame tap (vo_tap.so: passes each displayed frame on and encodes a copy) into the Caddx video app (ar_ldy_gnd), unless the USB mode is Off. If the video app crashes while it is loaded, the crash collector writes mods/vo_tap_fault.txt so the next boot runs without it.",
@@ -280,7 +302,7 @@ export function fanCurveFile(s: FanSetting): Uint8Array {
   if (s.on && fanCurveError(s.curve)) throw new Error(`fan curve: ${fanCurveError(s.curve)}`);
   return textToBytes(
     [
-      "# Fan controller setting, written by the Ascent VRX USB Mod app (Patch or Fan tab) and read by mods/fan_ctl.sh.",
+      "# Fan controller setting, written by the Ascent VRX USB Mod app (Fan tab) and read by mods/fan_ctl.sh.",
       "#",
       '#   "off"                 the fan is left to the stock firmware (always 100 %)',
       '#   lines "<degC> <pct>"  the fan speed follows the chip temperature along this curve (linear in between),',
@@ -316,12 +338,14 @@ export function fanStep(s: FanSetting): WriteStep {
   };
 }
 
-/** usbMode / fan: null or undefined = keep what the VRX has. */
-export interface PatchOptions { usbMode: UsbMode | null; fan?: FanSetting | null }
+/** components: the parts to install (default: all; what they require is added); the boot hook removes the others.
+ * The USB mode and the fan setting aren't part of Patch: they have their own tabs (usbModeStep, fanStep). */
+export interface PatchOptions { components?: ComponentId[] }
 
 /** Our payload as staged uploads plus the manifest (needs no firmware image). */
-function stagedSteps(): WriteStep[] {
-  const staged = PAYLOAD_FILES.map((f) => ({ label: f.what, name: f.name, data: fromBase64(f.b64) }));
+function stagedSteps(components: Iterable<ComponentId> = ALL_COMPONENTS): WriteStep[] {
+  const names = new Set(componentFiles(withRequirements(components)));
+  const staged = PAYLOAD_FILES.filter((f) => names.has(f.name)).map((f) => ({ label: f.what, name: f.name, data: fromBase64(f.b64) }));
   const steps: WriteStep[] = staged.map((f) => ({
     label: f.label,
     path: `${STAGE_PREFIX}${f.name}`,
@@ -329,7 +353,8 @@ function stagedSteps(): WriteStep[] {
     kind: "added",
     installAs: `${MOD_DIR}/${f.name}`,
   }));
-  // the manifest after all staged files: the hook installs nothing without a complete one
+  // the manifest after all staged files: the hook installs nothing without a complete one, and removes the parts it
+  // doesn't list
   steps.push({
     label: "Upload manifest (file names and sizes)",
     path: MANIFEST,
@@ -342,12 +367,10 @@ function stagedSteps(): WriteStep[] {
 const GND_PATCHED_LABEL = "Stock script + boot hook (two marked blocks around the ar_ldy_gnd start line)";
 
 /** Patch changes one Caddx file, fpv_gnd_run.sh, plus the mod's own files. */
-export function patchPlan(stock: StockScripts, opt: PatchOptions): WriteStep[] {
-  const steps = stagedSteps();
+export function patchPlan(stock: StockScripts, opt: PatchOptions = {}): WriteStep[] {
+  const steps = stagedSteps(opt.components ?? ALL_COMPONENTS);
   // the boot script after the payload: if anything above fails, the VRX still boots as before
   steps.push({ label: GND_PATCHED_LABEL, path: STOCK.gndRun.vrxPath, data: patchedGndRun(stock.gndRun), kind: "modified" });
-  if (opt.usbMode) steps.push(usbModeStep(opt.usbMode));
-  if (opt.fan) steps.push(fanStep(opt.fan));
   return steps;
 }
 
@@ -358,8 +381,6 @@ export function patchOverview(): FileChange[] {
   return [
     ...stagedSteps().map(sized),
     { label: GND_PATCHED_LABEL, path: STOCK.gndRun.vrxPath, kind: "modified" },
-    { ...sized(usbModeStep("both")), label: "USB mode setting, only if you choose a USB mode", size: undefined },
-    { ...sized(fanStep({ on: false })), label: "Fan controller setting, only if you choose one", size: undefined },
     ...RUNTIME_FILES,
   ];
 }

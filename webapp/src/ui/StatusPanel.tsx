@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { StatusdReply } from "../core/statusd";
 import { MOD_DIR, RAM_LOGS, reenableTapStep, reenableWebcamStep, usbModeTitle, type WriteStep } from "../core/recipes";
+import { COMPONENTS, componentState, installedFiles, pendingFiles } from "../core/components";
 
 export interface StatusdState {
   reply: StatusdReply | null;
@@ -42,6 +43,15 @@ const LOGS: [string, string][] = [
 ];
 
 const modeTitle = usbModeTitle;
+
+/** Why the USB mode runs as another one this boot. */
+function runReason(s: Record<string, string>): string {
+  if (s.tap_fault === "disabled") return "frame-tap safeguard";
+  if (s.uvc_fault === "disabled" && s.usb_mode === "both") return "webcam safeguard";
+  return "not all of its parts are installed";
+}
+
+const STATE_TEXT = { current: "up to date", different: "another version than this app's", partial: "incomplete", missing: "" } as const;
 const running = (pid: string | undefined) => (pid && pid !== "0" ? <span className="good">running</span> : <span className="muted">not running</span>);
 
 function uptimeText(s: string | undefined) {
@@ -67,6 +77,10 @@ export function StatusPanel({ statusd, connected, canQuery, canWrite, blocked, o
       .sort()
       .map((n): [string, string] => [n, `Crash report: ${n.slice(6, -4)}`]),
   ];
+
+  const files = installedFiles(s);
+  const pending = pendingFiles(s);
+  const notInstalled = (name: string) => files !== null && !files.has(name);
 
   const save = () => {
     if (!reply) return;
@@ -176,13 +190,36 @@ export function StatusPanel({ statusd, connected, canQuery, canWrite, blocked, o
             {s.usb_mode_run && s.usb_mode_run !== s.usb_mode && (
               <span className="bad">
                 {" "}
-                · running as {modeTitle(s.usb_mode_run)} ({s.tap_fault === "disabled" ? "frame-tap safeguard" : "webcam safeguard"})
+                · running as {modeTitle(s.usb_mode_run)} ({runReason(s)})
               </span>
             )}
           </dd>
+          {files && (
+            <>
+              <dt>Parts</dt>
+              <dd>
+                {COMPONENTS.filter((c) => componentState(c.id, files) !== "missing").map((c, i) => {
+                  const st = componentState(c.id, files);
+                  return (
+                    <span key={c.id}>
+                      {i > 0 && " · "}
+                      {c.title}
+                      {st !== "current" && <span className="bad"> ({STATE_TEXT[st]})</span>}
+                    </span>
+                  );
+                })}
+                {COMPONENTS.every((c) => componentState(c.id, files) === "current" || componentState(c.id, files) === "missing") && (
+                  <span className="muted"> · all up to date</span>
+                )}
+                {pending.length > 0 && <div className="small notice">Uploaded, installed at the next power-on: {pending.join(", ")}</div>}
+              </dd>
+            </>
+          )}
           <dt>Webcam</dt>
           <dd>
-            {s.usb_mode_run === "both" ? (
+            {notInstalled("uvc_stream") ? (
+              <span className="muted">not installed</span>
+            ) : s.usb_mode_run === "both" ? (
               <>
                 streamer {running(s.proc_uvc_stream)}
                 {s.webcam_in_usb === "1" ? " · in the USB device" : ""}
@@ -193,7 +230,9 @@ export function StatusPanel({ statusd, connected, canQuery, canWrite, blocked, o
           </dd>
           <dt>RTSP</dt>
           <dd>
-            {s.rtsp_listening === "1" ? (
+            {notInstalled("rtspd") ? (
+              <span className="muted">not installed</span>
+            ) : s.rtsp_listening === "1" ? (
               <>
                 <span className="good">listening</span> · {s.rtsp_clients ?? 0} viewer{s.rtsp_clients === "1" ? "" : "s"}
               </>
@@ -204,8 +243,9 @@ export function StatusPanel({ statusd, connected, canQuery, canWrite, blocked, o
           </dd>
           <dt>Remote access</dt>
           <dd>
-            remoted {s.http_listening === "1" ? <span className="good">listening</span> : <span className="muted">not listening yet</span>} · DHCP{" "}
-            {running(s.proc_dhcpd)}
+            remoted{" "}
+            {notInstalled("remoted") ? <span className="muted">not installed</span> : s.http_listening === "1" ? <span className="good">listening</span> : <span className="muted">not listening yet</span>} · DHCP{" "}
+            {notInstalled("dhcpd") ? <span className="muted">not installed</span> : running(s.proc_dhcpd)}
           </dd>
           <dt>Fan</dt>
           <dd>
@@ -214,7 +254,7 @@ export function StatusPanel({ statusd, connected, canQuery, canWrite, blocked, o
                 {s.fan_pct} % · chip {s.fan_temp_c} °C <span className="muted">(fan controller)</span>
               </>
             ) : (
-              <span className="muted">100 %, stock (fan controller off)</span>
+              <span className="muted">100 %, stock (fan controller {notInstalled("fan_ctl.sh") ? "not installed" : "off"})</span>
             )}
           </dd>
           <dt>Video app</dt>

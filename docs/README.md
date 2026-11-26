@@ -66,7 +66,7 @@ To modify a VRX, use the [web app](../webapp/README.md). It needs only Chrome or
 3. **Stream on the PC:** the web app's **Live** tab, or VLC: `rtsp://192.168.3.102/live.ch01` (set VLC's network caching to about 150 ms for less delay). The air unit must be powered and linked. Windows camera apps can't show the H.264 webcam.
 4. **Shell:** the web app's **Live** tab → **Open terminal**, or `python tools/device/vrx_http.py term`.
 5. **USB output:** the web app's USB mode tab (Webcam + network video / Network video only / Off), then power-cycle. If the serial port or USB network keeps disappearing, choose *Off*.
-6. **Fan (optional):** the web app's Fan tab (or the Patch tab): *Temperature curve* runs the fan from the chip temperature, quieter when it's cool; *Off* keeps the stock 100 %. Power-cycle to apply ([mods/fan.md](mods/fan.md)).
+6. **Fan (optional):** the web app's Fan tab, after patching: *Temperature curve* runs the fan from the chip temperature, quieter when it's cool; *Off* keeps the stock 100 %. Power-cycle to apply ([mods/fan.md](mods/fan.md)).
 
 ## Safety summary
 

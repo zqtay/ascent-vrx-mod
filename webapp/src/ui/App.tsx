@@ -263,7 +263,7 @@ export default function App() {
           </nav>
 
           <main className="panel">
-            {tab === "patch" && <PatchPanel firmware={firmware} canWrite={canWrite} blocked={blocked} onRun={execute} onHow={howPatch} />}
+            {tab === "patch" && <PatchPanel firmware={firmware} status={statusd.reply?.status} canWrite={canWrite} blocked={blocked} onRun={execute} onHow={howPatch} />}
             {tab === "restore" && <RestorePanel firmware={firmware} canWrite={canWrite} blocked={blocked} onRun={execute} onHow={howPatch} />}
             {tab === "mode" && <UsbModePanel current={statusd.reply?.status} canWrite={canWrite} blocked={blocked} onRun={execute} onHow={howPatch} />}
             {tab === "fan" && (

@@ -36,8 +36,12 @@ mods_staged_ok() {
 VM_X=; [ -f $VM/mods_staged.lst ] && VM_X=1; for f in $VM/mods_new_*; do [ -f "$f" ] && VM_X=1; done
 if mods_staged_ok; then
     for f in $VM/mods_new_*; do [ -f "$f" ] && mv -f "$f" "$VD/${f#$VM/mods_new_}"; done
+    # the manifest lists every part the app installs: a known program file not in it was unticked in the app
+    # (agent: the program that statusd, rtspd and remoted replaced). Settings, logs and crash reports stay.
+    for VM_N in agent statusd rtspd remoted vo_tap.so dhcpd crashd fan_ctl.sh uvc_stream uvc_gadget.sh uvc_start.sh; do
+        if [ -f $VD/$VM_N ] && ! grep -q "^$VM_N " $VM/mods_staged.lst; then rm -f $VD/$VM_N && mods_log "removed $VM_N (not in this install)"; fi
+    done
     rm -f $VD/uvc_fault.txt $VD/vo_tap_fault.txt  # new files: the webcam and the frame tap get another chance
-    [ -f $VD/statusd ] && rm -f $VD/agent  # the agent of earlier patches, now split into statusd, rtspd and remoted
     sync
     mods_log "installed the uploaded files; safeguards reset"
     echo "boot $VM_BOOT: installed the uploaded files; safeguards reset" >>$VE
@@ -96,6 +100,15 @@ if [ $VM_TAP = disabled ]; then
     USB_RUN=off
     mods_log "video skipped: frame tap disabled by the crash safeguard (vo_tap_fault.txt)"
 fi
+# only installed parts run (the app's Patch chooses them): no frame tap, no video; no webcam, network video
+# only; no network video server (rtspd, remoted), no use for the frame tap without the webcam
+VM_RUN=$USB_RUN
+# the frame tap only with crashd: its crash safeguard (vo_tap_fault.txt) is written by crashd, and without it a
+# crash of the video app with the frame tap loaded would stop the goggle video again at every boot
+[ -f $VD/vo_tap.so ] && [ -x $VD/crashd ] || USB_RUN=off
+[ $USB_RUN = both ] && [ ! -f $VD/uvc_start.sh ] && USB_RUN=rtsp
+[ $USB_RUN = rtsp ] && [ ! -f $VD/rtspd ] && [ ! -f $VD/remoted ] && USB_RUN=off
+[ $USB_RUN = $VM_RUN ] || mods_log "running as $USB_RUN instead of $VM_RUN: the rest isn't installed"
 #@ section preload
 # the frame tap with its video encoder (webcam, RTSP and Live video read it): idle until someone watches
 PRE=""

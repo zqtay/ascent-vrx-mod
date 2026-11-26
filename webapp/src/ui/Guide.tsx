@@ -176,7 +176,7 @@ export type GuideTab = "connection" | "patch";
 const ACTIONS: { name: string; about: ReactNode; files: FileChange[]; boot: BootActions }[] = [
   {
     name: "Patch",
-    about: <>Installs the mod, or updates it on a VRX that is already patched. Choosing a USB mode or a fan setting adds its setting file.</>,
+    about: <>Installs the parts of the mod you tick, or updates them on a VRX that is already patched; parts you deselect are removed at the next power-on. The USB mode and the fan controller are set in their own tabs.</>,
     files: patchOverview(),
     boot: patchBootActions(),
   },

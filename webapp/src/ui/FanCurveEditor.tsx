@@ -1,20 +1,19 @@
 import { DEFAULT_FAN_CURVE, FAN_HOT_C, FAN_MIN_PCT, fanCurveError, fanPctAt, type FanPoint } from "../core/recipes";
 
-export type FanChoice = "" | "off" | "on";
+export type FanChoice = "off" | "on";
 
 const CHOICES: { value: FanChoice; title: string; detail: string }[] = [
-  { value: "", title: "Keep current", detail: "Leaves the fan setting as it is." },
   { value: "off", title: "Off (stock)", detail: "The fan always runs at 100 %, as in the stock firmware." },
   { value: "on", title: "Temperature curve", detail: "The fan speed follows the chip temperature: quieter when it's cool." },
 ];
 
-/** Off / On cards for the fan controller, with an optional first "Keep current" card. */
-export function FanCards({ name, value, onChange, withKeep }: { name: string; value: FanChoice; onChange: (v: FanChoice) => void; withKeep?: boolean }) {
-  const options = withKeep ? CHOICES : CHOICES.slice(1);
+/** Off / On cards for the fan controller. */
+export function FanCards({ name, value, onChange }: { name: string; value: FanChoice; onChange: (v: FanChoice) => void }) {
+  const options = CHOICES;
   return (
     <div className="modes" role="radiogroup">
       {options.map((m) => (
-        <label key={m.value || "keep"} className={`mode ${m.value === "" ? "wide" : ""} ${value === m.value ? "selected" : ""}`}>
+        <label key={m.value} className={`mode ${value === m.value ? "selected" : ""}`}>
           <input type="radio" name={name} value={m.value} checked={value === m.value} onChange={() => onChange(m.value)} />
           <span className="mode-title">{m.title}</span>
           <span className="mode-detail">{m.detail}</span>

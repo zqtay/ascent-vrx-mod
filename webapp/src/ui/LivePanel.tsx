@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { checkNet, netAccess, rtspUrl, wsUrl, type Reach } from "../core/net";
 import { LiveVideo, webCodecsSupported, type VideoStats } from "../core/video";
 import { VRX_IP } from "../core/recipes";
+import { installedFiles } from "../core/components";
 import { TerminalView } from "./TerminalView";
 
 interface Props {
@@ -67,6 +68,8 @@ export function LivePanel({ status, connected, onRefresh, canRefresh, onHowNetwo
   const termClosed = useCallback((why: string) => setTermNote(why), []);
   const videoMode = status?.usb_mode_run === "both" || status?.usb_mode_run === "rtsp";
   const rtsp = rtspUrl(status);
+  const files = installedFiles(status);
+  const hasRtsp = files ? files.has("rtspd") : true;
 
   if (!connected || !status)
     return (
@@ -75,11 +78,25 @@ export function LivePanel({ status, connected, onRefresh, canRefresh, onHowNetwo
         <p className="notice">Connect the VRX first: the app reads the access key over the serial port.</p>
       </div>
     );
+  if (files && !files.has("remoted"))
+    return (
+      <div className="stack">
+        <p className="muted">Live video and a terminal, over the VRX's USB network.</p>
+        <p className="notice">
+          The Live tab's server (remoted) isn't installed on this VRX. To use this tab, Patch with <b>Live tab and remote terminal</b> ticked, then
+          power-cycle.{hasRtsp && videoMode ? <> RTSP for VLC is installed: <code>{rtsp}</code></> : null}
+        </p>
+      </div>
+    );
   if (!access)
     return (
       <div className="stack">
         <p className="muted">Live video and a terminal, over the VRX's USB network.</p>
-        <p className="notice">The mod on this VRX has no network server. Patch it with this version of the app, then power-cycle.</p>
+        <p className="notice">
+          {files
+            ? "The Live tab's server (remoted) is installed but hasn't started yet, or failed to start (see its log in the Status tab). Refresh the status in a moment."
+            : "The mod on this VRX has no network server. Patch it with this version of the app, then power-cycle."}
+        </p>
       </div>
     );
 
@@ -146,7 +163,7 @@ export function LivePanel({ status, connected, onRefresh, canRefresh, onHowNetwo
             <p className="small muted">
               The goggle picture without the OSD, about 30 fps, with almost no delay. The DVR keeps recording.
             </p>
-            {videoMode && (
+            {videoMode && hasRtsp && (
               <p className="small">
                 In VLC: <code>{rtsp}</code>{" "}
                 <button

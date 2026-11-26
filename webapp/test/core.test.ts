@@ -9,11 +9,12 @@ import { loadFirmware } from "../src/core/stock";
 import {
   PATCH_PRE, PATCH_POST, RESTORE_PRE, HOOK_DIR, HOOK_LOG, HOOK_INSTALL, HOOK_MODE, MANIFEST, MOD_DIR, USB_MODE_FILE, UVC_FAULT_FILE, STATUSD_REQUEST,
   FPV, RAM_LOGS, HOOK_PRE_SECTIONS, hookSections,
-  manifestFile, patchPlan, restorePlan, patchedGndRun, restoreGndRun, usbModeFile, reenableTapStep,
+  manifestFile, patchPlan, restorePlan, patchedGndRun, restoreGndRun, usbModeFile, usbModeStep, reenableTapStep,
   reenableWebcamStep, type StockScripts,
-  DEFAULT_FAN_CURVE, FAN_CURVE_FILE, fanCurveError, fanCurveFile, fanPctAt, fanStep, parseFanCurve,
+  DEFAULT_FAN_CURVE, FAN_CURVE_FILE, fanCurveError, fanCurveFile, fanPctAt, fanStep, parseFanCurve, usbModesFor,
 } from "../src/core/recipes";
 import { HOOK_TEXT, PAYLOAD_FILES } from "../src/core/payload.gen";
+import { ALL_COMPONENTS, componentFiles, componentState, installedComponents, installedFiles, pendingFiles, toggleComponent, withRequirements } from "../src/core/components";
 import { crc32, fromBase64 } from "../src/core/bytes";
 import { statusdRequestFile, extractReply, NoStatusdError, parseStatusdPayload, parseFault, queryStatusd } from "../src/core/statusd";
 import { netAccess, rtspUrl, wsUrl } from "../src/core/net";
@@ -339,8 +340,8 @@ if (stock) {
     assert(p.indexOf(PATCH_PRE[0]) < p.indexOf("./ar_ldy_gnd") && p.indexOf("./ar_ldy_gnd") < p.indexOf(PATCH_POST[1]), "hook order");
     assert(text(restoreGndRun(s.gndRun)).split("\n")[1] === RESTORE_PRE[0], "restore prefix position");
   });
-  await test("patch plan: payload, then manifest, then the boot script, then the setting", () => {
-    const plan = patchPlan(s, { usbMode: "rtsp" });
+  await test("patch plan: payload, then manifest, then the boot script, and no settings", () => {
+    const plan = patchPlan(s);
     const n = PAYLOAD_FILES.length;
     assert(plan.slice(0, n).every((p) => p.path.startsWith("/usrdata/fpv/mods_new_")), "staging names");
     assert(plan[n].path === MANIFEST, "manifest after the staged files");
@@ -351,16 +352,24 @@ if (stock) {
     assert(plan[n + 1].path === "/usrdata/fpv/fpv_gnd_run.sh", "boot script after the manifest");
     // the only Caddx file Patch touches is fpv_gnd_run.sh
     assert(!plan.some((p) => p.path.endsWith("/fpv_sync_mp_cfg.sh")), "Patch must not write fpv_sync_mp_cfg.sh");
-    // the folder may not exist yet: the setting is uploaded next to it and moved in at boot
-    assert(plan[n + 2].path === "/usrdata/fpv/mods_set_usb_mode.txt" && plan[n + 2].installAs === USB_MODE_FILE, plan[n + 2].path);
-    assert(text(plan[n + 2].data).trimEnd().endsWith("\nrtsp"), "usb mode value");
-    assert(patchPlan(s, { usbMode: null }).length === n + 2, "plan without a mode");
-    // the fan setting: after the USB mode, only if chosen
-    const withFan = patchPlan(s, { usbMode: "rtsp", fan: { on: false } });
-    assert(withFan.length === n + 4 && withFan[n + 3].path === "/usrdata/fpv/mods_set_fan_curve.txt" && withFan[n + 3].installAs === FAN_CURVE_FILE, "fan step");
-    assert(patchPlan(s, { usbMode: null, fan: null }).length === n + 2, "plan without a fan setting");
+    // the USB mode and the fan setting have their own tabs: Patch writes neither
+    assert(plan.length === n + 2 && !plan.some((p) => p.path.includes("mods_set_")), plan.map((p) => p.path).join());
+    // their steps: uploaded next to the folder (it may not exist yet) and moved in at boot
+    const um = usbModeStep("rtsp");
+    assert(um.path === "/usrdata/fpv/mods_set_usb_mode.txt" && um.installAs === USB_MODE_FILE && text(um.data).trimEnd().endsWith("\nrtsp"), um.path);
+    const fs = fanStep({ on: false });
+    assert(fs.path === "/usrdata/fpv/mods_set_fan_curve.txt" && fs.installAs === FAN_CURVE_FILE, fs.path);
+    // only some parts: their files (and what they need), and a manifest listing just those
+    const some = patchPlan(s, { components: ["rtspd", "fan"] });
+    const someNames = some.filter((p) => p.path.startsWith("/usrdata/fpv/mods_new_")).map((p) => p.path.slice("/usrdata/fpv/mods_new_".length));
+    assert(someNames.join() === "statusd,rtspd,vo_tap.so,crashd,fan_ctl.sh", someNames.join());
+    const someList = text(some.find((p) => p.path === MANIFEST)!.data);
+    assert(someList.split("\n").map((l) => l.split(" ")[0]).join() === "statusd,rtspd,vo_tap.so,crashd,fan_ctl.sh,end,", someList);
+    // the webcam alone (as a glitched UI might pass it): video capture and crashd are added anyway
+    const cam = patchPlan(s, { components: ["webcam"] }).map((p) => p.path.slice("/usrdata/fpv/mods_new_".length));
+    assert(["vo_tap.so", "crashd", "statusd", "uvc_stream"].every((n) => cam.includes(n)), cam.join());
     // disclosure categories shown in the UI
-    assert(plan.map((p) => p.kind).join() === [...Array(n).fill("added"), "temp", "modified", "added"].join(), plan.map((p) => p.kind).join());
+    assert(plan.map((p) => p.kind).join() === [...Array(n).fill("added"), "temp", "modified"].join(), plan.map((p) => p.kind).join());
     assert(plan.slice(0, n).every((p) => p.installAs === `${MOD_DIR}/${p.path.slice("/usrdata/fpv/mods_new_".length)}`), "installAs");
     assert(reenableWebcamStep().path === "/usrdata/fpv/mods_set_uvc_fault.txt" && reenableWebcamStep().installAs === UVC_FAULT_FILE, "re-enable path");
     assert(restorePlan(s).map((p) => p.kind).join() === "temp,modified", "restore kinds");
@@ -375,6 +384,14 @@ if (stock) {
     for (const [n, c] of Object.entries(flat)) writeFileSync(join(dir, n), c);
     for (const [n, c] of Object.entries(inDir)) writeFileSync(join(dir, "mods", n), c);
     return { dir, u: dir.replace(/\\/g, "/") };
+  };
+  /** the parts the USB modes need, so that a mode runs as set (each harmless if started) */
+  const EXE = "#!/bin/sh\nexit 0\n"; // counts as executable on Windows (Git Bash) too
+  const VIDEO_PARTS = { "vo_tap.so": "x", crashd: EXE, "uvc_start.sh": "exit 0\n", rtspd: EXE };
+  /** the whole PATCH_PRE block on the simulated VRX, with the kernel's crash settings in a test folder */
+  const patchPre = (u: string) => {
+    mkdirSync(`${u}/kernel`, { recursive: true });
+    return PATCH_PRE.join("\n").replace("VM=/usrdata/fpv", `VM=${u}`).replace("VL=/tmp/mods", `VL=${u}/ram`).replace("VK=/proc/sys/kernel", `VK=${u}/kernel`);
   };
   const runHook = (name: string, flat: Record<string, string>, inDir: Record<string, string> = {}, extra = "") => {
     const { dir, u } = prep(name, flat, inDir);
@@ -408,6 +425,44 @@ if (stock) {
     assert(ok.mod === installedNames, `agent left after an install: ${ok.mod}`);
     const bad = runHook("hook_agent_bad", { ...staged }, { ...installed, agent: "old agent" });
     assert(bad.mod === [...Object.keys(installed), "agent"].sort().join(), `agent deleted without an install: ${bad.mod}`);
+  });
+  await test("boot hook: an install removes the parts left out, and keeps settings, logs and reports (simulated)", () => {
+    const keep = { "usb_mode.txt": "rtsp\n", "fan_curve.txt": "off\n", "crash/x": "", "uvc_fault.txt": "x" };
+    const old = { statusd: "old", rtspd: "old", remoted: "old", "uvc_stream": "old", "uvc_gadget.sh": "old", "uvc_start.sh": "old", "fan_ctl.sh": "old", crashd: "old" };
+    mkdirSync(join(tmp, "hook_drop", "mods", "crash"), { recursive: true });
+    const up = { statusd: "new", rtspd: "new" };
+    const r = runHook(
+      "hook_drop",
+      { ...Object.fromEntries(Object.entries(up).map(([n, c]) => [`mods_new_${n}`, c])), "mods_staged.lst": text(manifestFile(Object.entries(up).map(([name, c]) => ({ name, size: c.length })))) },
+      { ...old, ...keep },
+    );
+    // uvc_fault.txt: deleted by every install anyway
+    assert(r.mod === "crash,fan_curve.txt,rtspd,statusd,usb_mode.txt", r.mod);
+    assert(readFileSync(join(r.dir, "ram", "boot.log"), "latin1").includes("removed remoted (not in this install)"), "removal logged");
+    // only what the manifest lists stays
+    const r2 = runHook("hook_drop2", { mods_new_statusd: "n", "mods_staged.lst": "statusd 1\nend\n" }, { "statusd": "o", "remoted": "o", "rtspd": "o" });
+    assert(r2.mod === "statusd", r2.mod);
+  });
+  await test("boot hook: a USB mode runs only with its parts installed (simulated)", () => {
+    const cases: [string, Record<string, string>, string][] = [
+      // usb_mode, parts in the folder, expected USB_RUN
+      ["both", VIDEO_PARTS, "both"],
+      ["both", { "vo_tap.so": "x", crashd: EXE, rtspd: "x" }, "rtsp"],
+      ["both", { "vo_tap.so": "x", crashd: EXE, remoted: "x" }, "rtsp"],
+      ["both", { "vo_tap.so": "x", crashd: EXE, "uvc_start.sh": "x" }, "both"],
+      ["rtsp", { "vo_tap.so": "x", crashd: EXE, "uvc_start.sh": "x" }, "off"],
+      ["both", { "vo_tap.so": "x", crashd: EXE }, "off"],
+      ["both", { crashd: EXE, "uvc_start.sh": "x", rtspd: "x" }, "off"],
+      ["rtsp", { "vo_tap.so": "x", crashd: EXE, remoted: "x" }, "rtsp"],
+      // no crash collector, no frame-tap safeguard: no frame tap at all
+      ["both", { "vo_tap.so": "x", "uvc_start.sh": "x", rtspd: "x" }, "off"],
+    ];
+    cases.forEach(([mode, parts, want], i) => {
+      const { dir, u } = prep(`parts${i}`, {}, { ...parts, "usb_mode.txt": text(usbModeFile(mode as "both")) });
+      const out = sh(`VM=${u}\nVD=$VM/mods\n${hookLog(u)}\n${HOOK_MODE.join("\n")}\necho "$USB_RUN"`, tmp).trim();
+      assert(out === want, `${mode} with ${Object.keys(parts).join("+")}: ${out}`);
+      if (want !== mode) assert(readFileSync(join(dir, "ram", "boot.log"), "latin1").includes(`running as ${want} instead of ${mode}`), "logged");
+    });
   });
   await test("boot hook: incomplete upload keeps the installed version (simulated)", () => {
     const { mods_new_uvc_stream: _, ...missingOne } = staged;
@@ -481,7 +536,7 @@ if (stock) {
       ["junk", null, "both both none"],
     ];
     cases.forEach(([mode, fault, want], i) => {
-      const { u } = prep(`mode${i}`, {}, { "usb_mode.txt": mode === "junk" ? "# nothing\nuvc\n" : text(usbModeFile(mode as "both")), ...(fault ? { "uvc_fault.txt": fault } : {}) });
+      const { u } = prep(`mode${i}`, {}, { ...VIDEO_PARTS, "usb_mode.txt": mode === "junk" ? "# nothing\nuvc\n" : text(usbModeFile(mode as "both")), ...(fault ? { "uvc_fault.txt": fault } : {}) });
       const out = sh(`VM=${u}\nVD=$VM/mods\n${hookLog(u)}\n${HOOK_MODE.join("\n")}\necho "$USB_MODE $USB_RUN $VM_FAULT"`, tmp).trim();
       assert(out === want, `${mode}/${fault?.split("\n")[0]}: ${out}`);
       if (fault) assert(existsSync(join(tmp, `mode${i}`, "mods", "uvc_fault.txt")), "disabled flag must stay");
@@ -490,8 +545,8 @@ if (stock) {
   await test("boot hook: the frame-tap safeguard runs the boot as off, without the preload (simulated)", () => {
     const flag = "disabled\nboot=4\nsig=11\nwhere=vo_tap worker thread\n";
     const run = (name: string, inDir: Record<string, string>) => {
-      const { dir, u } = prep(name, {}, { "vo_tap.so": "x", ...inDir });
-      sh(PATCH_PRE.join("\n").replace("VM=/usrdata/fpv", `VM=${u}`).replace("VL=/tmp/mods", `VL=${u}/ram`), tmp);
+      const { dir, u } = prep(name, {}, { ...VIDEO_PARTS, ...inDir });
+      sh(patchPre(u), tmp);
       return { dir, state: readFileSync(join(dir, "ram", "state"), "latin1"), ev: readFileSync(join(dir, "mods", "events.log"), "latin1") };
     };
     for (const mode of ["both", "rtsp"] as const) {
@@ -514,9 +569,9 @@ if (stock) {
     assert(r.read("events.log").includes("installed the uploaded files; safeguards reset"), r.read("events.log"));
   });
   await test("boot hook: preload rule, boot counter, state file and event log trimming (simulated)", () => {
-    const { dir, u } = prep("state", {}, { "vo_tap.so": "x", "usb_mode.txt": text(usbModeFile("both")), "uvc_fault.txt": "disabled\n" });
+    const { dir, u } = prep("state", {}, { ...VIDEO_PARTS, "usb_mode.txt": text(usbModeFile("both")), "uvc_fault.txt": "disabled\n" });
     // the whole PATCH_PRE block, minus the programs (absent here, so not started)
-    const pre = PATCH_PRE.join("\n").replace("VM=/usrdata/fpv", `VM=${u}`).replace("VL=/tmp/mods", `VL=${u}/ram`);
+    const pre = patchPre(u);
     for (let i = 0; i < 3; i++) sh(pre, tmp);
     const state = readFileSync(join(dir, "ram", "state"), "latin1");
     assert(state === `boot=3\nusb_mode=both\nusb_mode_run=rtsp\nuvc_fault=disabled\ntap_fault=none\npreload=${u}/mods/vo_tap.so\n`, state);
@@ -576,6 +631,39 @@ if (stock) {
         assert(ev.startsWith(`boot 5: webcam streamer exited (rc=${rc}${pc ? `, pc ${pc}` : ""})`), `event: ${ev}`);
       }
     }
+  });
+  await test("parts: requirements, ticking and unticking, files, USB modes", () => {
+    const all = withRequirements(ALL_COMPONENTS);
+    assert(componentFiles(all).join() === PAYLOAD_FILES.map((f) => f.name).join(), "all parts = the whole payload");
+    assert([...withRequirements([])].join() === "statusd", "statusd always");
+    assert([...withRequirements(["webcam"])].sort().join() === "crashd,statusd,video,webcam", "webcam needs video needs crashd");
+    // unticking video also unticks the webcam and RTSP; unticking statusd does nothing
+    const noVideo = toggleComponent(all, "video", false);
+    assert(!noVideo.has("webcam") && !noVideo.has("rtspd") && noVideo.has("remoted") && noVideo.has("crashd"), [...noVideo].join());
+    assert(toggleComponent(all, "statusd", false).has("statusd"), "statusd stays");
+    assert(!toggleComponent(all, "crashd", false).has("video"), "no crashd, no video");
+    // USB modes per installed set
+    const titles = (ids: Parameters<typeof withRequirements>[0]) => usbModesFor(withRequirements(ids)).map((m) => `${m.mode}:${m.title}`).join("|");
+    assert(titles(ALL_COMPONENTS) === "both:Webcam + network video|rtsp:Network video only|off:Off", titles(ALL_COMPONENTS));
+    assert(titles(["webcam"]) === "both:Webcam|off:Off", titles(["webcam"]));
+    assert(titles(["rtspd"]) === "rtsp:Network video|off:Off", titles(["rtspd"]));
+    assert(titles(["remoted", "fan"]) === "", titles(["remoted", "fan"]));
+    assert(usbModesFor(withRequirements(["video", "remoted"]))[0].detail === "The Live tab over the USB network.", "detail");
+  });
+  await test("parts: what statusd reports as installed", () => {
+    const crc = (name: string) => (crc32(fromBase64(PAYLOAD_FILES.find((f) => f.name === name)!.b64)) >>> 0).toString(16).padStart(8, "0");
+    const size = (name: string) => PAYLOAD_FILES.find((f) => f.name === name)!.size;
+    const st = {
+      installed: `statusd:${size("statusd")}:${crc("statusd")},rtspd:${size("rtspd")}:00000000,uvc_stream:${size("uvc_stream")}:${crc("uvc_stream")}`,
+      pending: "statusd,remoted",
+    };
+    const files = installedFiles(st)!;
+    assert(files.size === 3 && installedFiles({}) === null, "parse");
+    assert(componentState("statusd", files) === "current" && componentState("rtspd", files) === "different", "states");
+    assert(componentState("webcam", files) === "partial" && componentState("remoted", files) === "missing", "partial, missing");
+    assert([...installedComponents(files)].sort().join() === "rtspd,statusd", [...installedComponents(files)].join());
+    assert(pendingFiles(st).join() === "statusd,remoted" && pendingFiles({}).length === 0, "pending");
+    assert(installedFiles({ installed: "" })!.size === 0, "nothing installed");
   });
   await test("fan setting: file, parsing, checks, preview", () => {
     const on = { on: true as const, curve: DEFAULT_FAN_CURVE };

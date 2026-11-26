@@ -1,6 +1,6 @@
 # Fan controller
 
-The stock firmware runs the VRX's fan at full speed all the time: `GlassesUI` sets it to 100 % once at start, and nothing reads a temperature ([../stock/system-architecture.md](../stock/system-architecture.md#pwm-outputs-sysclasspwmpwmchip0-8-channels)). The mod's fan controller [`mods/fan/fan_ctl.sh`](../../mods/fan/fan_ctl.sh) sets the speed from the chip temperature instead, along a curve. It's optional and off until you switch it on: Patch always installs it as `/usrdata/fpv/mods/fan_ctl.sh`, but the boot hook starts it, in every USB mode, only when the setting `/usrdata/fpv/mods/fan_curve.txt` is there.
+The stock firmware runs the VRX's fan at full speed all the time: `GlassesUI` sets it to 100 % once at start, and nothing reads a temperature ([../stock/system-architecture.md](../stock/system-architecture.md#pwm-outputs-sysclasspwmpwmchip0-8-channels)). The mod's fan controller [`mods/fan/fan_ctl.sh`](../../mods/fan/fan_ctl.sh) sets the speed from the chip temperature instead, along a curve. It's optional and off until you switch it on: Patch installs it as `/usrdata/fpv/mods/fan_ctl.sh` while the part *Fan controller* is selected (the default), but the boot hook starts it, in every USB mode, only when the setting `/usrdata/fpv/mods/fan_curve.txt` is there.
 
 ## How it works
 
@@ -13,11 +13,7 @@ It starts when the boot hook runs and waits until `GlassesUI` has created `pwm1`
 
 ## Switching it on, and the curve
 
-In the web app, either:
-- the **Patch** tab, *Fan controller*: Keep current (the default), Off, or Temperature curve; or
-- the **Fan** tab, on a patched VRX: the same Off / Temperature curve choice, without patching again. It shows what's on the VRX now (the curve, and the live temperature and speed when the controller runs) and starts from that curve.
-
-Both upload `mods_set_fan_curve.txt`, which the hook moves to `mods/fan_curve.txt` at the next power-on. The setting applies from that power-on.
+In the web app's **Fan** tab, on a patched VRX with the fan controller installed: Off (the stock 100 %) or Temperature curve, with a curve editor. It shows what's on the VRX now (the curve, and the live temperature and speed when the controller runs) and starts from that curve. *Save fan setting* uploads `mods_set_fan_curve.txt`, which the hook moves to `mods/fan_curve.txt` at the next power-on. The setting applies from that power-on.
 
 The editor takes 2 to 8 points, with a chart of the result (the shaded area is the 80 °C limit, a dashed line the current temperature). Temperatures are whole °C from 20 to 90 and must rise from point to point; speeds are whole percent from 40 to 100 and must not drop as the temperature rises. The app won't save a curve that breaks these rules. *Reset to default* restores the conservative default curve:
 
@@ -76,6 +72,6 @@ The web app's tests also cover:
 - the setting file (writing, reading back, the editor's rules, and that the preview matches the script);
 - that the hook starts the controller only when the setting file is there.
 
-**Not tested on the VRX yet:** the Patch and Fan tab uploads, and the hook starting the controller from the setting.
+**Not tested on the VRX yet:** the Fan tab upload. The hook starting the controller from the setting worked after the 2026-11-26 Patch (a `fan_curve.txt` was already installed).
 
 **Not measured yet:** how warm the VRX gets at lower speeds over a longer time, with video running. The default curve is deliberately conservative until then.

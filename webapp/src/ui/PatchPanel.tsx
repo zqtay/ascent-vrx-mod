@@ -1,13 +1,14 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { LoadedFirmware } from "../core/stock";
-import { DEFAULT_FAN_CURVE, patchPlan, RUNTIME_FILES, type FanPoint, type UsbMode, type WriteStep } from "../core/recipes";
-import { FanCards, FanCurveEditor, type FanChoice } from "./FanCurveEditor";
-import { fanSettingOf } from "./FanPanel";
+import { patchPlan, RUNTIME_FILES, type WriteStep } from "../core/recipes";
+import { ALL_COMPONENTS, installedComponents, installedFiles, withRequirements, type ComponentId } from "../core/components";
 import { PlanList } from "./PlanList";
-import { ModeCards } from "./ModeCards";
+import { ComponentList } from "./ComponentList";
 
 interface Props {
   firmware: LoadedFirmware | null;
+  /** status read from the VRX's statusd, if any: what's installed */
+  status?: Record<string, string>;
   canWrite: boolean;
   /** why writing is disabled, if it is for a reason the user can fix */
   blocked: string | null;
@@ -16,34 +17,38 @@ interface Props {
   onHow: () => void;
 }
 
-export function PatchPanel({ firmware, canWrite, blocked, onRun, onHow }: Props) {
-  const [mode, setMode] = useState<UsbMode | "">("");
-  const [fan, setFan] = useState<FanChoice>("");
-  const [curve, setCurve] = useState<FanPoint[]>(() => DEFAULT_FAN_CURVE.map((p) => ({ ...p })));
+export function PatchPanel({ firmware, status, canWrite, blocked, onRun, onHow }: Props) {
+  const installed = installedFiles(status);
+  const [parts, setParts] = useState<Set<ComponentId>>(() => withRequirements(ALL_COMPONENTS));
+  const [partsEdited, setPartsEdited] = useState(false);
   const [ack, setAck] = useState(false);
 
-  const fanSetting = fanSettingOf(fan, curve);
-  const fanInvalid = fan === "on" && !fanSetting;
-  const plan = useMemo(
-    () => (firmware ? patchPlan(firmware.stock, { usbMode: mode || null, fan: fanSetting }) : null),
-    // fanSetting is new at every render; its inputs are fan and curve
-    [firmware, mode, fan, curve],
-  );
+  // a re-patch starts from the parts on the VRX (all of them on a VRX without the mod, or with an older version)
+  const installedKey = status?.installed;
+  useEffect(() => {
+    if (partsEdited || !installed) return;
+    setParts(installed.size ? withRequirements(installedComponents(installed)) : withRequirements(ALL_COMPONENTS));
+  }, [installedKey]);
+
+  const plan = useMemo(() => (firmware ? patchPlan(firmware.stock, { components: [...parts] }) : null), [firmware, parts]);
 
   return (
     <div className="stack">
-      <p className="muted">Installs the mod: USB webcam, network video (VLC and the Live tab), a terminal and DHCP. Re-patching updates it.</p>
+      <p className="muted">
+        Installs the parts of the mod you select. Re-patching updates them and removes the ones you deselect. The USB mode and the fan controller
+        are set in their own tabs, after patching.
+      </p>
 
-      <div className="options">
-        <div className="select">
-          <b>USB mode</b>
-          <ModeCards name="patch-usbmode" value={mode} onChange={setMode} withKeep />
-        </div>
-        <div className="select">
-          <b>Fan controller</b>
-          <FanCards name="patch-fan" value={fan} onChange={setFan} withKeep />
-          {fan === "on" && <FanCurveEditor curve={curve} onChange={setCurve} />}
-        </div>
+      <div className="select">
+        <b>Parts</b>
+        <ComponentList
+          value={parts}
+          installed={installed}
+          onChange={(v) => {
+            setParts(v);
+            setPartsEdited(true);
+          }}
+        />
       </div>
 
       {plan ? (
@@ -54,11 +59,10 @@ export function PatchPanel({ firmware, canWrite, blocked, onRun, onHow }: Props)
             <span>I understand this modifies the VRX's boot script (Restore undoes it), and I do this at my own risk.</span>
           </label>
           <div>
-            <button className="primary" disabled={!canWrite || !ack || fanInvalid} onClick={() => onRun("Patch", plan, "Power-cycle the VRX to apply.")}>
+            <button className="primary" disabled={!canWrite || !ack} onClick={() => onRun("Patch", plan, "Power-cycle the VRX to apply.")}>
               Patch VRX
             </button>
             {!canWrite && blocked && <span className="muted small hint">{blocked}</span>}
-            {fanInvalid && <span className="muted small hint">Fix the fan curve first.</span>}
           </div>
         </>
       ) : (

@@ -39,11 +39,30 @@ No driver install and no network setup for Patch, Restore, USB mode and Status: 
 
 Windows camera apps can't show the H.264 webcam (see [../docs/mods/webcam.md](../docs/mods/webcam.md)), so use RTSP or the Live tab on a PC. RTSP is served by the mod's `rtspd` from the same encoder as the webcam, so the DVR keeps recording while you watch.
 
+## Choosing the parts
+
+The Patch tab lists the mod's parts with a checkbox each ([`src/core/components.ts`](src/core/components.ts)):
+
+| Part | Files | Needs |
+|---|---|---|
+| Status (`statusd`) | `statusd` | Always installed: the app needs it to see the mod |
+| Video capture (frame tap) | `vo_tap.so` | Crash reports (its crash safeguard) |
+| USB webcam | `uvc_stream`, `uvc_gadget.sh`, `uvc_start.sh` | Video capture |
+| RTSP stream (`rtspd`) | `rtspd` | Video capture |
+| Live tab and remote terminal (`remoted`) | `remoted` | – |
+| DHCP server | `dhcpd` | – |
+| Fan controller | `fan_ctl.sh` | – |
+| Crash reports (`crashd`) | `crashd` | – |
+
+Parts are cards, selected or not. Selecting a part selects what it needs, and a part that a selected one needs stays selected and locked (for example video capture while the webcam or RTSP is selected). Two more layers check the same: the patch plan adds every required part whatever the list passes it (`stagedSteps` in `recipes.ts`), and the boot hook loads the frame tap only if `crashd` is installed and executable, since the frame tap's crash safeguard depends on it. On a patched VRX the list starts from what's installed (`installed=` in the status, with each file's size and CRC-32), and each part shows whether Patch keeps, updates, adds or removes it. Patch doesn't set the USB mode or the fan controller: they have their own tabs, used after patching. The USB mode tab offers only what the installed parts support: no webcam, no *Webcam + network video*; no RTSP and no Live server, no *Network video*; no video capture, no USB mode at all. The Fan tab, the Live tab and Status also say when their part isn't installed.
+
+At the next power-on the boot hook installs the uploaded parts and deletes the program files of the parts left out. Settings (`usb_mode.txt`, `fan_curve.txt`), logs and crash reports stay. It also runs a USB mode only as far as its parts are installed (`usb_mode_run` in the status says what runs).
+
 ## What it writes
 
 | Action | Files | Takes effect |
 |---|---|---|
-| Patch | 10 payload files as `/usrdata/fpv/mods_new_*`, then the manifest `mods_staged.lst` (name + size of each), then `fpv_gnd_run.sh` (stock + boot hook), optionally the USB mode setting `mods_set_usb_mode.txt` and the fan setting `mods_set_fan_curve.txt` | Next power-on: the hook creates `/usrdata/fpv/mods/`. If the manifest is complete and every size matches, it moves `mods_new_*` into the folder; otherwise it discards them and keeps the installed version. Then it moves settings in and sets exec bits |
+| Patch | The files of the parts you select (all 10 by default) as `/usrdata/fpv/mods_new_*`, then the manifest `mods_staged.lst` (name + size of each), then `fpv_gnd_run.sh` (stock + boot hook) | Next power-on: the hook creates `/usrdata/fpv/mods/`. If the manifest is complete and every size matches, it moves `mods_new_*` into the folder and deletes the program files of parts the manifest doesn't list; otherwise it discards the upload and keeps the installed version. Then it moves settings in and sets exec bits |
 | Restore | `mods_stock_gnd_run.sh` (stock copy), `fpv_gnd_run.sh` (one-time cleanup + stock) | Next power-on: the cleanup deletes the folder `mods/` and any `mods_*` uploads, then moves the stock copy over itself. From then on the VRX is stock |
 | USB mode | `/usrdata/fpv/mods_set_usb_mode.txt` (internal flash) | Next power-on: moved to `mods/usb_mode.txt` and read. Restore deletes it with the folder |
 | Fan | `/usrdata/fpv/mods_set_fan_curve.txt` (internal flash): the curve, or `off` | Next power-on: moved to `mods/fan_curve.txt`; the hook starts the fan controller if the file is there and not `off`. Restore deletes it with the folder |

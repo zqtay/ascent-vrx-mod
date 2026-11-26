@@ -23,6 +23,7 @@ The first file is `status`, with `key=value` lines:
 - from the boot hook's `/tmp/mods/state`: boot number, USB mode setting and the mode running this boot, safeguard state, `LD_PRELOAD`;
 - `version` (5 since the split), `from` (`statusd`, or `remoted` for `/api/status`) and `uptime`;
 - from the fan controller's `/tmp/mods/fan`: `fan_temp_c`, `fan_pct`, `fan_mode` ([fan.md](fan.md#status-and-logs));
+- `installed`: the mod's program files in `/usrdata/fpv/mods/`, each as `<name>:<size>:<crc32 hex>`, comma-separated (the app compares them with its own copies and shows which parts are installed and up to date); and `pending`: the file names of an upload waiting for the next power-on (from its complete manifest `/usrdata/fpv/mods_staged.lst`), only while there is one;
 - process IDs of `ar_ldy_gnd`, `statusd`, `rtspd`, `remoted`, `uvc_stream`, `dhcpd`, `telnetd` and `ar_fpv_upgrade`;
 - RTSP: `rtsp_server` (`rtspd` while port 554 listens, else `none`), `rtsp_port`, listening and client count (from `/proc/net/tcp`);
 - whether the webcam is in the USB gadget;

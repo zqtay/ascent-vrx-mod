@@ -117,6 +117,58 @@ static void port_state(int port, int *listening, int *clients)
     fclose(f);
 }
 
+/* ---- installed parts ---- */
+
+/* The mod's program files, as the app installs them. Keep in step with the hook's list (removal of
+ * unticked parts) and webapp/scripts/gen-payload.mjs. */
+static const char *const parts[] = {"statusd", "rtspd", "remoted", "vo_tap.so", "dhcpd", "crashd",
+                                    "fan_ctl.sh", "uvc_stream", "uvc_gadget.sh", "uvc_start.sh"};
+
+/* Appends "installed=<name>:<size>:<crc32>,..." for each part in the mod's folder, so the app can
+ * tell which parts are there and whether each matches its own copy; and "pending=<name>,..."
+ * while an upload waits in /usrdata/fpv for the next power-on (from its manifest, once complete). */
+static void installed(buf_t *b)
+{
+    char path[256];
+    BUF_PUTS(b, "installed=");
+    int first = 1;
+    for (size_t i = 0; i < sizeof(parts) / sizeof(parts[0]); i++) {
+        snprintf(path, sizeof(path), "%s/%s", cfg.mod_dir, parts[i]);
+        buf_t d = {0};
+        long size = read_tail(path, 1 << 20, &d);
+        if (size >= 0 && (size_t)size == d.n) {
+            buf_printf(b, "%s%s:%ld:%08x", first ? "" : ",", parts[i], size, crc32_update(0, d.p ? d.p : "", d.n));
+            first = 0;
+        }
+        buf_free(&d);
+    }
+    BUF_PUTS(b, "\n");
+
+    /* the manifest sits next to the mod's folder: /usrdata/fpv/mods_staged.lst */
+    snprintf(path, sizeof(path), "%s", cfg.mod_dir);
+    char *slash = strrchr(path, '/');
+    if (!slash) return;
+    snprintf(slash + 1, sizeof(path) - (size_t)(slash + 1 - path), "mods_staged.lst");
+    buf_t m = {0};
+    if (read_tail(path, 4096, &m) > 0 && m.p && strstr(m.p, "\nend\n")) {
+        BUF_PUTS(b, "pending=");
+        first = 1;
+        for (char *l = m.p; *l;) {
+            char *nl = strchr(l, '\n');
+            if (!nl) break;
+            size_t n = strcspn(l, " \n");
+            if (n == 3 && !strncmp(l, "end", 3)) break;
+            if (n) {
+                buf_printf(b, "%s%.*s", first ? "" : ",", (int)n, l);
+                first = 0;
+            }
+            l = nl + 1;
+        }
+        BUF_PUTS(b, "\n");
+    }
+    buf_free(&m);
+}
+
 /* ---- CPU use ----
  *
  * The load average misleads on the VRX: Artosyn's NPU threads and fusion_server wait inside
@@ -200,6 +252,7 @@ void status_build(buf_t *b)
     snprintf(path, sizeof(path), "%s/fan", cfg.ram_dir);
     read_tail(path, 512, b);
     if (b->n && b->p[b->n - 1] != '\n') BUF_PUTS(b, "\n");
+    installed(b);
 
     int now[NPROC];
     scan_procs(now);

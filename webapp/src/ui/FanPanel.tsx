@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { DEFAULT_FAN_CURVE, fanCurveError, fanStep, parseFanCurve, type FanPoint, type FanSetting, type WriteStep } from "../core/recipes";
+import { installedFiles } from "../core/components";
 import { FanCards, FanCurveEditor, type FanChoice } from "./FanCurveEditor";
 import { PlanList } from "./PlanList";
 
@@ -39,6 +40,7 @@ export function FanPanel({ current, installed, canWrite, blocked, onRun, onHow }
   }, [installed]);
 
   const setting = fanSettingOf(choice, curve);
+  const notInstalled = installedFiles(current)?.has("fan_ctl.sh") === false;
   const nowC = current?.fan_temp_c && current.fan_temp_c !== "?" ? Number(current.fan_temp_c) : undefined;
 
   return (
@@ -47,7 +49,12 @@ export function FanPanel({ current, installed, canWrite, blocked, onRun, onHow }
         The stock firmware runs the VRX's fan at full speed all the time. The mod's fan controller can set it from the chip temperature instead. Needs a
         patched VRX; applies at the next power-on.
       </p>
-      {onVrx !== undefined && (
+      {notInstalled && (
+        <p className="notice">
+          The fan controller isn't installed on this VRX, so a setting saved here does nothing. Patch with <b>Fan controller</b> ticked first.
+        </p>
+      )}
+      {onVrx !== undefined && !notInstalled && (
         <p className="small">
           On the VRX now:{" "}
           <b>
@@ -81,7 +88,7 @@ export function FanPanel({ current, installed, canWrite, blocked, onRun, onHow }
       <div>
         <button
           className="primary"
-          disabled={!canWrite || !setting}
+          disabled={!canWrite || !setting || notInstalled}
           onClick={() => setting && onRun(setting.on ? "Fan: temperature curve" : "Fan: off", [fanStep(setting)], "Power-cycle the VRX to apply.")}
         >
           Save fan setting

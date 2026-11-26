@@ -1,5 +1,6 @@
-import { useState } from "react";
-import { usbModeStep, usbModeTitle, type UsbMode, type WriteStep } from "../core/recipes";
+import { useEffect, useState } from "react";
+import { USB_MODES, usbModesFor, usbModeStep, usbModeTitle, type UsbMode, type WriteStep } from "../core/recipes";
+import { installedComponents, installedFiles } from "../core/components";
 import { PlanList } from "./PlanList";
 import { ModeCards } from "./ModeCards";
 
@@ -15,8 +16,25 @@ interface Props {
 }
 
 export function UsbModePanel({ current, canWrite, blocked, onRun, onHow }: Props) {
-  const [mode, setMode] = useState<UsbMode>("both");
+  const files = installedFiles(current);
+  // what the installed parts support; all modes while unknown (not read yet, or an older version)
+  const modes = files ? usbModesFor(installedComponents(files)) : USB_MODES;
+  const [mode, setMode] = useState<UsbMode>(modes[0]?.mode ?? "off");
+  useEffect(() => {
+    if (modes.length && !modes.some((m) => m.mode === mode)) setMode(modes[0].mode);
+  }, [modes.map((m) => m.mode).join()]);
   const title = usbModeTitle;
+
+  if (!modes.length)
+    return (
+      <div className="stack">
+        <p className="muted">What a patched VRX outputs over USB.</p>
+        <p className="notice">
+          This VRX has no video parts installed, so USB works as stock and there's no USB mode to choose. To add them, Patch with <b>Video capture</b>{" "}
+          and the webcam, RTSP or Live tab ticked.
+        </p>
+      </div>
+    );
 
   return (
     <div className="stack">
@@ -25,11 +43,11 @@ export function UsbModePanel({ current, canWrite, blocked, onRun, onHow }: Props
         <p className="small">
           On the VRX now: <b>{title(current.usb_mode)}</b>
           {current.usb_mode_run && current.usb_mode_run !== current.usb_mode && (
-            <span className="bad"> (running as {title(current.usb_mode_run)}: webcam disabled after a crash, see Status)</span>
+            <span className="bad"> (running as {title(current.usb_mode_run)}: see Status)</span>
           )}
         </p>
       )}
-      <ModeCards name="usbmode" value={mode} onChange={setMode} />
+      <ModeCards name="usbmode" value={mode} onChange={setMode} modes={modes} />
       <PlanList steps={[usbModeStep(mode)]} onHow={onHow} />
       <div>
         <button

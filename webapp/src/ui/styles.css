@@ -554,6 +554,34 @@ summary:focus-visible {
   color: var(--muted);
   font-size: 13px;
 }
+.part .mode-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.part-tick {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  border: 1.5px solid var(--border);
+  border-radius: 4px;
+  font-size: 13px;
+  line-height: 1;
+  color: var(--accent-text);
+}
+.part.selected .part-tick {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.part.locked {
+  cursor: default;
+}
+.part.locked .part-tick {
+  opacity: 0.55;
+}
 
 .fan-editor {
   display: flex;
