@@ -139,7 +139,7 @@ flowchart TD
 
 - USB device mode with RNDIS (network) + ACM serial; details, controller limits and the UVC driver's quirks: [usb-gadget.md](usb-gadget.md).
 - `usb0`: IP `192.168.3.102/24`, MAC `00:23:44:88:90:03`, IPv6 disabled, no DHCP server (the PC needs a static IP, e.g. `192.168.3.10`).
-- GPIO 9 = USB ID (1 = device), GPIO 10 = USB mux (0 = external debug port, 1 = AR8032).
+- GPIO 9 = USB ID (1 = device), GPIO 10 = USB mux (0 = external debug port, 1 = the AR8030 radio; `run.sh` calls it `ar8032`, see [radio.md](radio.md#ar8030-or-ar8032)).
 - Listening ports: 22 (SSH), 8060, plus 2765, 2767, 5809, 6835, 50000 (internal services, not investigated).
 
 ## Remote access
@@ -153,15 +153,15 @@ flowchart TD
 
 BusyBox has `telnetd`, `uudecode`, `wget`, `tftp` and `od`, but no `base64`, `nc` or `httpd`. `/etc/profile` sets `PATH=/bin:/sbin:/usr/bin:/usr/sbin:/local/bin/:/local/usr/bin/:/local/usr/sbin:/usrdata/bin:.`. How the mod gets a shell: [../mods/remoted.md](../mods/remoted.md) (today, `remoted`'s terminal) and [../mods/manual-install.md](../mods/manual-install.md#telnet-shell) (first, over telnet).
 
-## Useful GPIOs (from `/usrdata/run.sh`)
+## Useful GPIOs (from `/usrdata/run.sh` unless noted)
 
 | GPIO | Function |
 |---|---|
 | 2 | Pair button (1 = released, 0 = pressed) |
-| 3 | AR8032 reset |
+| 3 | AR8030 radio reset (`run.sh`: `ar8032_rst`, see [radio.md](radio.md#ar8030-or-ar8032)) |
 | 4, 5, 6 | Hardware ID bits |
 | 9 | USB ID (0 host, 1 device) |
-| 10 | USB switch (0 debug, 1 AR8032) |
+| 10 | USB switch (0 debug, 1 the AR8030 radio) |
 | 14 | SD1 write-protect / SDIO1 power enable |
 | 41 | RF enable |
 | 42 | Wi-Fi power enable |
@@ -169,29 +169,7 @@ BusyBox has `telnetd`, `uudecode`, `wget`, `tftp` and `od`, but no `base64`, `nc
 | 104 | 3V3 Wi-Fi enable |
 | 105, 106 | LCD up/down, LCD L/R + LT9611 INT |
 | 107 | LT9611 reset / LCD standby |
-| 108 | Buzzer/beep (used by the upgrader) |
-| PWM 0 | Startup beep; PWM 5 = LCD backlight (50 kHz) |
+| 108, 109 | Not set by `run.sh` and not exported in normal use. The updater's LED timer drives 108 as an LED (`leds_on`/`leds_off`, 0 = on) during an upload or upgrade, but that timer doesn't run on this VRX. Not the buzzer ([pwm.md](pwm.md#the-led-timer-gpio-108)) |
 
-## PWM outputs (`/sys/class/pwm/pwmchip0`, 8 channels)
-
-Read on the VRX on 2026-11-25 (boot 5, USB mode `rtsp`, about 6 min after power-on):
-
-| Channel | Period | Duty | What it drives | Set by |
-|---|---|---|---|---|
-| `pwm0` | 1 ms (1 kHz) | 0 | Buzzer: `run.sh` pulses it at 10 % for 5 ms at boot (a click); `GlassesUI` has `beep_pwm_ctrl` | `run.sh`, `GlassesUI` |
-| `pwm1` | 40 µs (25 kHz, the usual 4-wire fan frequency) | 40,000 ns = 100 % | **The fan.** Confirmed by ear: at duty 20,000 (50 %) it slows down audibly | `GlassesUI` (`platform_pwm_ctrl_fan`), apparently once at start: a changed value stayed for the 10 s of the test, and 100 % stayed unchanged for the next minute |
-| `pwm5` | 20 µs (50 kHz) | 9,000 ns = 45 % | LCD backlight (`run.sh`: `LCD_A, LCD_K`, 95 % at boot) | `run.sh`, then `GlassesUI` (brightness) |
-
-**Why 100 %: it's hard-coded in `GlassesUI`** (firmware 18.21.10, stripped binary; addresses from its disassembly):
-
-| Function | What it does |
-|---|---|
-| `platform_pwm_ctrl_fan(channel, period, percent)` (`0x489b88`) | Sets a PWM output through `/sys/class/pwm/pwmchip0/pwm<channel>` |
-| `fan_set(percent)` (`0x486ec0`) | Returns −1 above 100; otherwise calls it with channel 1 and period 40,000 ns. Any speed from 0 to 100 % would work |
-| `fan_full()` (`0x418100`) | The only caller of `fan_set`: `if (fan_level != 100) { fan_set(100); fan_level = 100; }`. A global remembers the value, so it writes once |
-| `0x433f78` | The only caller of `fan_full()`: apparently the routine that processes the radio link's status (strings `set_disconnect, bb_connected …`, `tssi`, `txgain`, `freq_ofst`) |
-
-There's no temperature reading on this path and no value other than 100. The mod's fan controller sets the speed from the temperature instead ([../mods/fan.md](../mods/fan.md)). Because `fan_level` stays 100, `GlassesUI` doesn't write the fan again, so a value written from outside lasts until the next power-on.
-
-The fan's speed is `echo <0..40000> > /sys/class/pwm/pwmchip0/pwm1/duty_cycle`. It's a RAM setting, so it's back to `GlassesUI`'s value at the next power-on. The SoC temperature during the test was steady at about 58–59 (`/etc/temp_ar9301.sh 1` gives 590,000 and 584,680; `run.sh` waits at boot while it's 1,120,000 or more, so the unit is probably 1/10,000 °C). Running with less airflow wasn't tried for longer than 10 s.
+The buzzer, the fan and the LCD backlight are PWM outputs, not GPIOs: [pwm.md](pwm.md).
 

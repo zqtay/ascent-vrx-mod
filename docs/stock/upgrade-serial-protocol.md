@@ -34,7 +34,7 @@ Official names are from the `AR_COMMAND` enum in Caddx PC Tool.
 |---|---|---|---|---|
 | `0x3c` | `AR_COMMAND_FIND_DEVICE` | Device info | none | Reply contains firmware version, model, image name, serial, HW string, `OK` |
 | `0x03` | `AR_COMMAND_REBOOT` | Enter clean/upgrade mode | — | Writes `/factory/sirius-clean-system-flag` and **reboots**. ⚠️ Don't use |
-| `0x72` | `AR_COMMAND_REMOTE_UPGRADE` | Start upload session | none | Resets the session, including the byte counter. May start a beep timer (GPIO 108). **Must precede every upload** |
+| `0x72` | `AR_COMMAND_REMOTE_UPGRADE` | Start upload session | none | Resets the session, including the byte counter. Also starts the updater's beep: a short chirp every ~1.7 s until power-off ([pwm.md](pwm.md#the-beep-timer-and-the-chirping-after-every-upload)). **Must precede every upload** |
 | `0x73` | `AR_CMD_SENDFILE_START` | Open file for writing | 0x148 bytes | `fopen(path, "wb+")`, see below |
 | `0x74` | `AR_CMD_SENDFILE_DATA` | File data chunk | raw bytes | `fwrite` + `fflush`; reply has `+4 cursize, +8 imgsize, +0xc status, +0x10 "OK"` |
 | `0x75` | `AR_CMD_SENDFILE_END` | End of file / start upgrade | — | ⚠️ Starts flashing after a firmware upload. Never sent |
@@ -90,6 +90,7 @@ That is how the mod gets onto the VRX: its files are uploaded to `/usrdata` inst
    - **Web Serial:** `port.open()` defaults to `bufferSize: 255`, which makes Chrome/Edge split a 512-byte chunk into several OS writes. That caused `0x74` failures from the web app on 2026-11-24 ("device reports 7680, expected 8192"). The web app opens the port with `bufferSize: 4096`.
    - **Recovery:** a chunk reported with the counter unchanged was not written and can be resent after a short pause (about 1 s), once the leftover bytes have drained. Anything ambiguous (no reply) is recovered by restarting the file: `0x72`, then `0x73`, which truncates the file. The web app does both. `otra_client.py` stops with an error instead.
 9. **Every upload leaves its file open in the updater until power-off.** `0x73` calls `fopen` without closing the previous file, and the session reset at `0x435ff4` (`0x72`) only `memset`s the session struct, which includes the `FILE*` at `0x4fa978+0x10`. The only `fclose` is on the `0x75` path, which is never sent. Each uploaded file therefore costs the updater one file descriptor until the next power-off: a Patch by the mod's web app costs 8 or 9, and a status read 1. That is far below the usual limit of 1024 per process, but don't poll the status in a loop.
+10. **Every upload session (`0x72`) leaves the VRX chirping until power-off.** It sets the updater's state to "upload started", and its beep timer then sounds the buzzer for 50 ms about every 1.7 s. Nothing resets it. Details, and the ways considered to silence it: [pwm.md](pwm.md#the-beep-timer-and-the-chirping-after-every-upload).
 
 ## Reading back
 

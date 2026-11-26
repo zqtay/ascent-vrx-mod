@@ -17,7 +17,7 @@ Frame = 0x24-byte header + payload, all little endian:
 
 Commands used here:
   0x3c  device info (len 0)                       -> JSON-ish info reply
-  0x72  start upload session (len 0)              -> resets byte counter; may beep
+  0x72  start upload session (len 0)              -> resets byte counter; starts the updater's chirp (docs/stock/pwm.md)
   0x73  open file: payload 0x148 bytes             -> fopen(path, "wb+") with NO path restriction
         +0x00 [0x32] unused here, +0x40 u32 size, +0x44 u32 0, +0x48 char path[256]
   0x74  file data chunk (payload = bytes)          -> fwrite + fflush

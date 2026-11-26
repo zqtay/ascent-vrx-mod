@@ -30,6 +30,7 @@ The docs are in two folders:
 |---|---|
 | [firmware-image-format.md](stock/firmware-image-format.md) | Layout of the `.img` update file, the compression, the partition table, and how to extract it |
 | [system-architecture.md](stock/system-architecture.md) | Hardware, boot chain, filesystems, startup sequence, processes, video pipeline, USB/network, remote access, GPIOs |
+| [pwm.md](stock/pwm.md) | The PWM outputs: the buzzer (who beeps, and the updater's chirping after every upload), the fan (hard-coded 100 %), the LCD backlight |
 | [upgrade-serial-protocol.md](stock/upgrade-serial-protocol.md) | The updater's protocol on the USB serial port (COM port), its pitfalls, and the unrestricted file write it allows |
 | [rtsp-server.md](stock/rtsp-server.md) | The dormant RTSP server inside `ar_ldy_gnd`: call chain, stream, behaviour and risks |
 | [video-encoder.md](stock/video-encoder.md) | Display and encoder API: channels, what works and what doesn't, attribute layout |

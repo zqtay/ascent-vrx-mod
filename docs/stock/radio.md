@@ -33,6 +33,20 @@ The VRX checked reports `rfboard=16` (type 1), so it uses `bb_demo_gnd_3v3.img`.
 
 `/usrdata/fpv/start_8030.sh`, which nothing calls, would load the firmware over **USB** instead: it waits for USB ID `4152:8030` and runs a loader. So the chip can also boot over USB.
 
+### AR8030 or AR8032?
+
+Two stock scripts call the chip **AR8032**: `run.sh` and `/etc/init.d/start_clean_system_fpv_upgrade.sh` have the comments `#gpioA_3, ar8032_rst` and `#gpioA_10, usb switch,0->dbg, 1->ar8032`. `ar_ldy_gnd` has one log text, `wait 8032 load end!!`. Everything that actually works with the chip says **8030**:
+
+| Source | What it says |
+|---|---|
+| The chip, read on the VRX (2026-11-26) | SDIO vendor `0x4152` ("AR"), device `0x8031`: the ID it has once its firmware runs (`0x8030` in its boot ROM) |
+| `artosyn_sdio.ko` | Accepts `sdio:…v4152d8030` and `…d8031`; built from `misc_ar8030/sample_sdio` |
+| `bb_demo_gnd_*.img` | `psram_upgrade_8030_img`, `8030 enter sleep mode` |
+| `ar_ldy_gnd` | Built against `pre_build_lib_ar8030` and `ar8030sw`; sources `app/ar8030/*.c` |
+| Boot files | `boot_ar8030/`, `loop_boot_ar8030_sdio.sh`, `start_8030.sh` (USB ID `4152:8030`) |
+
+So GPIO 3 (reset) and GPIO 10 (the USB switch, [system-architecture.md](system-architecture.md#useful-gpios-from-usrdatarunsh-unless-noted)) go to this same chip. These docs call it AR8030. "AR8032" may be a variant's name in the 8030 family, or a leftover from another board's script. Only the marking on the chip would settle it ([open-questions.md](open-questions.md)).
+
 ## The radio daemon (`daemon_sdio`, TCP port 50000)
 
 `fpv_gnd_run.sh` starts `daemon_sdio -i 1`. It owns `/dev/artosyn_sdio`, and other programs reach the radio through it over TCP.
