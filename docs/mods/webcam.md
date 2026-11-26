@@ -13,7 +13,7 @@ flowchart LR
         tap -->|"same call first"| goggles["display → goggles"]
         tap -->|"every 2nd frame (≈30 fps), timeout 0,<br/>only while someone watches"| enc["hardware H.264 encoder<br/>channel 12, 6 Mbit/s, GOP 30"]
     end
-    enc --> ring[("ring buffer /dev/shm/vo_tap_h264<br/>8 slots, keyframe flags")]
+    enc --> ring[("ring buffer /tmp/mods/vo_tap_h264<br/>8 slots, keyframe flags")]
     subgraph readers["separate processes"]
         uvc["uvc_stream"]
         rtspd["rtspd"]

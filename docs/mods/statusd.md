@@ -8,12 +8,12 @@ It's the daemon the app needs to see the mod at all: without it, the VRX looks u
 
 None of the Caddx updater's commands returns file contents ([upgrade-serial-protocol.md](../stock/upgrade-serial-protocol.md)). `statusd` answers anyway, over the same serial port; the updater itself is not modified or restarted.
 
-1. The host uploads `/tmp/mods_req` (RAM) with the normal `0x72`/`0x73`/`0x74` sequence. The content is `mods-req 1 <hex nonce>\n<status|dump>\nend\n`.
-2. `statusd` notices the file through inotify. Without inotify it checks every 200 ms, and it also looks once a second as a safety net. Once the file is complete, it waits 300 ms (so the updater's `0x74` reply goes out first) and deletes the request.
+1. The host uploads `/tmp/mods/req/status` (RAM) with the normal `0x72`/`0x73`/`0x74` sequence. The content is `mods-req 1 <hex nonce>\n<status|dump>\nend\n`.
+2. `statusd` creates the folder `/tmp/mods/req` when it starts and watches it; nothing else goes in it, so only requests wake it. It notices the file through inotify. Without inotify it checks every 200 ms, and it also looks once a second as a safety net. Once the file is complete, it waits 300 ms (so the updater's `0x74` reply goes out first) and deletes the request.
 3. It writes the answer straight to `/dev/ttyGS0`. The format is ASCII only, so tty output processing can't change it: `\r\nVMRSP1 <nonce> <length> <crc32 hex>\r\n`, then the payload in base64 with a CRLF every 76 characters, then `\r\nVMEND <nonce>\r\n`. The host sends nothing until the reply has arrived, so the updater stays idle meanwhile.
 4. The payload is described [below](#the-payload).
 
-A VRX without `statusd` never answers; the web app gives up after 4 s and reports that the mod isn't installed. Each request is one upload, so it leaves one file handle open in the updater until power-off (pitfall 9 in [upgrade-serial-protocol.md](../stock/upgrade-serial-protocol.md#pitfalls-all-handled-by-otra_clientpy)). The app reads only on Connect and Refresh.
+A VRX without `statusd` has no folder `/tmp/mods/req`: the updater can't create the request and doesn't answer the open (`0x73`, pitfall 5 in [upgrade-serial-protocol.md](../stock/upgrade-serial-protocol.md#pitfalls-all-handled-by-otra_clientpy)). The web app waits 2 s for that answer, tries only once, and reports that the mod isn't installed. This is also what a VRX patched before version 6 looks like (its `statusd` reads `/tmp/mods_req`): patch again. If the folder exists but nothing answers (`statusd` stopped), the app gives up after 4 s. Each request is one upload, so it leaves one file handle open in the updater until power-off (pitfall 9 in [upgrade-serial-protocol.md](../stock/upgrade-serial-protocol.md#pitfalls-all-handled-by-otra_clientpy)). The app reads only on Connect and Refresh.
 
 ## The payload
 
@@ -21,7 +21,7 @@ A VRX without `statusd` never answers; the web app gives up after 4 s and report
 
 The first file is `status`, with `key=value` lines:
 - from the boot hook's `/tmp/mods/state`: boot number, USB mode setting and the mode running this boot, safeguard state, `LD_PRELOAD`;
-- `version` (5 since the split), `from` (`statusd`, or `remoted` for `/api/status`) and `uptime`;
+- `version` (5 since the split, 6 since everything in RAM moved under `/tmp/mods`), `from` (`statusd`, or `remoted` for `/api/status`) and `uptime`;
 - from the fan controller's `/tmp/mods/fan`: `fan_temp_c`, `fan_pct`, `fan_mode` ([fan.md](fan.md#status-and-logs));
 - `installed`: the mod's program files in `/usrdata/fpv/mods/`, each as `<name>:<size>:<crc32 hex>`, comma-separated (the app compares them with its own copies and shows which parts are installed and up to date); and `pending`: the file names of an upload waiting for the next power-on (from its complete manifest `/usrdata/fpv/mods_staged.lst`), only while there is one;
 - process IDs of `ar_ldy_gnd`, `statusd`, `rtspd`, `remoted`, `uvc_stream`, `dhcpd`, `telnetd` and `ar_fpv_upgrade`;

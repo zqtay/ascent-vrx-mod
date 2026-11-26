@@ -38,7 +38,7 @@ HOST = os.environ.get("VRX_HOST", "192.168.3.102:8080")
 CACHE = os.path.join(tempfile.gettempdir(), "mods_http_token.txt")
 
 
-REQ_PATH = b"/tmp/mods_req"  # statusd's serial request file (RAM)
+REQ_PATH = b"/tmp/mods/req/status"  # statusd's serial request file (RAM; statusd creates the folder)
 
 
 class Refused(Exception):
@@ -48,7 +48,7 @@ class Refused(Exception):
 # ---- token over the serial port (statusd's request file, uploaded with the updater) ----
 
 def serial_status():
-    """Uploads /tmp/mods_req with the updater (0x72/0x73/0x74) and reads statusd's reply."""
+    """Uploads /tmp/mods/req/status with the updater (0x72/0x73/0x74) and reads statusd's reply."""
     import serial  # pyserial
     import serial.tools.list_ports
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -76,7 +76,12 @@ def serial_status():
         open_p[0x48:0x48 + len(REQ_PATH)] = REQ_PATH
         time.sleep(0.05)
         otra.send(port, otra.build(0x73, bytes(open_p), seq=seq + 1))
-        if b"OK" not in otra.read_frame(port)["payload"]:
+        try:
+            opened = otra.read_frame(port, timeout=2.0)
+        except TimeoutError:  # the updater doesn't answer when it can't create the file
+            sys.exit("no statusd on the VRX: its request folder /tmp/mods/req doesn't exist "
+                     "(not installed, still booting, or patched with an older web app: patch again)")
+        if b"OK" not in opened["payload"]:
             sys.exit("updater refused to open the request file")
         time.sleep(0.02)
         otra.send(port, otra.build(0x74, req, seq=seq + 2))

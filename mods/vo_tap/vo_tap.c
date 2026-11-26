@@ -21,7 +21,7 @@
  *   - taps every displayed frame by wrapping AR_MPI_VO_SendFrame (display unchanged),
  *   - hands ~30 fps of them (timeout 0, never blocking the display thread) to a dedicated
  *     hardware H.264 encoder channel (channel 12; DVR/RTSP use channel 0),
- *   - publishes the encoded access units in the shared-memory ring /dev/shm/vo_tap_h264.
+ *   - publishes the encoded access units in the shared ring buffer /tmp/mods/vo_tap_h264 (RAM).
  * Idle (no encoding) when nobody is watching.
  *
  * Build: python mods/vo_tap/build.py
@@ -184,7 +184,7 @@ static struct vo_tap_ring *shm;
 static int shm_fd = -1;
 static int ring_reserved; /* the ring's 4 MB of RAM are reserved (reserve_ring) */
 
-/* The ring lives in /dev/shm (RAM). The kernel gives a mapped file RAM only when a page is first
+/* The ring lives in /tmp/mods (RAM). The kernel gives a mapped file RAM only when a page is first
  * written; if that fails (RAM filesystem full, memory short) the writer gets SIGBUS, which would
  * kill ar_ldy_gnd. So memory is reserved with posix_fallocate first, which reports a shortage as
  * an error instead: here for the header page, in reserve_ring for the rest. */
@@ -285,9 +285,8 @@ static void *worker(void *arg)
     /* the thread's name: a crash report of the mod's crash collector (crashd) shows it */
     prctl(PR_SET_NAME, "vo_tap", 0, 0, 0);
     sleep(10); /* let ar_ldy_gnd finish its own MPI / video initialisation */
-    /* the web-app install's log folder (created by the boot hook), else a file of our own in /tmp */
+    /* the mod's RAM folder, created by the boot hook before ar_ldy_gnd starts (no folder: no log) */
     logf_ = fopen("/tmp/mods/vo_tap.log", "a");
-    if (!logf_) logf_ = fopen("/tmp/mods_vo_tap.log", "a");
     lg("vo_tap (frame tap) starting");
     if (resolve() < 0 || open_shm() < 0) { lg("init failed, giving up"); return NULL; }
 

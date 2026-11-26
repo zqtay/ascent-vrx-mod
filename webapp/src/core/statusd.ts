@@ -1,18 +1,22 @@
 // Status and logs from a patched VRX, through the mod's status daemon (mods/statusd).
 //
 // The Caddx updater on the serial port can only write files, so the app uploads a request to
-// /tmp/mods_req (RAM) with it. statusd sees the file, deletes it and writes the answer
+// /tmp/mods/req/status (RAM) with it. statusd sees the file, deletes it and writes the answer
 // straight to the same serial port, framed as ASCII:
 //   "VMRSP1 <nonce> <payload bytes> <crc32 hex>" <base64 payload with line breaks> "VMEND <nonce>"
-// Nothing is written to flash. A VRX without statusd (stock) never answers.
+// Nothing is written to flash. The folder /tmp/mods/req exists only while statusd runs (it
+// creates it), so on a VRX without statusd (stock, still booting, or a mod older than version 6)
+// the updater can't open the request and doesn't answer the open: that is "no statusd".
 
 import { crc32, fromBase64, textToBytes } from "./bytes";
-import type { OtraClient, Transport } from "./otra";
+import { OpenError, type OtraClient, type Transport } from "./otra";
 import { STATUSD_REQUEST, TAP_FAULT_FILE, UVC_FAULT_FILE } from "./recipes";
 
 export type StatusdCommand = "status" | "dump";
 
 export class NoStatusdError extends Error {}
+
+const NO_STATUSD_MSG = "No status from the VRX: it isn't patched with this version, or it's still booting.";
 
 export interface StatusdFile {
   name: string;
@@ -133,7 +137,13 @@ const latin1 = (d: Uint8Array) => {
  */
 export async function queryStatusd(client: OtraClient, t: Transport, cmd: StatusdCommand, timeoutMs = 4000): Promise<StatusdReply> {
   const nonce = Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(16).padStart(2, "0")).join("");
-  await client.putFile(STATUSD_REQUEST, statusdRequestFile(nonce, cmd), undefined, { quiet: true });
+  try {
+    // one quick try: the open is answered within milliseconds when the folder exists
+    await client.putFile(STATUSD_REQUEST, statusdRequestFile(nonce, cmd), undefined, { quiet: true, tries: 1, openTimeoutMs: 2000 });
+  } catch (e) {
+    if (e instanceof OpenError) throw new NoStatusdError(NO_STATUSD_MSG);
+    throw e;
+  }
   // statusd checks every 200 ms and waits 300 ms before answering; a dump takes longer to send
   const deadline = Date.now() + timeoutMs;
   let rx = "";
@@ -155,5 +165,5 @@ export async function queryStatusd(client: OtraClient, t: Transport, cmd: Status
   }
   throw started
     ? new Error("The VRX's status reply was cut off. Try again.")
-    : new NoStatusdError("No status from the VRX: it isn't patched with this version, or it's still booting.");
+    : new NoStatusdError(NO_STATUSD_MSG);
 }

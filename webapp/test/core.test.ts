@@ -63,6 +63,8 @@ class FakeVrx implements Transport {
    */
   faults = new Map<number, "reject" | "written" | "dropped">();
   rejectAll = false;
+  /** folders that don't exist: the updater can't open a file in them and sends no reply to the open (0x73) */
+  missingFolders = new Set<string>();
   /** simulated statusd: answers a complete request in STATUSD_REQUEST with this payload (null: no statusd) */
   statusd: ((cmd: string) => Uint8Array) | null = null;
   private dataCalls = 0;
@@ -98,6 +100,7 @@ class FakeVrx implements Transport {
       const pv = new DataView(p.buffer, p.byteOffset);
       this.cur.size = pv.getUint32(0x40, true);
       this.cur.path = Buffer.from(p.subarray(0x48)).toString("latin1").replace(/\0.*$/s, "");
+      if (this.missingFolders.has(this.cur.path.slice(0, this.cur.path.lastIndexOf("/")))) return; // fopen fails: no reply
       this.cur.data = []; // fopen(path, "wb+") truncates
       this.files.set(this.cur.path, new Uint8Array(0));
       this.reply(cmd, seq, new Uint8Array([...Buffer.from("OK\0")]));
@@ -258,6 +261,29 @@ await test("queryStatusd reports a VRX without statusd", async () => {
   }
   assert(err instanceof NoStatusdError, `got ${err}`);
   assert(vrx.files.has(STATUSD_REQUEST), "request not written to RAM");
+});
+await test("queryStatusd: no request folder (stock VRX, or statusd not started yet) means no statusd, after one try", async () => {
+  const vrx = new FakeVrx();
+  vrx.missingFolders.add("/tmp/mods/req");
+  const c = new OtraClient(vrx);
+  let err: unknown = null;
+  try {
+    await queryStatusd(c, vrx, "status", 150);
+  } catch (e) {
+    err = e;
+  }
+  assert(err instanceof NoStatusdError, `got ${err}`);
+  assert(vrx.seqs.length === 2 && !vrx.files.has(STATUSD_REQUEST), `one try only (0x72 + 0x73), sent ${vrx.seqs.length} commands`);
+  // the updater still works afterwards
+  await c.putFile("/tmp/x", new Uint8Array([1]));
+  assert(vrx.files.get("/tmp/x")?.length === 1, "later upload");
+});
+await test("status request, frame ring and webcam files are in the mod's RAM folder", () => {
+  assert(STATUSD_REQUEST.startsWith("/tmp/mods/"), STATUSD_REQUEST);
+  const sc = text(fromBase64(PAYLOAD_FILES.find((f) => f.name === "uvc_start.sh")!.b64));
+  assert(sc.includes("$VL/vo_tap_h264") && !sc.includes("/dev/shm"), "uvc_start.sh waits for the ring in $VL");
+  const g = text(fromBase64(PAYLOAD_FILES.find((f) => f.name === "uvc_gadget.sh")!.b64));
+  assert(g.includes("/tmp/mods/gadget_class.orig") && !g.includes("/tmp/gadget_class"), "uvc_gadget.sh keeps its file in /tmp/mods");
 });
 
 console.log("network (Live tab)");
@@ -609,14 +635,14 @@ if (stock) {
     for (const [rc, flagged] of [[139, true], [1, true], [143, false]] as const) {
       const { dir, u } = prep(`uvc${rc}`, {}, { "uvc_gadget.sh": "echo gadget on\n" });
       mkdirSync(join(dir, "ram"), { recursive: true });
-      writeFileSync(join(dir, "ring"), "");
+      writeFileSync(join(dir, "ram", "vo_tap_h264"), "");
       writeFileSync(join(dir, "ram", "state"), "boot=5\n");
       // a stale report of an earlier run must not be used; on a crash (139) the streamer writes a new one
       writeFileSync(join(dir, "ram", "crash_uvc_stream.txt"), "pc=stale+0x1\n");
       const report =
         rc === 139 ? `printf 'pc=uvc_stream+0x1234\\n--- crash report (AArch64) ---\\nsignal 11\\n--- end of crash report ---\\n' >${u}/ram/crash_uvc_stream.txt\n` : "";
       writeFileSync(join(dir, "mods", "uvc_stream"), `#!/bin/sh\necho "uvc_stream: connect"\n${report}exit ${rc}\n`, { mode: 0o755 });
-      const sc = script.replace("VD=/usrdata/fpv/mods", `VD=${u}/mods`).replace("VL=/tmp/mods", `VL=${u}/ram`).replaceAll("/dev/shm/vo_tap_h264", `${u}/ring`);
+      const sc = script.replace("VD=/usrdata/fpv/mods", `VD=${u}/mods`).replace("VL=/tmp/mods", `VL=${u}/ram`);
       writeFileSync(join(dir, "start.sh"), sc);
       sh(`sh ${u}/start.sh`, tmp);
       const log = readFileSync(join(dir, "ram", "uvc.log"), "latin1");

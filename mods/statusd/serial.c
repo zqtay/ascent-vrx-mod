@@ -5,8 +5,11 @@
  * it has no command that returns file contents. So the web app (or tools/device/vrx_http.py) asks
  * for the status like this, and the updater itself is never modified or restarted:
  *
- *   1. it uploads the request file /tmp/mods_req with the updater's normal upload commands
- *      (0x72, 0x73, 0x74). Content: "mods-req 1 <hex nonce>\n<status|dump>\nend\n";
+ *   1. it uploads the request file /tmp/mods/req/status with the updater's normal upload
+ *      commands (0x72, 0x73, 0x74). Content: "mods-req 1 <hex nonce>\n<status|dump>\nend\n".
+ *      statusd creates the folder /tmp/mods/req at start, and nothing else goes in it. So the
+ *      folder watch below wakes statusd only for requests, and on a VRX without statusd the
+ *      updater can't open the file and doesn't answer: the app takes that as "no statusd";
  *   2. statusd notices the file (inotify), waits 300 ms so the updater's own reply to the
  *      last upload chunk goes out first, and deletes the request;
  *   3. it writes the answer straight to the same serial port:
@@ -46,6 +49,7 @@ int serial_watch_init(void)
     snprintf(req_name, sizeof(req_name), "%s", s + 1);
     if (s == dir) s[1] = 0; /* file in "/": keep the slash */
     else *s = 0;
+    if (mkdir(dir, 0755) < 0 && errno != EEXIST) log_msg("cannot create %s: %s", dir, strerror(errno));
     int fd = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
     if (fd < 0) return -1;
     if (inotify_add_watch(fd, dir, IN_CREATE | IN_MODIFY | IN_CLOSE_WRITE | IN_MOVED_TO) < 0) {

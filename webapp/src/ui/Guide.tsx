@@ -298,7 +298,7 @@ export function Guide({ tab, onTab, onBack, focus }: { tab: GuideTab; onTab: (t:
               <h3>Status and logs</h3>
               <p>
                 The updater can't send files back, so the mod includes a small status daemon (<code>mods/statusd</code>). The app uploads a short
-                request to <code>/tmp/mods_req</code> (RAM). statusd sees it, deletes it, and writes the answer straight to the same serial port: the
+                request to <code>/tmp/mods/req/status</code> (RAM). statusd sees it, deletes it, and writes the answer straight to the same serial port: the
                 live state, the logs, and remoted's access key. The Caddx updater itself is not changed. A VRX without statusd never
                 answers, and the app then reports that the mod isn't installed.
               </p>

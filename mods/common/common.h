@@ -27,9 +27,11 @@
 
 #include "../vo_tap/vo_tap_ring.h" /* layout of the H.264 ring buffer written by vo_tap.so */
 
-#define MODS_VERSION "5" /* reported in the status ("version="), by /api/hello and in RTSP replies.
+#define MODS_VERSION "6" /* reported in the status ("version="), by /api/hello and in RTSP replies.
                             3: RTSP. 4: folders /usrdata/fpv/mods and /tmp/mods.
-                            5: the agent split into statusd, rtspd and remoted */
+                            5: the agent split into statusd, rtspd and remoted.
+                            6: everything in RAM under /tmp/mods: request /tmp/mods/req/status,
+                               frame ring /tmp/mods/vo_tap_h264 */
 
 /* ---- config.c: settings and process set-up --------------------------------------------- */
 
@@ -42,9 +44,9 @@ extern const char *prog_name;
 struct mods_config {
     const char *mod_dir; /* the mod's files in flash           /usrdata/fpv/mods [MODS_DIR]     */
     const char *ram_dir; /* RAM folder: logs, state, token, locks /tmp/mods       [MODS_RAM_DIR] */
-    const char *req; /* serial request file (uploaded by app)   /tmp/mods_req     [MODS_REQ]     */
+    const char *req; /* serial request file (uploaded by app)   /tmp/mods/req/status [MODS_REQ]  */
     const char *tty; /* serial port the Caddx updater uses      /dev/ttyGS0       [MODS_TTY]     */
-    const char *shm; /* H.264 ring buffer of the frame tap      /dev/shm/vo_tap_h264 [MODS_SHM]  */
+    const char *shm; /* H.264 ring buffer of the frame tap      /tmp/mods/vo_tap_h264 [MODS_SHM] */
     int http_port;   /* remoted's port, 0 = off                 8080   [MODS_HTTP_PORT] */
     int rtsp_port;   /* rtspd's port, 0 = off                   554    [MODS_RTSP_PORT] */
 };

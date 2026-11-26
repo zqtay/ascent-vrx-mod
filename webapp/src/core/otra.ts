@@ -35,6 +35,18 @@ const FILE_TRIES = 3;
 /** A failure after which restarting the file is safe. */
 class RetryableError extends Error {}
 
+/** The VRX didn't answer the open (0x73): the updater sends no reply when it can't create the file, e.g. because its folder doesn't exist. */
+export class OpenError extends RetryableError {}
+
+export interface PutFileOptions {
+  /** don't log the write */
+  quiet?: boolean;
+  /** tries for the whole file (default 3); with 1 the original error is thrown */
+  tries?: number;
+  /** how long to wait for the reply to the open (default 5000 ms) */
+  openTimeoutMs?: number;
+}
+
 export interface Reply { cmd: number; seq: number; crcOk: boolean; payload: Uint8Array }
 
 export function buildFrame(cmd: number, payload: Uint8Array = new Uint8Array(0), seq = 0, ident = 0): Uint8Array {
@@ -132,28 +144,29 @@ export class OtraClient {
    * A chunk the VRX reports as not written is resent; any other upload error restarts the file,
    * which is safe because opening it again truncates it.
    */
-  async putFile(path: string, data: Uint8Array, onProgress?: (done: number, total: number) => void, opts: { quiet?: boolean } = {}): Promise<void> {
+  async putFile(path: string, data: Uint8Array, onProgress?: (done: number, total: number) => void, opts: PutFileOptions = {}): Promise<void> {
     const p = new TextEncoder().encode(path);
     if (!path.startsWith("/") || p.length >= 256) throw new Error(`bad remote path ${path}`);
     if (data.length === 0) throw new Error("refusing to write an empty file");
 
+    const tries = opts.tries ?? FILE_TRIES;
     for (let attempt = 1; ; attempt++) {
       try {
-        await this.putFileOnce(path, p, data, onProgress);
+        await this.putFileOnce(path, p, data, onProgress, opts.openTimeoutMs);
         if (!opts.quiet) this.log(`wrote ${path} (${data.length} bytes, confirmed by the VRX)`);
         return;
       } catch (e) {
         const msg = (e as Error).message;
-        if (!(e instanceof RetryableError)) throw e;
-        if (attempt >= FILE_TRIES) throw new Error(`Write of ${path} failed after ${FILE_TRIES} tries: ${msg}`);
-        this.log(`${path}: ${msg} Restarting this file (try ${attempt + 1} of ${FILE_TRIES}).`);
+        if (!(e instanceof RetryableError) || tries === 1) throw e;
+        if (attempt >= tries) throw new Error(`Write of ${path} failed after ${tries} tries: ${msg}`);
+        this.log(`${path}: ${msg} Restarting this file (try ${attempt + 1} of ${tries}).`);
         onProgress?.(0, data.length);
         await sleep(this.retryDelayMs * 2);
       }
     }
   }
 
-  private async putFileOnce(path: string, p: Uint8Array, data: Uint8Array, onProgress?: (done: number, total: number) => void) {
+  private async putFileOnce(path: string, p: Uint8Array, data: Uint8Array, onProgress?: (done: number, total: number) => void, openTimeoutMs?: number) {
     // 0x72 resets the session and the byte counter; without it the next file is silently truncated
     let s: Reply;
     try {
@@ -169,9 +182,9 @@ export class OtraClient {
     open.set(p, 0x48);
     let o: Reply;
     try {
-      o = await this.request(CMD_OPEN, open);
+      o = await this.request(CMD_OPEN, open, openTimeoutMs);
     } catch {
-      throw new RetryableError(`The VRX could not open ${path} for writing (no reply). Does the folder exist?`);
+      throw new OpenError(`The VRX could not open ${path} for writing (no reply). Does the folder exist?`);
     }
     if (!hasOK(o.payload)) throw new Error(`The VRX refused to open ${path}.`);
 

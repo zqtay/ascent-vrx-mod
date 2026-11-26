@@ -13,7 +13,7 @@ It's the daemon the web app needs to see the mod at all: without it, the app rep
 
 ```
 statusd: one process, never does slow work
-├─ waits (poll) for: an inotify event on /tmp/mods_req, the 1 s tick
+├─ waits (poll) for: an inotify event in /tmp/mods/req (the request folder it creates), the 1 s tick
 ├─ serial status:   answers a complete request file on /dev/ttyGS0 (well under 1 s)
 └─ housekeeping:    process watch and CPU sample every 1 s, log trimming every 10 s
 ```

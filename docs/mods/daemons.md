@@ -37,7 +37,7 @@ The earlier measurements were taken on the agent, before the split, and are list
 From a shell on the VRX, second copies can run from RAM without touching the installed ones, with their own log folder and ports. For example `remoted` on port 8081:
 
 ```
-MODS_RAM_DIR=/tmp/mods_test/vl MODS_HTTP_PORT=8081 setsid /tmp/mods_test/remoted </dev/null >/dev/null 2>&1 &
+MODS_RAM_DIR=/tmp/mods/test/vl MODS_HTTP_PORT=8081 setsid /tmp/mods/test/remoted </dev/null >/dev/null 2>&1 &
 ```
 
 The same settings apply to all three; each reads only the ones it uses:
@@ -46,10 +46,10 @@ The same settings apply to all three; each reads only the ones it uses:
 |---|---|---|
 | `MODS_RAM_DIR` | `/tmp/mods` | all: logs, locks, the token, the boot hook's state |
 | `MODS_DIR` | `/usrdata/fpv/mods` | `statusd`, `remoted` (status): settings, flags, crash reports |
-| `MODS_REQ`, `MODS_TTY` | `/tmp/mods_req`, `/dev/ttyGS0` | `statusd` |
+| `MODS_REQ`, `MODS_TTY` | `/tmp/mods/req/status`, `/dev/ttyGS0` | `statusd` |
 | `MODS_HTTP_PORT` | 8080 (`0`: `remoted` exits at once) | `remoted`, and the status's `http_*` lines |
 | `MODS_RTSP_PORT` | 554 (`0`: `rtspd` exits at once) | `rtspd`, and the status's `rtsp_*` lines |
-| `MODS_SHM` | `/dev/shm/vo_tap_h264` | `rtspd`, `remoted` |
+| `MODS_SHM` | `/tmp/mods/vo_tap_h264` | `rtspd`, `remoted` |
 
 Only one copy of each daemon runs per log folder (`<name>.lock`). A second `statusd` must get its own `MODS_REQ`, or two would answer the same request.
 

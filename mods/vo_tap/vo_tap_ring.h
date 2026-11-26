@@ -6,7 +6,7 @@
 #define VO_TAP_RING_H
 #include <stdint.h>
 
-#define VO_TAP_RING_PATH  "/dev/shm/vo_tap_h264"
+#define VO_TAP_RING_PATH  "/tmp/mods/vo_tap_h264"
 #define VO_TAP_RING_MAGIC 0x34363248u /* "H264" */
 #define VO_TAP_SLOTS     8
 #define VO_TAP_SLOT_MAX  (512 * 1024)

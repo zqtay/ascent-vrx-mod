@@ -1,5 +1,5 @@
 /*
- * ring.c - reading the frame tap's H.264 ring buffer (/dev/shm/vo_tap_h264).
+ * ring.c - reading the frame tap's H.264 ring buffer (/tmp/mods/vo_tap_h264).
  *
  * The producer is the H.264 library preloaded into ar_ldy_gnd (vo_tap.so, source
  * mods/vo_tap/vo_tap.c). It encodes the display picture on hardware encoder channel 12 and

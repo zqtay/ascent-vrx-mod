@@ -8,7 +8,7 @@ G=/sys/kernel/config/usb_gadget/g1
 U=$G/functions/uvc.usb0
 UDC_NAME=$(ls /sys/class/udc | head -1)
 
-[ -f /tmp/gadget_class.orig ] || echo "$(cat $G/bDeviceClass) $(cat $G/bDeviceSubClass) $(cat $G/bDeviceProtocol)" > /tmp/gadget_class.orig
+[ -f /tmp/mods/gadget_class.orig ] || echo "$(cat $G/bDeviceClass) $(cat $G/bDeviceSubClass) $(cat $G/bDeviceProtocol)" > /tmp/mods/gadget_class.orig
 sleep 1
 echo "" > $G/UDC
 rm -f $G/configs/b.1/f1 $G/configs/b.1/f2 $G/configs/b.1/f3
@@ -55,7 +55,7 @@ if ! echo "$UDC_NAME" > $G/UDC; then
     echo "bind with UVC failed, restoring rndis+acm"
     echo "" > $G/UDC
     rm -f $G/configs/b.1/f3
-    set -- $(cat /tmp/gadget_class.orig)
+    set -- $(cat /tmp/mods/gadget_class.orig)
     echo $1 > $G/bDeviceClass; echo $2 > $G/bDeviceSubClass; echo $3 > $G/bDeviceProtocol
     echo "$UDC_NAME" > $G/UDC
 fi

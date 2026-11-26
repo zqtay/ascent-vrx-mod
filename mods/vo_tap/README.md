@@ -16,8 +16,8 @@ Nothing is changed on disk: `ar_ldy_gnd` and `libmpi_vo.so` stay stock, and with
 
 | File | What it is |
 |---|---|
-| [`vo_tap.c`](vo_tap.c) → `vo_tap.so` | The library described above. Logs to `/tmp/mods/vo_tap.log` (`/tmp/mods_vo_tap.log` if that folder is missing) |
-| [`vo_tap_ring.h`](vo_tap_ring.h) | Layout of the ring buffer `/dev/shm/vo_tap_h264` (8 slots, sequence numbers, keyframe flags, reader heartbeat). Also used by `../uvc/uvc_stream.c` and `../common/ring.c` (`rtspd`, `remoted`) |
+| [`vo_tap.c`](vo_tap.c) → `vo_tap.so` | The library described above. Logs to `/tmp/mods/vo_tap.log` |
+| [`vo_tap_ring.h`](vo_tap_ring.h) | Layout of the ring buffer `/tmp/mods/vo_tap_h264` (8 slots, sequence numbers, keyframe flags, reader heartbeat). Also used by `../uvc/uvc_stream.c` and `../common/ring.c` (`rtspd`, `remoted`) |
 | [`build.py`](build.py) | Builds `vo_tap.so`: `python mods/vo_tap/build.py` (needs `pip install ziglang`) |
 
 Readers of the ring: `uvc_stream` (webcam), `rtspd` (RTSP), `remoted` (`/api/video`; `python tools/device/vrx_http.py video out.h264` saves it on the PC), and the legacy debug tool [`h264dump`](../../tools/legacy/h264dump/h264dump.c). They never remove frames, so any number can read; the encoder runs only while at least one of them sends a heartbeat.

@@ -18,7 +18,7 @@ It needs the USB network link (RNDIS driver on Windows, see [tooling.md](../tool
 
 | Request | What it does |
 |---|---|
-| `GET /api/hello` | `{"name":"mods_remoted","version":"5"}`, no key: shows that the server is there |
+| `GET /api/hello` | `{"name":"mods_remoted","version":"6"}`, no key: shows that the server is there |
 | `GET /api/status`, `GET /api/dump` | The same payload as `statusd`'s serial reply ([statusd.md](statusd.md#the-payload)): status, or status plus all logs. Built by `remoted` itself (`from=remoted`), so without CPU use |
 | `GET /api/file?path=/abs` | File contents. Regular files only (`/proc` files work) |
 | `PUT /api/file?path=/abs[&mode=755]` | Writes the body to `<path>.mods_part`, `fsync`, renames it over `<path>`. Atomic: a running program or library can be replaced safely. Keeps the old file's mode unless `mode=` is given. Reply `{"size":N,"crc32":"…"}`. Max 64 MB |

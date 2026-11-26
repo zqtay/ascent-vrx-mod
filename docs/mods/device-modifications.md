@@ -78,17 +78,20 @@ No other Caddx file is written, by Patch or by Restore.
 | `/usrdata/fpv/mods/vo_tap_fault.txt` | Only after a crash of `ar_ldy_gnd` while the frame tap was loaded | Frame-tap safeguard flag: `disabled` plus the signal, where it happened, uptime, address and a crash report ([crash-reports.md](crash-reports.md)), written by the crash collector `crashd`. While it says `disabled`, the hook runs as USB mode Off (no preload; the video app as stock). The web app's **Re-enable video output** uploads `mods_set_vo_tap_fault.txt` with `cleared`; the hook moves it in and then deletes it. An install deletes it too ([frame-tap.md](frame-tap.md#crash-safeguard)) |
 
 **RAM only** (gone at every power-off):
-- `/tmp/mods/`:
+- `/tmp/mods/`, everything the mod keeps in RAM:
   - `state` (what the hook decided this boot);
   - `token` (`remoted`'s access token, new at every boot, mode 600);
   - `statusd.lock`, `rtspd.lock`, `remoted.lock`;
-  - the logs `boot.log`, `statusd.log`, `rtspd.log`, `remoted.log`, `uvc.log`, `vo_tap.log`, `dhcpd.log`, `crashd.log` and `fan.log`. `statusd` cuts each one back to its newest 48 KB once it passes 96 KB.
-- The status request `/tmp/mods_req` (deleted by `statusd`).
-- `/tmp/mods/crash_<program>.txt`: a copy of the latest crash report of each of the mod's programs (`uvc_start.sh` copies the streamer's into `uvc_fault.txt`).
-- `/tmp/mods/fan` (the fan controller's temperature, speed and mode) and `/tmp/mods/fan.log`.
+  - the logs `boot.log`, `statusd.log`, `rtspd.log`, `remoted.log`, `uvc.log`, `vo_tap.log`, `dhcpd.log`, `crashd.log` and `fan.log`. `statusd` cuts each one back to its newest 48 KB once it passes 96 KB;
+  - `fan`: the fan controller's temperature, speed and mode, rewritten every 3 s;
+  - `crash_<program>.txt`: a copy of the latest crash report of each of the mod's programs (`uvc_start.sh` copies the streamer's into `uvc_fault.txt`);
+  - `req/status`: a status request from the app, in the folder `req/` that `statusd` creates (deleted by `statusd` when it answers);
+  - `vo_tap_h264`: the frame tap's ring buffer, about 4 MB;
+  - `gadget_class.orig`: the USB device class the webcam script saves before adding the webcam.
+
+  Since version 6 the mod writes nothing else in `/tmp`, and nothing in `/dev/shm`.
 - The fan's duty cycle (`/sys/class/pwm/pwmchip0/pwm1/duty_cycle`), set by the fan controller: a kernel setting, back to the stock firmware's 100 % at the next power-on without the mod.
-- The frame ring buffer `/dev/shm/vo_tap_h264`.
-- The USB gadget changes made by the webcam script, and `/tmp/gadget_class.orig` (the USB device class it saves before adding the webcam).
+- The USB gadget changes made by the webcam script.
 
 ## Restore, USB mode, Status
 
@@ -96,7 +99,7 @@ No other Caddx file is written, by Patch or by Restore.
 |---|---|---|
 | Restore | `mods_stock_gnd_run.sh` (stock copy), `fpv_gnd_run.sh` (one-time cleanup + stock) | The cleanup deletes the folder `mods/` and any `mods_*` uploads left in `/usrdata/fpv` (from an interrupted Patch), then moves the stock copy over `fpv_gnd_run.sh`. Afterwards the script is stock and no extra files remain |
 | USB mode | `/usrdata/fpv/mods_set_usb_mode.txt` only | The hook moves it to `mods/usb_mode.txt` and reads it |
-| Status | `/tmp/mods_req` (RAM) only | Nothing: `statusd` answers right away |
+| Status | `/tmp/mods/req/status` (RAM) only | Nothing: `statusd` answers right away |
 | Re-enable webcam | `/usrdata/fpv/mods_set_uvc_fault.txt` (`cleared`) | The hook moves it over the flag, deletes it and starts the webcam again |
 | Re-enable video output | `/usrdata/fpv/mods_set_vo_tap_fault.txt` (`cleared`) | The hook moves it over the frame-tap flag, deletes it and loads the frame tap again |
 | Live tab | Nothing (talks to `remoted` over the network; the terminal can of course change anything as root) | – |

@@ -43,7 +43,7 @@ export const MANIFEST = `${FPV}/mods_staged.lst`;
 /** RAM folder of the mod's logs (gone at power-off). */
 export const RAM_LOGS = "/tmp/mods";
 /** Request file for statusd (RAM; statusd deletes it). */
-export const STATUSD_REQUEST = "/tmp/mods_req";
+export const STATUSD_REQUEST = "/tmp/mods/req/status";
 /** The VRX on its USB network link (fixed by the stock firmware). */
 export const VRX_IP = "192.168.3.102";
 export const SUPPORTED_VERSION = "18.21.10";

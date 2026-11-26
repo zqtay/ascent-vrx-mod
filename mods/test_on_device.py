@@ -1,6 +1,6 @@
 """Checks every function of the mod's running daemons on the VRX (statusd, remoted, rtspd), from the PC.
 
-Usage:  python mods/test_on_device.py [--dir /tmp/mods_test/t]
+Usage:  python mods/test_on_device.py [--dir /tmp/mods/test]
 
 Needs the USB serial port (for the token) and the USB network link. Uses tools/device/vrx_http.py.
 Writes only inside --dir (RAM by default) and deletes it at the end. The video check is
@@ -16,7 +16,7 @@ import zlib
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools", "device"))
 import vrx_http as v  # noqa: E402
 
-DIR = sys.argv[sys.argv.index("--dir") + 1] if "--dir" in sys.argv else "/tmp/mods_test/t"
+DIR = sys.argv[sys.argv.index("--dir") + 1] if "--dir" in sys.argv else "/tmp/mods/test"
 results = []
 
 
@@ -60,7 +60,7 @@ def test_status():
     check("token over serial", len(tok) == 32, "%.1f s" % (time.time() - t0))
     p = v.parse_payload(v.request("GET", "/api/status")[1])
     st = v.kv(p["status"])
-    check("status payload", st.get("version") == "5" and st.get("http_token") == tok, "version=%s" % st.get("version"))
+    check("status payload", st.get("version") == "6" and st.get("http_token") == tok, "version=%s" % st.get("version"))
     p = v.parse_payload(v.request("GET", "/api/dump")[1])
     check("dump has the daemons' logs", all(p.get(n) for n in ("statusd.log", "remoted.log")))
 

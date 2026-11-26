@@ -14,7 +14,7 @@
 struct mods_config cfg = {
     .mod_dir = "/usrdata/fpv/mods",
     .ram_dir = "/tmp/mods",
-    .req = "/tmp/mods_req",
+    .req = "/tmp/mods/req/status",
     .tty = "/dev/ttyGS0",
     .shm = VO_TAP_RING_PATH,
     .http_port = 8080,

@@ -66,7 +66,7 @@ At the next power-on the boot hook installs the uploaded parts and deletes the p
 | Restore | `mods_stock_gnd_run.sh` (stock copy), `fpv_gnd_run.sh` (one-time cleanup + stock) | Next power-on: the cleanup deletes the folder `mods/` and any `mods_*` uploads, then moves the stock copy over itself. From then on the VRX is stock |
 | USB mode | `/usrdata/fpv/mods_set_usb_mode.txt` (internal flash) | Next power-on: moved to `mods/usb_mode.txt` and read. Restore deletes it with the folder |
 | Fan | `/usrdata/fpv/mods_set_fan_curve.txt` (internal flash): the curve, or `off` | Next power-on: moved to `mods/fan_curve.txt`; the hook starts the fan controller if the file is there and not `off`. Restore deletes it with the folder |
-| Status | `/tmp/mods_req` (RAM): a request that `statusd` deletes when it answers over the serial port | Right away. Nothing in flash |
+| Status | `/tmp/mods/req/status` (RAM): a request that `statusd` deletes when it answers over the serial port | Right away. Nothing in flash |
 | Re-enable webcam | `/usrdata/fpv/mods_set_uvc_fault.txt` with `cleared` (only shown after a webcam crash) | Next power-on: the hook moves it over the flag, deletes it and starts the webcam again |
 | Re-enable video output | `/usrdata/fpv/mods_set_vo_tap_fault.txt` with `cleared` (only shown after a crash of the video app) | Next power-on: the hook moves it over the flag, deletes it and loads the frame tap again |
 | Live | Nothing: video and terminal over the USB network, with the access key from the status | – |

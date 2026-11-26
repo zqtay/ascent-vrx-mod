@@ -18,7 +18,7 @@
   - reading, writing (atomic) and deleting files;
   - running commands;
   - a WebSocket terminal (pty);
-  - WebSocket H.264 video from the webcam encoder's frame buffer (`/dev/shm/vo_tap_h264`), decoded in the page with WebCodecs.
+  - WebSocket H.264 video from the webcam encoder's frame buffer (`/tmp/mods/vo_tap_h264`), decoded in the page with WebCodecs.
 - **Replaces telnet.** Patch drops the telnet option and then modifies only `fpv_gnd_run.sh`. `tools/device/vrx_http.py` replaces `vrx_sh.py` (now in `tools/legacy/`, with `enable_telnet.py` for emergency access).
 - **RTSP moves into the agent (decided later the same day).** The agent serves RTSP at the same address from the webcam encoder's ring, so Caddx's RTSP server and `vrxmod_rtsp.so` are no longer needed. Nothing new runs inside the video app, and the DVR doesn't pause. ✅ Built and tested on the device ([rtspd.md](rtspd.md)).
 - **Stays on serial** (no driver needed): Patch, Restore, USB mode, status, the staged install, `vrxmod_dhcpd`, the webcam, the crash safeguard and the logs.
@@ -59,7 +59,7 @@
 - **Long-duration test** (> 30 min) with DVR + webcam: temperature trend, free memory (~31 MB while recording, `kswapd` active), goggle smoothness. Limited by the air unit overheating on the bench: needs cooling (a fan) first.
 - ✅ The MJPEG test-pattern path is removed (2026-11-25): the webcam offers H.264 only, as it already did without the `offer_mjpeg` flag.
 - ✅ The mod's VRX code has its own top-level folder [`mods/`](../../mods/README.md) (agent, vo_tap, uvc, dhcpd), separate from the PC tools in `tools/`. The frame tap is `mods/vo_tap/vo_tap.c` → `vo_tap.so` (was `tools/uvc/vrx_jpeg.c`, then `h264.so`; renamed after the call it hooks); the manual install's webcam files moved to `tools/legacy/uvc/` (2026-11-25).
-- ✅ The names on the VRX follow it (2026-11-25): folder `/usrdata/fpv/mods/` (was `vrxmod/`), uploads `mods_new_*` / `mods_set_*` / `mods_staged.lst`, RAM folder `/tmp/mods`, status request `/tmp/mods_req`, build outputs `mods_*`, agent version 4. The hook migrates a `vrxmod/` install at its first boot. **Needs a Patch and an on-device check** (migration from the current install, Status, Live, webcam, RTSP).
+- ✅ The names on the VRX follow it (2026-11-25): folder `/usrdata/fpv/mods/` (was `vrxmod/`), uploads `mods_new_*` / `mods_set_*` / `mods_staged.lst`, RAM folder `/tmp/mods`, status request `/tmp/mods_req` (since version 6 `/tmp/mods/req/status`), build outputs `mods_*`, agent version 4. The hook migrates a `vrxmod/` install at its first boot. **Needs a Patch and an on-device check** (migration from the current install, Status, Live, webcam, RTSP).
 - Optional: ship `uvc_stream` stripped (14 KB instead of 51 KB per Patch).
 - ✅ Frame-tap hardening (2026-11-25): larger buffers for the encoder calls, the ring's memory reserved with `posix_fallocate` (no `SIGBUS` when RAM is short), and a crash safeguard: after a crash of `ar_ldy_gnd` with the frame tap loaded, the next boots run without it until re-enabled ([frame-tap.md](frame-tap.md#crash-safeguard)). Tested on the VRX with `crashd` (2026-11-25, [record](../../tools/crash/records/2026-11-25_3_ar_ldy_gnd_frame_tap.txt)).
 - ✅ The boot hook and Restore handle only the current layout (2026-11-25): the migration of earlier development installs (`vrxmod/`, `vrxmod_*`, `h264.so`, the manual install) was removed before publishing; the hook text moved to [`mods/hook/`](../../mods/hook/README.md).

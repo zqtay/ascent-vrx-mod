@@ -11,7 +11,7 @@ Code shared by the mod's three daemons, [`statusd`](../statusd/README.md), [`rts
 | `log.c` | Each daemon's log `/tmp/mods/<name>.log`; trimming of all RAM logs (called by `statusd`) | all |
 | `status.c` | What the status reports, the status/dump payload, the process watch, the CPU samples | `statusd`, `remoted` (`/api/status`) |
 | `net.c` | One listening socket, the client filter (USB link and the VRX only), one child process per connection, and the server loop | `rtspd`, `remoted` |
-| `ring.c` | Reading the frame tap's H.264 ring buffer `/dev/shm/vo_tap_h264` | `rtspd`, `remoted` |
+| `ring.c` | Reading the frame tap's H.264 ring buffer `/tmp/mods/vo_tap_h264` | `rtspd`, `remoted` |
 | `../vo_tap/vo_tap_ring.h` | Layout of the ring buffer, written by `vo_tap.so` ([README](../vo_tap/README.md)) | `ring.c` |
 
 Conventions:
