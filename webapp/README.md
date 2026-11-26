@@ -93,7 +93,7 @@ npm run dev              # dev server (http://localhost:5173, Web Serial works o
 
 | Path | Purpose |
 |---|---|
-| `src/core/otra.ts` | Updater protocol client (port of `tools/otra_client.py`) |
+| `src/core/otra.ts` | Updater protocol client (port of `tools/device/otra_client.py`) |
 | `src/core/webserial.ts` | Web Serial transport |
 | `src/core/lzo.ts`, `firmware.ts`, `stock.ts` | Reading and verifying the stock scripts from the `.img` |
 | `src/core/recipes.ts` | Assembles the boot hook and the restore cleanup from `mods/hook/*.sh` into `fpv_gnd_run.sh`; write plans, USB mode setting, crash safeguard |

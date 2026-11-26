@@ -60,7 +60,7 @@ The open-source [ar8030-go-client](https://github.com/crosstyan/ar8030-go-client
 
 ### Reading the status (tested on the VRX, 2026-11-26)
 
-[`tools/vrx_radio.py`](../../tools/vrx_radio.py) talks to the daemon from the PC over the USB network (`192.168.3.102:50000`). It sends only read-only requests:
+[`tools/device/vrx_radio.py`](../../tools/device/vrx_radio.py) talks to the daemon from the PC over the USB network (`192.168.3.102:50000`). It sends only read-only requests:
 
 | Request | ID | Message ID | Payload | Reply |
 |---|---|---|---|---|
@@ -142,7 +142,7 @@ Nothing in the firmware, its command line, `bb_ioctl`, the SDIO driver or `daemo
 
 Both are about other products with the same Artosyn chips. Neither covers Caddx, and neither has a way to capture raw radio samples.
 
-- **[ar8030-go-client](https://github.com/crosstyan/ar8030-go-client):** a Go client for the radio daemon. The protocol used by `tools/vrx_radio.py` comes from it.
+- **[ar8030-go-client](https://github.com/crosstyan/ar8030-go-client):** a Go client for the radio daemon. The protocol used by `tools/device/vrx_radio.py` comes from it.
 - **[MissingLynk](https://github.com/Missing-Lynk/MissingLynk):** open firmware for Artosyn "ArtLynk" FPV devices (Proxima-9311 SoC and AR8030), built on BetaFPV VR04 goggles and P1 air units: mainline kernel, Alpine rootfs, its own link daemon. Its [ml-datasheets](https://github.com/Missing-Lynk/ml-datasheets) document much of what this page covers:
   - **The SDIO link:** framing between the SoC and the chip (`0xDD` and `0xCC` frames, `0xEE` acknowledgements), and the boot from the ROM loader (`4152:8030`, then `4152:8031`).
   - **Control requests:** `bb_ioctl` request codes with their payload lengths, for example `0x0100006b` link quality (8 bytes, mapping unconfirmed), `0x02000006` channel select, and `0x02000008` transmit power. Their notes warn that out-of-range values for RF settings have crashed the radio firmware.

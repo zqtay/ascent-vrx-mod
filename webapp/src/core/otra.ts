@@ -1,5 +1,5 @@
 // Client for the VRX updater protocol on the USB serial port (ar_fpv_upgrade, the same protocol
-// the official Caddx PC Tool uses). Port of tools/otra_client.py; see docs/stock/upgrade-serial-protocol.md.
+// the official Caddx PC Tool uses). Port of tools/device/otra_client.py; see docs/stock/upgrade-serial-protocol.md.
 //
 // Only these commands are ever sent:
 //   0x3c AR_COMMAND_FIND_DEVICE   device info

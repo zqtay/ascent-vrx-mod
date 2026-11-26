@@ -61,10 +61,10 @@ Every code address is also written as `<file>+0x<offset>`: the file it belongs t
 
 ## Reading a report on the PC
 
-[`tools/crash_symbolize.py`](../../tools/crash_symbolize.py) turns the `<file>+0x<offset>` addresses into function names and, for the mod's own builds, source files and lines:
+[`tools/crash/crash_symbolize.py`](../../tools/crash/crash_symbolize.py) turns the `<file>+0x<offset>` addresses into function names and, for the mod's own builds, source files and lines:
 
 ```
-python tools/crash_symbolize.py vo_tap_fault.txt
+python tools/crash/crash_symbolize.py vo_tap_fault.txt
 ```
 
 - **Where it looks for files:**
@@ -91,7 +91,7 @@ python tools/crash_symbolize.py vo_tap_fault.txt
 
 A crash re-raised from inside a program's own signal handler still shows the original crash location: the kernel delivers the re-raised signal after the handler returns.
 
-Installed by a Patch and tested on the VRX the same day. Each test's report, symbolized output and files are in [`tools/crash_tests/`](../../tools/crash_tests/README.md). [`tools/crash_test.py`](../../tools/crash_test.py) repeats these tests (`check`, `dhcpd`, `stock`, `vo_tap`, `uvc`, `all`) and writes the same records:
+Installed by a Patch and tested on the VRX the same day. Each test's report, symbolized output and files are in [`tools/crash/records/`](../../tools/crash/records/README.md). [`tools/crash/crash_test.py`](../../tools/crash/crash_test.py) repeats these tests (`check`, `dhcpd`, `stock`, `vo_tap`, `uvc`, `all`) and writes the same records:
 
 | Test | Result |
 |---|---|

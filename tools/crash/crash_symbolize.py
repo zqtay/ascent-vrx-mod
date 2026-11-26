@@ -6,9 +6,9 @@ the PC, converts the offset to an address with the file's program headers, and l
 symbol table and, for the mod's own builds, its debug information (function, source file, line).
 
 Usage:
-  python tools/crash_symbolize.py <report file>     e.g. a saved vo_tap_fault.txt or uvc_fault.txt
-  python tools/crash_symbolize.py -                  read the report from stdin (paste, then Ctrl-Z/Ctrl-D)
-  python tools/crash_symbolize.py --core <core>      a core dump (AArch64 Linux, e.g. the stock "core" files
+  python tools/crash/crash_symbolize.py <report file>     e.g. a saved vo_tap_fault.txt or uvc_fault.txt
+  python tools/crash/crash_symbolize.py -                  read the report from stdin (paste, then Ctrl-Z/Ctrl-D)
+  python tools/crash/crash_symbolize.py --core <core>      a core dump (AArch64 Linux, e.g. the stock "core" files
                                                       crashd writes for Caddx's programs): first turned into
                                                       a report like crashd's (signal, every thread's pc, the
                                                       crashed thread's registers, backtrace and stack), then
@@ -34,7 +34,7 @@ import sys
 
 from elftools.elf.elffile import ELFFile
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # tools/crash/ -> repo
 MOD_BUILDS = {
     "vo_tap.so": "mods/vo_tap/vo_tap.so.debug",
     "uvc_stream": "mods/uvc/uvc_stream.debug",
@@ -172,7 +172,7 @@ def core_report(path):
 
     tid, regs = threads[0]
     pc, lr, sp = regs[32], regs[30], regs[31]
-    out = ["--- crash report from a core dump (tools/crash_symbolize.py --core). <file>+0x<offset> = offset in that file ---"]
+    out = ["--- crash report from a core dump (tools/crash/crash_symbolize.py --core). <file>+0x<offset> = offset in that file ---"]
     if ps:
         out.append("process %s (pid %d), command line: %s" % (ps[1], ps[0], ps[2]))
     if si:

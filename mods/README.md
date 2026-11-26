@@ -33,7 +33,7 @@ Each program is built twice, by [`build_common.py`](build_common.py):
 | File | Debug information | Used for |
 |---|---|---|
 | `<name>` | No | Installed on the VRX (the web app bundles it) |
-| `<name>.debug` | Yes | Stays on the PC: [`tools/crash_symbolize.py`](../tools/crash_symbolize.py) reads it to turn the addresses in a crash report into function names and source lines |
+| `<name>.debug` | Yes | Stays on the PC: [`tools/crash/crash_symbolize.py`](../tools/crash/crash_symbolize.py) reads it to turn the addresses in a crash report into function names and source lines |
 
 Debug information isn't loaded when the program runs; leaving it out makes the installed programs about a third of the size (107 KB instead of 226 KB for the five). The build checks that both files hold the same code and data at the same places (only the ELF header differs), and fails if not: a crash report from the installed copy has to match the `.debug` file. Keep both from the same build: commit them together.
 

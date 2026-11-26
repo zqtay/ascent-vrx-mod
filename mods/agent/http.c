@@ -3,7 +3,7 @@
  * parameters, the token check, and routing to the endpoint handlers.
  *
  * Deliberately minimal: one request per connection, "Connection: close", no chunked
- * encoding, no keep-alive. That is all the web app and tools/vrx_http.py need, and it keeps
+ * encoding, no keep-alive. That is all the web app and tools/device/vrx_http.py need, and it keeps
  * the parser small. Requests come only from the USB network link (net.c).
  *
  * CORS: the web app is a file:// page, so the browser treats every request as cross-origin.

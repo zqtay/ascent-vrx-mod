@@ -2,7 +2,7 @@
 
 The VRX exposes a USB serial port (CDC-ACM, `/dev/ttyGS0`; on Windows a "USB Serial Device", e.g. COM7). It is **not a shell**. It's owned by `/tmp/ar_fpv_upgrade`, which speaks a binary command protocol. **This is the protocol the official Caddx PC Tool uses** (confirmed from its .NET metadata, see [below](#official-use-caddx-pc-tool)).
 
-Reverse engineered from `usr/bin/ar_fpv_upgrade` (stripped; the handler thread is at `0x438908`, `AR_FPV_UPGRADE_TtycomThreadCreat_V1`). Client: [`tools/otra_client.py`](../../tools/otra_client.py).
+Reverse engineered from `usr/bin/ar_fpv_upgrade` (stripped; the handler thread is at `0x438908`, `AR_FPV_UPGRADE_TtycomThreadCreat_V1`). Client: [`tools/device/otra_client.py`](../../tools/device/otra_client.py).
 
 ## Frame format
 
@@ -98,8 +98,8 @@ None of the commands returns file contents: `0x3c` returns fixed strings, and `0
 ## Usage
 
 ```
-python tools/otra_client.py COM7 info
-python tools/otra_client.py COM7 put <local_file> <absolute_path_on_vrx>
+python tools/device/otra_client.py COM7 info
+python tools/device/otra_client.py COM7 put <local_file> <absolute_path_on_vrx>
 ```
 `put` prints `done: N bytes in M chunk(s), device confirmed size` only if the device's byte counter matched after every chunk.
 

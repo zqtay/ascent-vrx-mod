@@ -19,7 +19,7 @@ The docs are in two folders:
 | Web app: Patch, Restore, USB mode, Status, Live | ✅ Tested on the VRX (2026-11-24/25), including Restore → Patch ([webapp/](../webapp/README.md)) |
 | Webcam crash safeguard | ✅ Tested on the VRX: after a streamer crash the next boot skips the webcam so serial and network stay reachable; Re-enable brings it back |
 | Frame-tap crash safeguard | ✅ Tested on the VRX: after a crash of the video app with the frame tap loaded, the next boots run it as stock; Re-enable brings the frame tap back ([frame-tap.md](mods/frame-tap.md#crash-safeguard)) |
-| Crash collector `crashd` | ✅ Installed and tested on the VRX: reports for the mod's programs, stock core files for the rest, the frame-tap flag ([crash-reports.md](mods/crash-reports.md), records in [tools/crash_tests/](../tools/crash_tests/README.md)) |
+| Crash collector `crashd` | ✅ Installed and tested on the VRX: reports for the mod's programs, stock core files for the rest, the frame-tap flag ([crash-reports.md](mods/crash-reports.md), records in [tools/crash/records/](../tools/crash/records/README.md)) |
 | Shell on the VRX | ✅ The agent's terminal (web app Live tab, `vrx_http.py term`), key-protected; telnet only as emergency access |
 | Phone via RTSP over RNDIS | ❌ The test phone has no RNDIS host support |
 | Load measurements | ✅ Worst case (DVR + webcam) about 48% CPU, display kept 60 fps; RTSP through the agent still to measure |
@@ -60,7 +60,7 @@ To modify a VRX, use the [web app](../webapp/README.md). It needs only Chrome or
 1. **Stream on the phone:** plug the VRX into the phone (USB-C/OTG) and open a USB camera app (e.g. "USB Camera" by Shenyao). The webcam starts automatically at boot.
 2. **PC network link (only for RTSP and the Live tab):** Windows shows the VRX's network adapter as "RNDIS" with no driver. Install it once: Device Manager → RNDIS → Update driver → Browse my computer → Let me pick → Network adapters → Microsoft → **Remote NDIS Compatible Device**. The mod's DHCP server then gives the PC an address (`192.168.3.20`–`.29`); otherwise set `192.168.3.10` / `255.255.255.0`.
 3. **Stream on the PC:** the web app's **Live** tab, or VLC: `rtsp://192.168.3.102/live.ch01` (set VLC's network caching to about 150 ms for less delay). The air unit must be powered and linked. Windows camera apps can't show the H.264 webcam.
-4. **Shell:** the web app's **Live** tab → **Open terminal**, or `python tools/vrx_http.py term`.
+4. **Shell:** the web app's **Live** tab → **Open terminal**, or `python tools/device/vrx_http.py term`.
 5. **USB output:** the web app's USB mode tab (Webcam + network video / Network video only / Off), then power-cycle. If the serial port or USB network keeps disappearing, choose *Off*.
 
 ## Safety summary

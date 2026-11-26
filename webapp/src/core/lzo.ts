@@ -1,5 +1,5 @@
 // LZO1X decompressor (raw stream, no header). Used for both the firmware image chunks and the
-// UBIFS data nodes. Port of tools/extract.py, with bounds checks.
+// UBIFS data nodes. Port of tools/firmware/extract.py, with bounds checks.
 
 export function lzo1xDecompress(src: Uint8Array, outLen: number): Uint8Array {
   const out = new Uint8Array(outLen);

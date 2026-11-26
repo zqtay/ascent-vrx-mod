@@ -27,7 +27,7 @@
  *
  * The report: the signal, the crashing thread, its registers (pc, lr, sp, x0-x30), a frame-pointer
  * backtrace, the code addresses found on its stack and the top of the stack. Every code address is
- * also given as <file>+0x<offset> (from /proc/<pid>/maps), which tools/crash_symbolize.py turns into
+ * also given as <file>+0x<offset> (from /proc/<pid>/maps), which tools/crash/crash_symbolize.py turns into
  * a function name and source line.
  *
  * Build: python mods/crashd/build.py
@@ -371,7 +371,7 @@ static const char *signame(int s)
 
 static void report_block(struct out *o, const struct crash *c)
 {
-    put(o, "--- crash report (AArch64). <file>+0x<offset> = offset in that file: tools/crash_symbolize.py ---\n");
+    put(o, "--- crash report (AArch64). <file>+0x<offset> = offset in that file: tools/crash/crash_symbolize.py ---\n");
     put(o, "signal %d (%s)", sig, signame(sig));
     if (c->have_sig) {
         if (c->sig_code <= 0) put(o, ", code %d (sent by process %d)\n", c->sig_code, c->sig_pid);

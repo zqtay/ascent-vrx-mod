@@ -33,24 +33,36 @@ Security habit: run Python on extracted firmware with `-I` (isolated mode), and 
 
 ## Scripts in `tools/`
 
-### Firmware unpacking
+Grouped by purpose in subfolders ([tools/README.md](../tools/README.md)); run them from the repository root.
+
+### Firmware unpacking (`tools/firmware/`)
 
 | Script | Purpose |
 |---|---|
-| [`extract.py`](../tools/extract.py) | Parse the chunk table, LZO1X-decompress every chunk (pure-Python decoder), write `flash_full.bin` |
-| [`carve.py`](../tools/carve.py) | Verify the decoder against `python-lzo`, carve the active partitions using the partition table |
-| [`unpack_fs.py`](../tools/unpack_fs.py) | `sqfs` / `ubifs` extraction with the Windows fixes (no-op `os.chown`, LZ4 block) |
-| [`README.md`](../tools/README.md) | Short format notes |
+| [`extract.py`](../tools/firmware/extract.py) | Parse the chunk table, LZO1X-decompress every chunk (pure-Python decoder), write `flash_full.bin` |
+| [`carve.py`](../tools/firmware/carve.py) | Verify the decoder against `python-lzo`, carve the active partitions using the partition table |
+| [`unpack_fs.py`](../tools/firmware/unpack_fs.py) | `sqfs` / `ubifs` extraction with the Windows fixes (no-op `os.chown`, LZ4 block) |
 
-### Device access
+### Device access (`tools/device/`)
 
 | Script | Purpose |
 |---|---|
-| [`otra_client.py`](../tools/otra_client.py) | USB-serial protocol client: `info`, `put <local> <remote>` (see [upgrade-serial-protocol.md](stock/upgrade-serial-protocol.md)) |
-| [`vrx_radio.py`](../tools/vrx_radio.py) | The radio's status from the stock radio daemon (TCP port 50000), read-only: `status` (link, video channel, MCS, throughput, signal level while linked, uplink and its transmit power), `watch [s]`, `channels` (the channel table), `info` (radio firmware versions), `raw`. Works on a stock VRX too ([radio.md](stock/radio.md#reading-the-status-tested-on-the-vrx-2026-11-26)) |
-| [`crash_test.py`](../tools/crash_test.py) | Crash tests on the connected VRX: `check` (read-only), `dhcpd`, `stock`, `vo_tap`, `uvc` or `all`. Crashes things on purpose with `kill -SEGV`, checks what the mod's crash handling did (also across the power-cycles, which you do by hand), and saves a record of each test in `tools/crash_tests/` ([crash-reports.md](mods/crash-reports.md#tested-on-the-vrx-2026-11-25)). `vo_tap` stops the goggle video until a power-cycle; `uvc` takes USB down until one |
-| [`crash_symbolize.py`](../tools/crash_symbolize.py) | Turns the addresses in a crash report of the mod's crash collector (`crash/<program>.txt`, `vo_tap_fault.txt`, `uvc_fault.txt`) into function names and source lines, using the mod's builds in `mods/` and the unpacked firmware ([crash-reports.md](mods/crash-reports.md)). `--core` does the same for a core dump. Needs `pyelftools` |
-| [`vrx_http.py`](../tools/vrx_http.py) | Client for the mod's network server ([agent.md](mods/agent.md)): `token` (read over serial), `status`, `logs`, `run`, `push`, `pull`, `rm`, `term` (interactive shell), `video` (save the webcam encoder's H.264). Needs agent version 2 on the VRX and `pyserial` |
+| [`otra_client.py`](../tools/device/otra_client.py) | USB-serial protocol client: `info`, `put <local> <remote>` (see [upgrade-serial-protocol.md](stock/upgrade-serial-protocol.md)) |
+| [`vrx_radio.py`](../tools/device/vrx_radio.py) | The radio's status from the stock radio daemon (TCP port 50000), read-only: `status` (link, video channel, MCS, throughput, signal level while linked, uplink and its transmit power), `watch [s]`, `channels` (the channel table), `info` (radio firmware versions), `raw`. Works on a stock VRX too ([radio.md](stock/radio.md#reading-the-status-tested-on-the-vrx-2026-11-26)) |
+| [`vrx_http.py`](../tools/device/vrx_http.py) | Client for the mod's network server ([agent.md](mods/agent.md)): `token` (read over serial), `status`, `logs`, `run`, `push`, `pull`, `rm`, `term` (interactive shell), `video` (save the webcam encoder's H.264). Needs agent version 2 on the VRX and `pyserial` |
+
+### Crash testing (`tools/crash/`)
+
+| Script | Purpose |
+|---|---|
+| [`crash_test.py`](../tools/crash/crash_test.py) | Crash tests on the connected VRX: `check` (read-only), `dhcpd`, `stock`, `vo_tap`, `uvc` or `all`. Crashes things on purpose with `kill -SEGV`, checks what the mod's crash handling did (also across the power-cycles, which you do by hand), and saves a record of each test in `tools/crash/records/` ([crash-reports.md](mods/crash-reports.md#tested-on-the-vrx-2026-11-25)). `vo_tap` stops the goggle video until a power-cycle; `uvc` takes USB down until one |
+| [`crash_symbolize.py`](../tools/crash/crash_symbolize.py) | Turns the addresses in a crash report of the mod's crash collector (`crash/<program>.txt`, `vo_tap_fault.txt`, `uvc_fault.txt`) into function names and source lines, using the mod's builds in `mods/` and the unpacked firmware ([crash-reports.md](mods/crash-reports.md)). `--core` does the same for a core dump. Needs `pyelftools` |
+| [`records/`](../tools/crash/records/README.md) | The records of the crash tests: header, symbolized report, and the files the VRX wrote |
+
+### Measurements (`tools/measure/`)
+
+| Script | Purpose |
+|---|---|
 | [`measure/vrx_snap.sh`](../tools/measure/vrx_snap.sh), [`measure/analyze.py`](../tools/measure/analyze.py) | Read-only load measurement (CPU, per-process CPU, interrupts, temperature, memory), see [performance.md](mods/performance.md) |
 
 ### Legacy: manual install (`tools/legacy/`)
@@ -85,7 +97,7 @@ Run them with the venv's Python, e.g. `.venv\Scripts\python -I tools\analysis\di
 
 ## The mod's VRX code (`mods/`)
 
-What runs on the VRX: the web app bundles these builds (outputs named `mods_*`) and installs them in `/usrdata/fpv/mods/` ([mods/README.md](../mods/README.md) maps each file to its name on the VRX).
+What runs on the VRX: the web app bundles these builds and installs them in `/usrdata/fpv/mods/` under the same names ([mods/README.md](../mods/README.md)). Build all: `python mods/build_all.py`.
 
 | Folder | Purpose |
 |---|---|
@@ -93,6 +105,8 @@ What runs on the VRX: the web app bundles these builds (outputs named `mods_*`) 
 | [`vo_tap/`](../mods/vo_tap/README.md) | The frame tap `vo_tap.so` (takes over `AR_MPI_VO_SendFrame` in `ar_ldy_gnd`, encoder channel 12, ring buffer), the ring layout `vo_tap_ring.h`. Build: `python mods/vo_tap/build.py` |
 | [`uvc/`](../mods/uvc/uvc_stream.c) | USB webcam: streamer `uvc_stream`, gadget script `uvc_gadget.sh`, start script `uvc_start.sh` with the crash safeguard ([webcam.md](mods/webcam.md)) |
 | [`dhcpd/`](../mods/dhcpd/dhcpd.c) | DHCP server for the USB network ([phone-streaming.md](mods/phone-streaming.md#vrx-side-dhcpd-done)) |
+| [`crashd/`](../mods/crashd/crashd.c) | Crash collector: the kernel hands it every crash dump; reports for the mod's programs and the frame tap, stock core files for the rest ([crash-reports.md](mods/crash-reports.md)) |
+| [`hook/`](../mods/hook/README.md) | The boot hook's text, inserted into Caddx's `fpv_gnd_run.sh` by the web app |
 
 ## Key binaries for further work
 

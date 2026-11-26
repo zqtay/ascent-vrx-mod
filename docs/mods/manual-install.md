@@ -14,7 +14,7 @@ How it was installed:
    /usr/sbin/telnetd -p 23 -l /bin/sh </dev/null >/dev/null 2>&1 &
    ```
    Overwriting the existing file kept its executable permission. `telnetd` is a BusyBox applet.
-3. A dry run to `/tmp` (RAM) first, then `python tools/otra_client.py COM7 put tools/legacy/payloads/fpv_sync_mp_cfg.sh /usrdata/fpv/fpv_sync_mp_cfg.sh` (the device confirmed 5273/5273 bytes), 60 s wait, power-cycle.
+3. A dry run to `/tmp` (RAM) first, then `python tools/device/otra_client.py COM7 put tools/legacy/payloads/fpv_sync_mp_cfg.sh /usrdata/fpv/fpv_sync_mp_cfg.sh` (the device confirmed 5273/5273 bytes), 60 s wait, power-cycle.
 
 Why it was safe: if the script were corrupted, `run.sh` would continue, the updater would still start, and the file could be rewritten over the serial port.
 

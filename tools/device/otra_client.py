@@ -23,8 +23,8 @@ Commands used here:
   0x74  file data chunk (payload = bytes)          -> fwrite + fflush
 
 Usage:
-  python otra_client.py COM7 info
-  python otra_client.py COM7 put <local_file> <absolute_remote_path>
+  python tools/device/otra_client.py COM7 info
+  python tools/device/otra_client.py COM7 put <local_file> <absolute_remote_path>
 """
 import struct
 import sys

@@ -2,7 +2,7 @@
 
 Usage:  python mods/agent/test_on_device.py [--dir /tmp/mods_test/t]
 
-Needs the USB serial port (for the token) and the USB network link. Uses tools/vrx_http.py.
+Needs the USB serial port (for the token) and the USB network link. Uses tools/device/vrx_http.py.
 Writes only inside --dir (RAM by default) and deletes it at the end. The video check is
 skipped when the encoder isn't running or the goggles show the no-signal logo.
 """
@@ -13,7 +13,7 @@ import sys
 import time
 import zlib
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools", "device"))
 import vrx_http as v  # noqa: E402
 
 DIR = sys.argv[sys.argv.index("--dir") + 1] if "--dir" in sys.argv else "/tmp/mods_test/t"

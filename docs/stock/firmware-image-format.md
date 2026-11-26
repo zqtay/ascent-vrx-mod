@@ -56,14 +56,14 @@ The `extracted/` folder is **not in the git repository**: it's Caddx/Artosyn pro
 3. From the repository root, with the venv active (Git Bash; in PowerShell expand the `*.ubifs` names yourself):
 
 ```
-python tools/extract.py  Ascent_G_Gnd_18_21_10.img extracted     # LZO chunks -> extracted/flash_full.bin + chunkNN files
-python tools/carve.py    Ascent_G_Gnd_18_21_10.img extracted     # verify vs python-lzo, write extracted/partitions/<name>.bin
+python tools/firmware/extract.py  Ascent_G_Gnd_18_21_10.img extracted     # LZO chunks -> extracted/flash_full.bin + chunkNN files
+python tools/firmware/carve.py    Ascent_G_Gnd_18_21_10.img extracted     # verify vs python-lzo, write extracted/partitions/<name>.bin
 ubireader_extract_images -o extracted/ubi_vols extracted/partitions/userapp0.bin
 ubireader_extract_images -o extracted/ubi_vols extracted/partitions/usr_data0.bin
 ubireader_extract_images -o extracted/ubi_vols extracted/partitions/fpv_data.bin
-python tools/unpack_fs.py sqfs  extracted/ubi_vols/userapp0.bin/*.ubifs  extracted/fs/userapp
-python tools/unpack_fs.py ubifs extracted/ubi_vols/usr_data0.bin/*.ubifs extracted/fs/usr_data
-python tools/unpack_fs.py ubifs extracted/ubi_vols/fpv_data.bin/*.ubifs  extracted/fs/fpv_data
+python tools/firmware/unpack_fs.py sqfs  extracted/ubi_vols/userapp0.bin/*.ubifs  extracted/fs/userapp
+python tools/firmware/unpack_fs.py ubifs extracted/ubi_vols/usr_data0.bin/*.ubifs extracted/fs/usr_data
+python tools/firmware/unpack_fs.py ubifs extracted/ubi_vols/fpv_data.bin/*.ubifs  extracted/fs/fpv_data
 python -c "import lz4.frame; open('extracted/kernel_Image','wb').write(lz4.frame.decompress(open('extracted/partitions/kernel.bin','rb').read()[0x80:]))"
 ```
 

@@ -1,24 +1,24 @@
 """Crash tests of the Ascent VRX USB Mod on a connected VRX (docs/mods/crash-reports.md).
 
 Each test crashes something on purpose with kill -SEGV, checks what the mod's crash handling did,
-and saves a record in tools/crash_tests/ (header with every check, the report symbolized with
+and saves a record in tools/crash/records/ (header with every check, the report symbolized with
 crash_symbolize.py, and the files the VRX wrote: report, safeguard flag or core dump).
 
 Usage:
-  python tools/crash_test.py check     read-only: crashd set up, programs running, no flags, no core files
-  python tools/crash_test.py dhcpd     kill -SEGV dhcpd: report in mods/crash/, no core file
+  python tools/crash/crash_test.py check     read-only: crashd set up, programs running, no flags, no core files
+  python tools/crash/crash_test.py dhcpd     kill -SEGV dhcpd: report in mods/crash/, no core file
                                        (dhcpd stays off until the next power-on; the PC keeps its address)
-  python tools/crash_test.py stock     a stock program (busybox sleep) in /tmp: core file as the kernel writes it
-  python tools/crash_test.py vo_tap    kill -SEGV ar_ldy_gnd with the frame tap loaded: report + frame-tap flag;
+  python tools/crash/crash_test.py stock     a stock program (busybox sleep) in /tmp: core file as the kernel writes it
+  python tools/crash/crash_test.py vo_tap    kill -SEGV ar_ldy_gnd with the frame tap loaded: report + frame-tap flag;
                                        power-cycle -> runs as stock; re-enable, power-cycle -> frame tap back.
                                        STOPS THE GOGGLE VIDEO until the power-cycle.
-  python tools/crash_test.py uvc       kill -SEGV uvc_stream: report + webcam flag; USB goes down until a
+  python tools/crash/crash_test.py uvc       kill -SEGV uvc_stream: report + webcam flag; USB goes down until a
                                        power-cycle -> webcam skipped; re-enable, power-cycle -> webcam back
-  python tools/crash_test.py all       all of the above, in this order
+  python tools/crash/crash_test.py all       all of the above, in this order
 Options:
   --yes        don't ask before each crash (the power-cycles are still asked for: they are done by hand)
   --app        re-enable with the web app's button instead of letting this script upload the setting
-  --out DIR    where to save the records (default: tools/crash_tests)
+  --out DIR    where to save the records (default: tools/crash/records/)
 
 Needs: the USB network link (RNDIS) and COM7 free at the start and after each power-cycle (the access
 key is read over serial: disconnect the web app). pyelftools and pyserial. Exit code 0 if every check passed.
@@ -31,13 +31,14 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(os.path.dirname(HERE), "device"))  # vrx_http
 import crash_symbolize as cs  # noqa: E402
 import vrx_http as vh  # noqa: E402
 
 MODS = "/usrdata/fpv/mods"
 RAM = "/tmp/mods"
 CORE_PLACES = ["/usrdata/core", "/usrdata/fpv/core", MODS + "/core", "/core"]
-OPTS = {"yes": False, "app": False, "out": os.path.join(HERE, "crash_tests")}
+OPTS = {"yes": False, "app": False, "out": os.path.join(HERE, "records")}
 
 
 # ---- talking to the VRX ----
@@ -163,7 +164,7 @@ def save(step, name, title, st, commands, checks, report=None, files=None):
         open(base + suffix, "wb").write(data)
     head = [
         "Crash test %d: %s" % (step, title),
-        "Run by tools/crash_test.py on %s; %s" % (time.strftime("%Y-%m-%d %H:%M"), "ALL CHECKS PASSED" if checks.passed() else "SOME CHECKS FAILED"),
+        "Run by tools/crash/crash_test.py on %s; %s" % (time.strftime("%Y-%m-%d %H:%M"), "ALL CHECKS PASSED" if checks.passed() else "SOME CHECKS FAILED"),
         "VRX at the start: boot %s, up %s s, USB mode %s (running as %s), agent %s" % (
             st.get("boot"), st.get("uptime"), st.get("usb_mode"), st.get("usb_mode_run"), st.get("agent")),
         "Commands:",
@@ -173,7 +174,7 @@ def save(step, name, title, st, commands, checks, report=None, files=None):
     body = ""
     if report:
         sym, missing = cs.symbolize(report)
-        head.append("Below: the report symbolized with tools/crash_symbolize.py (the builds in mods/*/*.debug and"
+        head.append("Below: the report symbolized with tools/crash/crash_symbolize.py (the builds in mods/*/*.debug and"
                     " extracted/fs/ must be the ones on the VRX)" + ("; not found on this PC: " + ", ".join(sorted(missing)) if missing else ""))
         body = sym + "\n"
     text = "\n".join(head) + "\n" + "=" * 96 + "\n" + body
@@ -274,7 +275,7 @@ def reenable(setting, what):
     if OPTS["app"]:
         input("\n>>> Connect the web app, click %s in the Status tab, disconnect it, then press Enter... " % what)
         return "the web app's %s" % what
-    push("/usrdata/fpv/mods_set_%s" % setting, b"cleared\n# Written by tools/crash_test.py (%s).\n" % what.encode())
+    push("/usrdata/fpv/mods_set_%s" % setting, b"cleared\n# Written by tools/crash/crash_test.py (%s).\n" % what.encode())
     return "uploaded /usrdata/fpv/mods_set_%s (cleared), as the web app's %s does" % (setting, what)
 
 

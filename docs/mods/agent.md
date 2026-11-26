@@ -5,7 +5,7 @@ The mod's helper program, [`mods/agent/`](../../mods/agent/README.md) (source fi
 | Channel | Address | For |
 |---|---|---|
 | [Serial status](#serial-status) | The USB serial port, through files uploaded with the Caddx updater | The web app's Connect and Status tab: status, logs, the network access key. Needs no driver on the PC |
-| [HTTP and WebSocket](#http-api) | `http://192.168.3.102:8080` | The web app's Live tab and `tools/vrx_http.py`: status, logs, files, commands, a terminal, H.264 video. Behind a key |
+| [HTTP and WebSocket](#http-api) | `http://192.168.3.102:8080` | The web app's Live tab and `tools/device/vrx_http.py`: status, logs, files, commands, a terminal, H.264 video. Behind a key |
 | [RTSP](#rtsp) | `rtsp://192.168.3.102/live.ch01` | VLC, ffmpeg and other players |
 
 The network channels need the USB network link (RNDIS driver on Windows, see [tooling.md](../tooling.md#host-network-setup-for-the-vrx)). Serial stays the path that needs no driver. The plan and its reasons are in [next-steps.md](next-steps.md#1-network-server-in-the-mod-decided-2026-11-24).
@@ -123,15 +123,15 @@ Not tested yet: the webcam streamer and a network viewer at the same time; the i
 
 How the idle cost stays low: the request file is noticed by inotify, not polling; the process watch checks the known PIDs once a second (one `kill(pid, 0)` each), with the full `/proc` scan every 10 s or when a known process is gone; the CPU sample is one read of `/proc/stat` in the same wake-up; the servers wait in `poll` until a client connects.
 
-## Client: `tools/vrx_http.py`
+## Client: `tools/device/vrx_http.py`
 
 ```
-python tools/vrx_http.py token                     # read the key over serial (cached)
-python tools/vrx_http.py run "ps; df -h"           # exits with the command's exit code (124 on timeout)
-python tools/vrx_http.py push <local> <remote> [mode]
-python tools/vrx_http.py pull <remote> <local>
-python tools/vrx_http.py term                      # interactive shell, Ctrl-] quits
-python tools/vrx_http.py video out.h264 10         # 10 s of the encoder's H.264
+python tools/device/vrx_http.py token                     # read the key over serial (cached)
+python tools/device/vrx_http.py run "ps; df -h"           # exits with the command's exit code (124 on timeout)
+python tools/device/vrx_http.py push <local> <remote> [mode]
+python tools/device/vrx_http.py pull <remote> <local>
+python tools/device/vrx_http.py term                      # interactive shell, Ctrl-] quits
+python tools/device/vrx_http.py video out.h264 10         # 10 s of the encoder's H.264
 ```
 
 It needs `pyserial` for the key, and the COM port free at that moment (disconnect the web app first). When the VRX refuses a cached key (after a reboot), it reads a new one over serial. The cache avoids repeating the upload.

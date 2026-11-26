@@ -1,6 +1,6 @@
 """Emergency shell access: turns the telnet root shell on or off, through the Caddx updater only.
 
-For when the mod's agent (and with it the Live terminal and tools/vrx_http.py) isn't available,
+For when the mod's agent (and with it the Live terminal and tools/device/vrx_http.py) isn't available,
 e.g. it fails to start. Needs nothing on the VRX but its stock updater on the USB serial port.
 
 Usage:
@@ -26,7 +26,7 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.dirname(HERE))  # tools/, for otra_client
+sys.path.insert(0, os.path.join(os.path.dirname(HERE), "device"))  # tools/device/, for otra_client
 import otra_client as otra  # noqa: E402
 
 REMOTE = "/usrdata/fpv/fpv_sync_mp_cfg.sh"

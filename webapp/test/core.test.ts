@@ -140,7 +140,7 @@ function sh(script: string, cwd: string) {
 }
 
 console.log("protocol");
-await test("frames match tools/otra_client.py", () => {
+await test("frames match tools/device/otra_client.py", () => {
   assert(hex(buildFrame(0x3c, new Uint8Array(0), 5)) === "4f545241dc0c0200000000003c0000000200000000000000050000000000000083673c07", "0x3c frame");
   assert(hex(buildFrame(0x74, new Uint8Array([0x61, 0x62, 0x63]), 0x12345)) === "4f545241dc0c020000000000740000000200000003000000452301000000000036619bb6616263", "0x74 frame");
 });

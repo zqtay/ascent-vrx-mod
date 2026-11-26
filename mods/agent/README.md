@@ -75,4 +75,4 @@ The agent can run as a second copy from RAM, with its own log folder. See [agent
 python mods/agent/test_on_device.py
 ```
 
-It runs 30 checks: access, status, commands, files, terminal, video, and RTSP over TCP and UDP. RTSP needs ffmpeg (`pip install imageio-ffmpeg`). Video and RTSP are skipped while the goggles show no signal. For manual use, [`tools/vrx_http.py`](../../tools/vrx_http.py) has `token`, `status`, `run`, `push`, `pull`, `term` and `video`; for RTSP, use VLC.
+It runs 30 checks: access, status, commands, files, terminal, video, and RTSP over TCP and UDP. RTSP needs ffmpeg (`pip install imageio-ffmpeg`). Video and RTSP are skipped while the goggles show no signal. For manual use, [`tools/device/vrx_http.py`](../../tools/device/vrx_http.py) has `token`, `status`, `run`, `push`, `pull`, `term` and `video`; for RTSP, use VLC.

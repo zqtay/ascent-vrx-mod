@@ -5,11 +5,11 @@ Protocol and fields: docs/stock/radio.md. Only read requests are sent (test, lis
 info, status, MCS/throughput, transmit power, channel table): nothing that sets or configures the radio.
 
 Usage:
-  python tools/vrx_radio.py [status]          link, video channel, MCS, throughput, uplink, power (default)
-  python tools/vrx_radio.py watch [seconds]   repeat the status every few seconds (default 2), Ctrl-C stops
-  python tools/vrx_radio.py channels          the radio's channel table, with the current channel marked
-  python tools/vrx_radio.py info              the radio's system info (software, firmware, hardware, uptime)
-  python tools/vrx_radio.py raw               the status reply as hex, for working out more fields
+  python tools/device/vrx_radio.py [status]          link, video channel, MCS, throughput, uplink, power (default)
+  python tools/device/vrx_radio.py watch [seconds]   repeat the status every few seconds (default 2), Ctrl-C stops
+  python tools/device/vrx_radio.py channels          the radio's channel table, with the current channel marked
+  python tools/device/vrx_radio.py info              the radio's system info (software, firmware, hardware, uptime)
+  python tools/device/vrx_radio.py raw               the status reply as hex, for working out more fields
 Environment: VRX_RADIO (default 192.168.3.102:50000).
 """
 import os

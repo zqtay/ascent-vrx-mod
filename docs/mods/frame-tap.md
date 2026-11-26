@@ -79,7 +79,7 @@ Why shared memory rather than a pipe or socket to each reader:
 
 Each H.264 picture depends on the ones before it, so readers take the ring in order, start at a keyframe, and if they fall more than a few frames behind they skip ahead to the next keyframe. To keep a reader from using a slot that is being rewritten, the writer sets the slot's sequence number to 0 before copying and to the new number after; readers check the number before and after their own copy.
 
-The readers: `uvc_stream` for the USB webcam ([webcam.md](webcam.md)), and the agent for RTSP and the Live tab ([agent.md](agent.md#video-source)). To save the stream on the PC: `python tools/vrx_http.py video out.h264`.
+The readers: `uvc_stream` for the USB webcam ([webcam.md](webcam.md)), and the agent for RTSP and the Live tab ([agent.md](agent.md#video-source)). To save the stream on the PC: `python tools/device/vrx_http.py video out.h264`.
 
 ## Cost and measurements
 
@@ -106,7 +106,7 @@ Like the webcam ([webcam.md](webcam.md#crash-safeguard)), the frame tap has a sa
 
 Not detected: a crash without a dump, i.e. the app killed with `SIGKILL` (e.g. by the kernel when memory runs out), and a hang. A crash of `ar_ldy_gnd` without the frame tap loaded (USB mode Off) keeps the stock behaviour: a `core` file in its working folder, if that can be written ([core dumps](../stock/system-architecture.md#core-dumps)).
 
-**Tested on the VRX (2026-11-25)**, [record](../../tools/crash_tests/2026-11-25_3_ar_ldy_gnd_frame_tap.txt):
+**Tested on the VRX (2026-11-25)**, [record](../../tools/crash/records/2026-11-25_3_ar_ldy_gnd_frame_tap.txt):
 1. `kill -SEGV $(pidof ar_ldy_gnd)`. The goggle video stopped, and `ar_ldy_gnd` was gone 1 s later. `crashd` wrote the flag, the report and the event line. No core file was written, and the agent, the webcam streamer and `GlassesUI` kept running.
 2. After a power-cycle: `usb_mode_run=off`, `tap_fault=disabled`, and `ar_ldy_gnd` as stock (no `vo_tap.so` mapped, no `LD_PRELOAD`, no webcam). The goggles worked, and the web app showed the banner.
 3. **Re-enable video output**, then a power-cycle: the flag was removed ("frame tap re-enabled by the app"), the frame tap was loaded again, and the webcam was back.

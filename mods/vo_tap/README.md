@@ -20,7 +20,7 @@ Nothing is changed on disk: `ar_ldy_gnd` and `libmpi_vo.so` stay stock, and with
 | [`vo_tap_ring.h`](vo_tap_ring.h) | Layout of the ring buffer `/dev/shm/vo_tap_h264` (8 slots, sequence numbers, keyframe flags, reader heartbeat). Also used by `../uvc/uvc_stream.c` and `../agent/` |
 | [`build.py`](build.py) | Builds `vo_tap.so`: `python mods/vo_tap/build.py` (needs `pip install ziglang`) |
 
-Readers of the ring: `uvc_stream` (webcam), the agent (RTSP, `/api/video`; `python tools/vrx_http.py video out.h264` saves it on the PC), and the legacy debug tool [`h264dump`](../../tools/legacy/h264dump/h264dump.c). They never remove frames, so any number can read; the encoder runs only while at least one of them sends a heartbeat.
+Readers of the ring: `uvc_stream` (webcam), the agent (RTSP, `/api/video`; `python tools/device/vrx_http.py video out.h264` saves it on the PC), and the legacy debug tool [`h264dump`](../../tools/legacy/h264dump/h264dump.c). They never remove frames, so any number can read; the encoder runs only while at least one of them sends a heartbeat.
 
 History: the library started as `libvrx_jpeg.so`, meant to feed a JPEG encoder for an MJPEG webcam. The VRX has no usable JPEG encoder ([../../docs/stock/video-encoder.md](../../docs/stock/video-encoder.md#findings)), so it produces H.264. It was then `h264.so`, and is named after what it hooks since 2026-11-25.
 

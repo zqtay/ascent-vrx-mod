@@ -2,7 +2,7 @@
  * serial.c - status requests over the USB serial port, through the Caddx updater.
  *
  * The updater (ar_fpv_upgrade) owns the serial port (/dev/ttyGS0) and can only write files;
- * it has no command that returns file contents. So the web app (or tools/vrx_http.py) asks
+ * it has no command that returns file contents. So the web app (or tools/device/vrx_http.py) asks
  * for the status like this, and the updater itself is never modified or restarted:
  *
  *   1. it uploads the request file /tmp/mods_req with the updater's normal upload commands

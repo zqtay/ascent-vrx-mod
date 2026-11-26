@@ -5,14 +5,14 @@ The access token changes at every VRX boot; it's read over the USB serial port (
 status reply, see docs/mods/agent.md) and cached until the VRX refuses it.
 
 Usage:
-  python vrx_http.py token                      read the token over serial (and cache it)
-  python vrx_http.py status | logs              status, or status + all logs
-  python vrx_http.py run "command" [timeout_s]  run a shell command, print output, exit with its code
-  python vrx_http.py push <local> <remote> [mode]
-  python vrx_http.py pull <remote> <local>
-  python vrx_http.py rm <remote>
-  python vrx_http.py term                       interactive shell (Ctrl-] quits)
-  python vrx_http.py video <out.h264> [seconds] save the webcam encoder's H.264 (default 5 s)
+  python tools/device/vrx_http.py token                      read the token over serial (and cache it)
+  python tools/device/vrx_http.py status | logs              status, or status + all logs
+  python tools/device/vrx_http.py run "command" [timeout_s]  run a shell command, print output, exit with its code
+  python tools/device/vrx_http.py push <local> <remote> [mode]
+  python tools/device/vrx_http.py pull <remote> <local>
+  python tools/device/vrx_http.py rm <remote>
+  python tools/device/vrx_http.py term                       interactive shell (Ctrl-] quits)
+  python tools/device/vrx_http.py video <out.h264> [seconds] save the webcam encoder's H.264 (default 5 s)
 
 Environment: VRX_HOST (default 192.168.3.102:8080), VRX_PORT (serial port, default: autodetect
 by USB vendor 0x1d75), VRX_TOKEN (skip the serial read).
