@@ -61,8 +61,10 @@ class FakeVrx implements Transport {
    * Fault injection by 0x74 call number (1-based):
    *  reject  = incomplete chunk: nothing written, reply with the counter unchanged (status 1)
    *  written = chunk written but no reply;  dropped = nothing written, no reply
+   *  late    = chunk written, its reply held back and sent just before the reply to the next open (0x73)
    */
-  faults = new Map<number, "reject" | "written" | "dropped">();
+  faults = new Map<number, "reject" | "written" | "dropped" | "late">();
+  private late: Uint8Array | null = null;
   rejectAll = false;
   /** folders that don't exist: the updater can't open a file in them and sends no reply to the open (0x73) */
   missingFolders = new Set<string>();
@@ -104,6 +106,8 @@ class FakeVrx implements Transport {
       if (this.missingFolders.has(this.cur.path.slice(0, this.cur.path.lastIndexOf("/")))) return; // fopen fails: no reply
       this.cur.data = []; // fopen(path, "wb+") truncates
       this.files.set(this.cur.path, new Uint8Array(0));
+      if (this.late) this.rx.push(...this.late); // after the client cleared its input: it looks like the answer
+      this.late = null;
       this.reply(cmd, seq, new Uint8Array([...Buffer.from("OK\0")]));
     } else if (cmd === 0x74) {
       const fault = this.rejectAll ? "reject" : this.faults.get(++this.dataCalls);
@@ -119,6 +123,12 @@ class FakeVrx implements Transport {
       this.cur.data.push(...p);
       this.files.set(this.cur.path, new Uint8Array(this.cur.data));
       if (fault === "written") return;
+      if (fault === "late") {
+        const r = new Uint8Array(0x14);
+        new DataView(r.buffer).setUint32(4, this.cur.data.length, true);
+        this.late = buildFrame(cmd, r, seq); // a 0x74 reply, with no "OK" in it
+        return;
+      }
       this.files.set(this.cur.path, new Uint8Array(this.cur.data));
       new DataView(ok.buffer).setUint32(4, this.cur.data.length, true);
       this.reply(cmd, seq, ok);
@@ -179,7 +189,8 @@ await test("putFile recovers from rejected, unanswered and lost chunks", async (
     ["same chunk rejected 3 times in a row", [[3, "reject"], [4, "reject"], [5, "reject"]]],
     ["written but no reply -> file restarted", [[7, "written"]]],
     ["lost without reply -> file restarted", [[2, "dropped"]]],
-  ] as [string, [number, "reject" | "written" | "dropped"][]][]) {
+    ["reply arrives late, just before the next open's (the failure seen on the VRX) -> skipped", [[5, "late"]]],
+  ] as [string, [number, "reject" | "written" | "dropped" | "late"][]][]) {
     const vrx = new FakeVrx();
     vrx.faults = new Map(faults);
     const logs: string[] = [];

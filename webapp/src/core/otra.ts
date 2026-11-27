@@ -122,10 +122,24 @@ export class OtraClient {
     return { cmd: v.getUint32(0x0c, true), seq: v.getUint32(0x18, true), crcOk: crc32(concat(z, payload)) === v.getUint32(0x20, true), payload };
   }
 
+  /**
+   * Sends one command and returns its reply: the frame with the same command and the same seq
+   * (the updater copies both into its reply). Anything else that arrives first is a late reply
+   * to an earlier command, for example to a chunk whose reply came after its timeout: it's
+   * skipped, or it would be taken as this command's answer.
+   */
   private async request(cmd: number, payload?: Uint8Array, timeoutMs = 5000): Promise<Reply> {
     this.t.discard();
-    await this.send(buildFrame(cmd, payload, ++this.seq));
-    return this.readReply(timeoutMs);
+    const seq = ++this.seq;
+    await this.send(buildFrame(cmd, payload, seq));
+    const deadline = Date.now() + timeoutMs;
+    for (;;) {
+      const r = await this.readReply(Math.max(1, deadline - Date.now()));
+      // the device info reply (0x3c) isn't known to echo the seq: matched by command only
+      if (r.cmd === cmd && (r.seq === seq || cmd === CMD_INFO)) return r;
+      this.log(`ignored a late reply from the VRX (command 0x${r.cmd.toString(16)}, seq ${r.seq}; waiting for 0x${cmd.toString(16)}, seq ${seq})`);
+      if (Date.now() >= deadline) throw new Error("timeout");
+    }
   }
 
   async info(): Promise<DeviceInfo> {
@@ -186,7 +200,8 @@ export class OtraClient {
     } catch {
       throw new OpenError(`The VRX could not open ${path} for writing (no reply). Does the folder exist?`);
     }
-    if (!hasOK(o.payload)) throw new Error(`The VRX refused to open ${path}.`);
+    // the updater answers an open only with OK (or not at all, when fopen fails): anything else is a damaged reply
+    if (!o.crcOk || !hasOK(o.payload)) throw new RetryableError(`The VRX's reply to opening ${path} wasn't OK.`);
 
     for (let off = 0; off < data.length; off += CHUNK) {
       const part = data.subarray(off, off + CHUNK);
