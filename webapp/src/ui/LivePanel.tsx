@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { checkNet, netAccess, rtspUrl, wsUrl, type Reach } from "../core/net";
 import { LiveVideo, webCodecsSupported, type VideoStats } from "../core/video";
 import { VRX_IP } from "../core/recipes";
-import { installedFiles } from "../core/components";
+import { installedFiles, runningNow } from "../core/components";
 import { TerminalView } from "./TerminalView";
 
 interface Props {
@@ -66,7 +66,8 @@ export function LivePanel({ status, connected, onRefresh, canRefresh, onHowNetwo
   }, [videoOn, access?.base, access?.token]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const termClosed = useCallback((why: string) => setTermNote(why), []);
-  const videoMode = status?.usb_mode_run === "both" || status?.usb_mode_run === "rtsp";
+  const run = status ? runningNow(status) : null;
+  const videoMode = !!run?.video;
   const rtsp = rtspUrl(status);
   const files = installedFiles(status);
   const hasRtsp = files ? files.has("rtspd") : true;
@@ -153,9 +154,9 @@ export function LivePanel({ status, connected, onRefresh, canRefresh, onHowNetwo
               )}
             </div>
             {!webCodecsSupported() && <p className="notice">This browser can't decode video (WebCodecs). Use a current Chrome or Edge.</p>}
-            {!videoMode && (
+            {run && !run.video && (
               <p className="notice">
-                The USB mode is <b>Off</b>, so the VRX encodes no video. Choose a mode with video in the USB mode tab, then power-cycle.
+                No video on the VRX this boot: {run.videoWhy}. {run.videoWhy?.includes("safeguard") ? "Re-enable it in the Status tab, then power-cycle." : "Patch with Video capture to add it."}
               </p>
             )}
             {videoOn && stats?.message && <p className="small bad">{stats.message}</p>}

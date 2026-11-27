@@ -2,7 +2,7 @@
 
 The VRX presents itself as a **USB webcam** next to RNDIS and serial, streaming the **live FPV video as H.264**. An Android phone shows it with a USB camera app (these apps include their own userspace driver and decoder), unlike the RTSP-over-RNDIS route, which needs RNDIS host support in the phone's kernel ([phone-streaming.md](phone-streaming.md)).
 
-Status: works on the Android phone (H.264 1280×720 at 30 fps, the DVR keeps recording), starts at boot in the USB mode **Webcam + network video** (`both`), and has a crash safeguard tested on the VRX ([below](#crash-safeguard)).
+Status: works on the Android phone (H.264 1280×720 at 30 fps, the DVR keeps recording), starts at boot whenever the parts *USB webcam* and *Video capture* are installed, and has a crash safeguard tested on the VRX ([below](#crash-safeguard)).
 
 ## Architecture
 
@@ -35,7 +35,7 @@ The webcam works within the Artosyn UVC driver's quirks: USB is disconnected unt
 
 | File in `/usrdata/fpv/mods/` | Source | What it does |
 |---|---|---|
-| `vo_tap.so` | [`mods/vo_tap/vo_tap.c`](../../mods/vo_tap/vo_tap.c) ([README](../../mods/vo_tap/README.md)) | Frame tap, H.264 channel 12, ring publisher ([frame-tap.md](frame-tap.md)). Preloaded into `ar_ldy_gnd` in the USB modes `both` and `rtsp`. Logs to `/tmp/mods/vo_tap.log` |
+| `vo_tap.so` | [`mods/vo_tap/vo_tap.c`](../../mods/vo_tap/vo_tap.c) ([README](../../mods/vo_tap/README.md)) | Frame tap, H.264 channel 12, ring publisher ([frame-tap.md](frame-tap.md)). Preloaded into `ar_ldy_gnd` while video capture is installed (with `crashd`) and its safeguard isn't active. Logs to `/tmp/mods/vo_tap.log` |
 | `uvc_stream` | [`mods/uvc/uvc_stream.c`](../../mods/uvc/uvc_stream.c) → `uvc_stream` | UVC gadget streamer: UVC events, PROBE/COMMIT, one format: H.264 (live). The MJPEG test pattern of the bring-up was removed on 2026-11-25 (the VRX can't encode JPEG) |
 | `uvc_gadget.sh` | [`mods/uvc/uvc_gadget.sh`](../../mods/uvc/uvc_gadget.sh) | Adds `functions/uvc.usb0` (framebased H.264 1280×720 at 60/30) as `f3` next to `rndis` (`f1`) and `acm` (`f2`); composite/IAD class `0xEF/0x02/0x01` |
 | `uvc_start.sh` | [`mods/uvc/uvc_start.sh`](../../mods/uvc/uvc_start.sh) | Started by the boot hook in mode `both`: waits for the ring (max 60 s), adds the webcam to the gadget, runs `uvc_stream`; writes the safeguard flag if the streamer exits. Logs to `/tmp/mods/uvc.log` |

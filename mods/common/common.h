@@ -27,11 +27,12 @@
 
 #include "../vo_tap/vo_tap_ring.h" /* layout of the H.264 ring buffer written by vo_tap.so */
 
-#define MODS_VERSION "6" /* reported in the status ("version="), by /api/hello and in RTSP replies.
+#define MODS_VERSION "7" /* reported in the status ("version="), by /api/hello and in RTSP replies.
                             3: RTSP. 4: folders /usrdata/fpv/mods and /tmp/mods.
                             5: the agent split into statusd, rtspd and remoted.
                             6: everything in RAM under /tmp/mods: request /tmp/mods/req/status,
-                               frame ring /tmp/mods/vo_tap_h264 */
+                               frame ring /tmp/mods/vo_tap_h264.
+                            7: no USB mode: the installed parts decide what runs (state video=, webcam=) */
 
 /* ---- config.c: settings and process set-up --------------------------------------------- */
 
@@ -152,7 +153,7 @@ void status_build(buf_t *out);
 /* Builds the reply payload for "status" or "dump": a sequence of
  *   "@file <name> <bytes sent> <file size>\n<bytes>\n"  or  "@missing <name>\n"
  * sections. The first is "status"; "status" adds the two safeguard flags and the settings
- * (USB mode, fan curve), "dump" also the event log, the crash reports and every RAM log
+ * (fan curve), "dump" also the event log, the crash reports and every RAM log
  * (newest 64 KB of each). */
 void reply_build(const char *cmd, buf_t *out);
 
@@ -183,7 +184,7 @@ struct ring_frame {
 #define RING_FRAME_MAX VO_TAP_SLOT_MAX
 
 /* Maps the ring buffer. NULL if it doesn't exist or isn't initialised (the frame tap isn't
- * loaded: USB mode off). Release with ring_close. */
+ * loaded: no video this boot). Release with ring_close. */
 struct vo_tap_ring *ring_open(void);
 void ring_close(struct vo_tap_ring *ring);
 

@@ -5,7 +5,7 @@
 //  * every upload goes flat into /usrdata/fpv, which always exists, under a staging name:
 //      mods_new_<name>  payload files, followed by a manifest (mods_staged.lst: "<name> <size>"
 //                       per file, then "end");
-//      mods_set_<name>  settings (USB mode, safeguard re-enable);
+//      mods_set_<name>  settings (fan, safeguard re-enable);
 //  * the boot hook in fpv_gnd_run.sh creates the folder and moves them in at the next boot, before
 //    anything uses them, and sets the exec bits. A re-patch therefore never overwrites a library or
 //    program that is currently running;
@@ -25,13 +25,11 @@ import { ALL_COMPONENTS, componentFiles, withRequirements, type ComponentId } fr
 export const FPV = "/usrdata/fpv";
 /** The mod's folder in internal flash (created by the boot hook). */
 export const MOD_DIR = `${FPV}/mods`;
-/** USB mode setting (read at power-on). */
-export const USB_MODE_FILE = `${MOD_DIR}/usb_mode.txt`;
 /** Fan controller setting (optional): the curve, or "off"; no file = off. Read by mods/fan_ctl.sh. */
 export const FAN_CURVE_FILE = `${MOD_DIR}/fan_curve.txt`;
 /** Webcam crash safeguard: first line "disabled" = the boot hook skips the webcam. Written by the webcam start script. */
 export const UVC_FAULT_FILE = `${MOD_DIR}/uvc_fault.txt`;
-/** Frame-tap crash safeguard: first line "disabled" = the boot hook starts ar_ldy_gnd without vo_tap.so (as USB mode off).
+/** Frame-tap crash safeguard: first line "disabled" = the boot hook starts ar_ldy_gnd without vo_tap.so (no video).
  * Written by the crash collector crashd when ar_ldy_gnd crashes while vo_tap.so is loaded. */
 export const TAP_FAULT_FILE = `${MOD_DIR}/vo_tap_fault.txt`;
 /** Persistent event log of the mod (one line per boot, installs, webcam crashes), kept under 16 KB. */
@@ -61,41 +59,6 @@ export const STOCK = {
 } as const;
 
 export interface StockScripts { gndRun: Uint8Array }
-
-/**
- * What a patched VRX outputs. The frame tap (vo_tap.so in ar_ldy_gnd, with its encoder) runs in "both" and
- * "rtsp"; rtspd then serves RTSP and remoted the Live video, and in "both" the webcam is also in the
- * USB device.
- */
-export type UsbMode = "both" | "rtsp" | "off";
-export const USB_MODES: { mode: UsbMode; title: string; detail: string }[] = [
-  { mode: "both", title: "Webcam + network video", detail: "Default. Phone camera app over USB; VLC (RTSP) and Live over the USB network." },
-  { mode: "rtsp", title: "Network video only", detail: "VLC (RTSP) and Live over the USB network. No webcam in USB." },
-  { mode: "off", title: "Off", detail: "No video. USB works exactly as stock." },
-];
-
-/**
- * The USB modes that make sense for a set of installed parts, titled for it: without the webcam there's no "both",
- * without a network video server (rtspd, remoted) no "rtsp", and without video capture no USB mode at all (empty).
- */
-export function usbModesFor(parts: Set<ComponentId>): { mode: UsbMode; title: string; detail: string }[] {
-  if (!parts.has("video")) return [];
-  const webcam = parts.has("webcam");
-  const net = [parts.has("rtspd") ? "VLC (RTSP)" : "", parts.has("remoted") ? "the Live tab" : ""].filter(Boolean).join(" and ");
-  const modes: { mode: UsbMode; title: string; detail: string }[] = [];
-  if (webcam)
-    modes.push({
-      mode: "both",
-      title: net ? "Webcam + network video" : "Webcam",
-      detail: net ? `Default. Phone camera app over USB; ${net} over the USB network.` : "Default. Phone camera app over USB.",
-    });
-  if (net) modes.push({ mode: "rtsp", title: webcam ? "Network video only" : "Network video", detail: `${net[0].toUpperCase()}${net.slice(1)} over the USB network.${webcam ? " No webcam in USB." : ""}` });
-  modes.push(USB_MODES[2]);
-  return modes;
-}
-
-/** Title of a USB mode as reported by the VRX (older settings included). */
-export const usbModeTitle = (m: string | undefined) => USB_MODES.find((x) => x.mode === m)?.title ?? m ?? "?";
 
 /**
  * A file an action writes, for disclosure in the UI. `kind`:
@@ -133,12 +96,10 @@ export function patchBootActions(): BootActions {
       "Hands crash dumps to the mod's crash collector (crashd): a crash of one of the mod's programs, or of the video app with the frame tap loaded, gives a short crash report in mods/crash/ instead of a core dump in flash; every other program's crash still gives its stock core file.",
       "Starts the daemons: statusd (status over the serial port), rtspd (RTSP for VLC) and remoted (Live tab: video and terminal), and the DHCP server on the USB network.",
       "Starts the fan controller if it's switched on (mods/fan_curve.txt, set in the Fan tab): the fan speed follows the chip temperature along a curve instead of the stock 100 %. Off, or no setting: the stock fan.",
-      "Reads the USB mode setting (default: Webcam + network video).",
-      "Runs only what's installed: without the webcam, Webcam + network video runs as Network video only; without RTSP and the Live tab's server, Network video only runs as Off; without video capture, everything runs as Off.",
-      "Skips the webcam if its crash safeguard disabled it (Webcam + network video then runs as Network video only).",
-      "Runs as Off (no frame tap, the video app as stock) if the frame-tap safeguard disabled it after a crash of the video app.",
-      "Loads the frame tap (vo_tap.so: passes each displayed frame on and encodes a copy) into the Caddx video app (ar_ldy_gnd), unless the USB mode is Off. If the video app crashes while it is loaded, the crash collector writes mods/vo_tap_fault.txt so the next boot runs without it.",
-      "Starts the webcam streamer (Webcam + network video only). If the streamer ever exits, it writes mods/uvc_fault.txt so the next boot skips the webcam.",
+      "Runs what's installed: there's no setting for it, the parts you chose in Patch decide.",
+      "Loads the frame tap (vo_tap.so: passes each displayed frame on and encodes a copy) into the Caddx video app (ar_ldy_gnd) if video capture is installed, with the crash collector, and something shows its video (the webcam, RTSP or the Live tab). If the video app crashes while it is loaded, the crash collector writes mods/vo_tap_fault.txt, and the next boots run the video app without it, exactly as stock, until you re-enable it.",
+      "Starts the webcam streamer if the webcam is installed and the frame tap runs. If the streamer ever exits, it writes mods/uvc_fault.txt, and the next boots skip the webcam until you re-enable it.",
+      "Deletes the USB mode setting of earlier versions (mods/usb_mode.txt), which nothing reads any more.",
     ],
   };
 }
@@ -146,17 +107,9 @@ export function patchBootActions(): BootActions {
 export const RESTORE_BOOT_ACTIONS: BootActions = {
   nextBoot: [
     "Moves the stock copy over fpv_gnd_run.sh, so the cleanup runs only once.",
-    `Deletes the folder ${MOD_DIR} (including the USB mode setting, the event log, the safeguard flags and the crash reports) and any mods_* uploads left in ${FPV}.`,
+    `Deletes the folder ${MOD_DIR} (including the settings, the event log, the safeguard flags and the crash reports) and any mods_* uploads left in ${FPV}.`,
   ],
   everyBoot: ["Nothing: fpv_gnd_run.sh is stock again."],
-};
-
-export const USB_MODE_BOOT_ACTIONS: BootActions = {
-  nextBoot: [`The boot hook moves the setting into ${MOD_DIR}.`],
-  everyBoot: [
-    "The boot hook reads the setting and starts the webcam and the video encoder accordingly (no setting: Webcam + network video).",
-    "Stock firmware ignores the file, and Restore deletes it.",
-  ],
 };
 
 /** Manifest written after the staged files: one "<name> <size>" line per file, then "end". */
@@ -192,7 +145,7 @@ function sections(text: string, file: string, order: string[]): Map<string, stri
 }
 
 /** Order of the parts of hook_pre.sh (inserted before the ar_ldy_gnd start line). */
-export const HOOK_PRE_SECTIONS = ["head", "dir", "log", "install", "crash", "programs", "mode", "preload"];
+export const HOOK_PRE_SECTIONS = ["head", "dir", "log", "install", "crash", "programs", "video", "preload"];
 const PRE = sections(HOOK_TEXT.pre, "hook_pre.sh", HOOK_PRE_SECTIONS);
 
 /** The mod's folder. Sets VD. */
@@ -203,8 +156,8 @@ export const HOOK_LOG = PRE.get("log")!;
 export const HOOK_INSTALL = PRE.get("install")!;
 /** Crash collector: the kernel hands every crash dump to crashd (kernel settings in RAM, stock again without the mod). */
 export const HOOK_CRASH = PRE.get("crash")!;
-/** USB mode and the two crash safeguards: sets USB_MODE (the setting), USB_RUN (what runs this boot), VM_FAULT and VM_TAP. */
-export const HOOK_MODE = PRE.get("mode")!;
+/** What runs, from the installed parts and the two crash safeguards: sets VIDEO and WEBCAM (on/off), VM_FAULT and VM_TAP. */
+export const HOOK_VIDEO = PRE.get("video")!;
 
 export const PATCH_PRE = HOOK_PRE_SECTIONS.flatMap((n) => PRE.get(n)!);
 export const PATCH_POST = sections(HOOK_TEXT.post, "hook_post.sh", ["post"]).get("post")!;
@@ -230,22 +183,6 @@ export function patchedGndRun(stock: Uint8Array): Uint8Array {
 export function restoreGndRun(stock: Uint8Array): Uint8Array {
   const lines = splitScript(stock);
   return textToBytes([lines[0], ...RESTORE_PRE, ...lines.slice(1)].join("\n"));
-}
-
-export function usbModeFile(mode: UsbMode): Uint8Array {
-  return textToBytes(
-    [
-      "# VRX video output setting, written by the Ascent VRX Mod app (USB mode tab) and read at power-on.",
-      "#",
-      "#   both  - USB webcam (live video in a phone camera app) + network video: RTSP and the app's Live tab (default)",
-      "#   rtsp  - network video only: RTSP and the Live tab; no webcam in USB (USB as stock: network + serial)",
-      "#   off   - no video output (stock behaviour)",
-      "#",
-      "# Network and serial (Caddx updater, this app) are always available.",
-      mode,
-      "",
-    ].join("\n"),
-  );
 }
 
 /** Verifies the stock script extracted from the user's image against the known 18.21.10 hash. */
@@ -339,7 +276,7 @@ export function fanStep(s: FanSetting): WriteStep {
 }
 
 /** components: the parts to install (default: all; what they require is added); the boot hook removes the others.
- * The USB mode and the fan setting aren't part of Patch: they have their own tabs (usbModeStep, fanStep). */
+ * The fan setting isn't part of Patch: it has its own tab (fanStep). */
 export interface PatchOptions { components?: ComponentId[] }
 
 /** Our payload as staged uploads plus the manifest (needs no firmware image). */
@@ -383,10 +320,6 @@ export function patchOverview(): FileChange[] {
     { label: GND_PATCHED_LABEL, path: STOCK.gndRun.vrxPath, kind: "modified" },
     ...RUNTIME_FILES,
   ];
-}
-
-export function usbModeStep(mode: UsbMode): WriteStep {
-  return { label: `USB mode setting: ${mode}`, path: `${SETTING_PREFIX}usb_mode.txt`, data: usbModeFile(mode), kind: "added", installAs: USB_MODE_FILE };
 }
 
 const RESTORE_FILES: FileChange[] = [
@@ -445,14 +378,12 @@ export const statusOverview = (): FileChange[] => [
 
 export const STATUS_BOOT_ACTIONS: BootActions = {
   nextBoot: [
-    "After Re-enable webcam: deletes the flag and starts the webcam again (in Webcam + network video).",
-    "After Re-enable video output: deletes the flag and loads the frame tap into the video app again (USB mode as set).",
+    "After Re-enable webcam: deletes the flag and starts the webcam again.",
+    "After Re-enable video output: deletes the flag and loads the frame tap into the video app again.",
   ],
   everyBoot: ["Nothing extra: statusd runs as part of the patch."],
 };
 
-/** The file USB mode writes, for the guide. */
-export const usbModeOverview = (): FileChange[] => [{ ...sized(usbModeStep("both")), label: "USB mode setting", size: undefined }];
 export const fanOverview = (): FileChange[] => [{ ...sized(fanStep({ on: false })), label: "Fan controller setting: the curve, or off", size: undefined }];
 
 export const FAN_BOOT_ACTIONS: BootActions = {

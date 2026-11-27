@@ -8,7 +8,7 @@
  * (Annex B, start codes included):
  *   le32 sequence number, le16 width, le16 height, u8 keyframe (1/0), 3 bytes 0
  * The stream starts at a keyframe. A text frame "idr" from the client asks for a keyframe.
- * 503 if the encoder isn't running (USB modes without the webcam: the library isn't loaded).
+ * 503 if the encoder isn't running (no video this boot: the frame tap isn't loaded).
  * In the browser, WebCodecs' VideoDecoder decodes Annex B directly.
  */
 #include "http.h"
@@ -27,7 +27,7 @@ void api_video(http_req *r)
 {
     struct vo_tap_ring *ring = ring_open();
     if (!ring) {
-        http_error(r->fd, 503, "no video: the webcam encoder runs only in the USB modes with the webcam");
+        http_error(r->fd, 503, "no video: the frame tap isn't loaded this boot (not installed, or its crash safeguard)");
         return;
     }
     uint8_t *msg = malloc(12 + RING_FRAME_MAX); /* one message: header + up to 512 KB of H.264 */

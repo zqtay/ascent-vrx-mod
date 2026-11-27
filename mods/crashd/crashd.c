@@ -502,7 +502,7 @@ static void write_report(const char *prog, int tap, struct crash *c)
                 c->have_sig && c->sig_code > 0 ? c->sig_addr : 0UL, c->have_regs ? where(c->pc) : "?");
             put(&f, "# %s (the Caddx video app) crashed while the frame tap vo_tap.so was loaded;\n"
                     "# the goggle video stopped until a power-cycle. The boot hook starts the video app\n"
-                    "# without the frame tap (USB mode off) while the first line is \"disabled\".\n"
+                    "# without the frame tap (no video) while the first line is \"disabled\".\n"
                     "# Re-enable it in the Ascent VRX Mod app (Status tab), or patch again.\n",
                 prog);
             report_block(&f, c);

@@ -65,7 +65,8 @@
 - ✅ The boot hook and Restore handle only the current layout (2026-11-25): the migration of earlier development installs (`vrxmod/`, `vrxmod_*`, `h264.so`, the manual install) was removed before publishing; the hook text moved to [`mods/hook/`](../../mods/hook/README.md).
 - ✅ Files in `mods/` carry their VRX names (2026-11-25): `agent`, `vo_tap.so`, `uvc_stream`, `uvc_gadget.sh`, `uvc_start.sh`, `dhcpd`, `crashd` (each build with a `.debug` twin), no `mods_` prefix. The upload names on the VRX (`mods_new_*`, `mods_set_*`) are unchanged.
 - ✅ The agent is split into three daemons (2026-11-26): `statusd` (serial status, log trimming, process watch), `rtspd` (RTSP) and `remoted` (Live tab, terminal, files, commands), with shared code in `mods/common/` ([daemons.md](daemons.md)). First step towards choosing which parts to install. Patched and checked on the device the same day: 30 of 30 checks, no measurable idle cost ([daemons.md](daemons.md#measured-on-the-vrx)).
-- Until the long test is done: for flying, USB mode **Off** keeps `ar_ldy_gnd` exactly stock.
+- Until the long test is done: for flying, Patch without *Video capture* (or Restore) keeps `ar_ldy_gnd` exactly stock.
+- ✅ No USB mode any more (2026-11-27, version 7): what's installed runs. The setting duplicated the parts chosen in Patch; the boot hook now decides from the installed parts and the two crash safeguards (state `video=`, `webcam=`) and deletes an old `usb_mode.txt`. The web app has no USB mode tab. **Needs a Patch and an on-device check.**
 - ✅ Tools only the manual install uses moved to `tools/legacy/` (`rtsp_start/`, `vrx_sh.py`, `payloads/`), with `enable_telnet.py` for emergency shell access (2026-11-25).
 - Optional: 60 fps or a lower bitrate in the encoder; show the no-signal state (the stream pauses while the goggles show the 1920×1080 logo: the Live tab then waits, and VLC may time out).
 

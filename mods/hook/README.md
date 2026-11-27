@@ -4,7 +4,7 @@ The mod starts from Caddx's own boot script `/usrdata/fpv/fpv_gnd_run.sh`. These
 
 | File | Goes | What it does |
 |---|---|---|
-| [`hook_pre.sh`](hook_pre.sh) | Before the stock `ar_ldy_gnd` start line | Creates `mods/`, moves older installs in, starts the logs, installs uploaded files (and deletes the program files of parts the manifest leaves out) and settings, hands crash dumps to `crashd`, starts the daemons (`statusd`, `rtspd`, `remoted`), the DHCP server and the fan controller, reads the USB mode and the two crash safeguards (and runs a mode only as far as its parts are installed; the frame tap only with `crashd`, which writes its safeguard), and sets the frame tap's `LD_PRELOAD` |
+| [`hook_pre.sh`](hook_pre.sh) | Before the stock `ar_ldy_gnd` start line | Creates `mods/`, moves older installs in, starts the logs, installs uploaded files (and deletes the program files of parts the manifest leaves out) and settings, hands crash dumps to `crashd`, starts the daemons (`statusd`, `rtspd`, `remoted`), the DHCP server and the fan controller, decides from the installed parts and the two crash safeguards whether video and the webcam run (the frame tap only with `crashd`, which writes its safeguard, and only if something installed shows its video), and sets the frame tap's `LD_PRELOAD` |
 | [`hook_post.sh`](hook_post.sh) | After that line | Clears `LD_PRELOAD` again and starts the webcam |
 | [`restore.sh`](restore.sh) | After the first line (`#!/bin/sh`) of the stock script, for Restore | Runs once at the next boot: deletes everything the mod left and moves the stock copy over `fpv_gnd_run.sh` |
 
@@ -13,7 +13,7 @@ What each part does on the VRX, file by file: [docs/mods/device-modifications.md
 ## Format
 
 - A line `#@ section <name>` starts a part. The header above the first one and the `#@ section` lines themselves are not shipped. Everything else is copied into `fpv_gnd_run.sh` as it is.
-- The parts of `hook_pre.sh` come in a fixed order: `head`, `dir`, `log`, `install`, `crash`, `programs`, `mode`, `preload`. The web app checks the order. Its tests also run parts on their own (`webapp/test/core.test.ts`), for example the install part against made-up upload folders.
+- The parts of `hook_pre.sh` come in a fixed order: `head`, `dir`, `log`, `install`, `crash`, `programs`, `video`, `preload`. The web app checks the order. Its tests also run parts on their own (`webapp/test/core.test.ts`), for example the install part against made-up upload folders.
 - Written for the VRX's busybox `sh`. The tests also run the hook with `dash`, a minimal POSIX shell.
 - LF line endings only. The web app refuses a file with CR characters.
 

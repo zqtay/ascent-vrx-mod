@@ -8,11 +8,11 @@ What each action writes to the VRX, and what happens at power-on.
 
 ## How the files get onto the VRX
 
-The app uses the VRX's updater over the USB serial port, the same file upload the Caddx PC Tool uses. It can only write files: it can't create folders, delete, rename or set permissions. So Patch uploads files under temporary names next to the mod's folder, plus a list of their sizes, then the boot script. At the next power-on a hook in the boot script creates the folder `/usrdata/fpv/mods` and moves the files in, but only if every file arrived complete. Settings (USB mode, fan, re-enabling the webcam or the video output) are uploaded the same way and moved in at the next power-on. The boot script is written after the files, so an interrupted upload leaves the VRX booting as before. Restore writes the stock script plus a one-time cleanup.
+The app uses the VRX's updater over the USB serial port, the same file upload the Caddx PC Tool uses. It can only write files: it can't create folders, delete, rename or set permissions. So Patch uploads files under temporary names next to the mod's folder, plus a list of their sizes, then the boot script. At the next power-on a hook in the boot script creates the folder `/usrdata/fpv/mods` and moves the files in, but only if every file arrived complete. Settings (the fan, re-enabling the webcam or the video output) are uploaded the same way and moved in at the next power-on. The boot script is written after the files, so an interrupted upload leaves the VRX booting as before. Restore writes the stock script plus a one-time cleanup.
 
 ## Patch
 
-Installs the parts of the mod you select, or updates them on a VRX that is already patched; parts you deselect are removed at the next power-on. The USB mode and the fan controller are set in their own tabs.
+Installs the parts of the mod you select, or updates them on a VRX that is already patched; parts you deselect are removed at the next power-on. What's installed is what runs: there's no separate switch. The fan controller is set in its own tab.
 
 <!-- app: action patch -->
 
@@ -21,12 +21,6 @@ Installs the parts of the mod you select, or updates them on a VRX that is alrea
 Puts the stock boot script back. The mod files are removed at the next power-on, after which the VRX runs exactly as stock.
 
 <!-- app: action restore -->
-
-## USB mode
-
-Writes only the USB mode setting.
-
-<!-- app: action usb-mode -->
 
 ## Fan
 
@@ -54,9 +48,9 @@ Logs are in `/tmp/mods` in RAM and start fresh at every power-on: the boot hook,
 
 The VRX's USB is one device with several functions: network, serial and, with the mod, the webcam. Once the webcam is part of it, the Artosyn webcam driver keeps all of USB connected only while the webcam streamer runs. If the streamer exits, USB disappears, serial included, until the next power-cycle. The goggles themselves keep working.
 
-If that happens, the webcam start script writes `mods/uvc_fault.txt`. At every later power-on the boot hook skips the webcam: Webcam + network video runs as Network video only. The serial port therefore stays reachable. The app shows the crash (exit code, boot number, the last log lines) on connect, and **Re-enable webcam** tries the webcam again at the next power-on. Patching again also re-enables it. Stopping the streamer by a signal, as a reboot does, doesn't count as a crash.
+If that happens, the webcam start script writes `mods/uvc_fault.txt`. At every later power-on the boot hook skips the webcam, while RTSP and the Live tab keep working. The serial port therefore stays reachable. The app shows the crash (exit code, boot number, the last log lines) on connect, and **Re-enable webcam** tries the webcam again at the next power-on. Patching again also re-enables it. Stopping the streamer by a signal, as a reboot does, doesn't count as a crash.
 
-The frame tap (`vo_tap.so`) runs inside the Caddx video app, so a crash there stops the goggle video until a power-cycle. It has its own safeguard: if the video app crashes while the frame tap is loaded, the mod's crash collector writes `mods/vo_tap_fault.txt`, and from the next power-on the VRX starts the video app without the frame tap, exactly as stock (the USB mode runs as Off). The app shows the crash on connect, and **Re-enable video output** loads the frame tap again at the next power-on.
+The frame tap (`vo_tap.so`) runs inside the Caddx video app, so a crash there stops the goggle video until a power-cycle. It has its own safeguard: if the video app crashes while the frame tap is loaded, the mod's crash collector writes `mods/vo_tap_fault.txt`, and from the next power-on the VRX starts the video app without the frame tap, exactly as stock (no webcam, RTSP or Live video). The app shows the crash on connect, and **Re-enable video output** loads the frame tap again at the next power-on.
 
 Crash reports: the mod hands every crash dump to its crash collector (`crashd`). For the mod's own programs, and for the video app while the frame tap is loaded, it writes a short report (registers, code addresses, stack) to `mods/crash/` instead of a core dump of up to tens of MB in the small flash; every other program still gets its stock `core` file. The reports are listed with the logs in the Status tab.
 

@@ -23,7 +23,7 @@ At every boot, before it starts the mod's programs, the boot hook sets two kerne
 |---|---|---|
 | A program of the mod: one in `/usrdata/fpv/mods/` (`statusd`, `rtspd`, `remoted`, `dhcpd`, `uvc_stream`) | Writes the report to `mods/crash/<program>.txt`, and a copy to `/tmp/mods/crash_<program>.txt` (RAM). `uvc_start.sh` puts the webcam's copy into its safeguard flag | None |
 | Any process with the frame tap `vo_tap.so` loaded (`ar_ldy_gnd` in the `both`/`rtsp` modes) | Writes the report to `mods/crash/ar_ldy_gnd.txt`, and the frame-tap safeguard flag `mods/vo_tap_fault.txt` with the report ([frame-tap.md](frame-tap.md#crash-safeguard)) | None: it would hold about 19 MB of memory, with 6 MB free in that flash |
-| Anything else: Caddx's programs, and `ar_ldy_gnd` without the frame tap (USB mode Off) | What the kernel does without the mod: the dump unchanged, as `core` in the process's working folder | Yes, as stock: mode `0600`, cut at the process's core size limit (none below one page), never-used memory left as holes |
+| Anything else: Caddx's programs, and `ar_ldy_gnd` without the frame tap | What the kernel does without the mod: the dump unchanged, as `core` in the process's working folder | Yes, as stock: mode `0600`, cut at the process's core size limit (none below one page), never-used memory left as holes |
 
 Every crash also adds a line to `mods/events.log`. What `crashd` did is logged to `/tmp/mods/crashd.log` (RAM).
 

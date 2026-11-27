@@ -1,6 +1,6 @@
 # vo_tap: the frame tap inside Caddx's video app
 
-`vo_tap.so` is the only part of the mod that runs inside Caddx's video app `ar_ldy_gnd`, and the source of all the mod's video: the USB webcam, RTSP and the web app's Live tab. On the VRX it is `/usrdata/fpv/mods/vo_tap.so`. The boot hook preloads it (`LD_PRELOAD`) into `ar_ldy_gnd` in the USB modes `both` and `rtsp`, not in `off`. (Until 2026-11-25 it was called `h264.so`.)
+`vo_tap.so` is the only part of the mod that runs inside Caddx's video app `ar_ldy_gnd`, and the source of all the mod's video: the USB webcam, RTSP and the web app's Live tab. On the VRX it is `/usrdata/fpv/mods/vo_tap.so`. The boot hook preloads it (`LD_PRELOAD`) into `ar_ldy_gnd` whenever it is installed, together with `crashd` and something that shows its video (the webcam, `rtspd` or `remoted`), and its crash safeguard is not active. (Until 2026-11-25 it was called `h264.so`.)
 
 ## How it taps the display
 
@@ -10,7 +10,7 @@
 2. It calls it with the same arguments and returns its result: the display gets every frame, unchanged and first.
 3. Only then, and only while a reader is watching, it hands every second frame (about 30 fps) to hardware encoder channel 12 with timeout 0, so the display thread never waits. The encoded H.264 goes into the ring.
 
-Nothing is changed on disk: `ar_ldy_gnd` and `libmpi_vo.so` stay stock, and without the preload (mode `off`, or after Restore) the call goes straight to Caddx's function again. The cost: the display path now runs through this code, and a crash here would stop `ar_ldy_gnd` and the goggle video. That is why it does as little as possible per frame and never blocks; the webcam streamer, `rtspd` and `remoted` are separate processes.
+Nothing is changed on disk: `ar_ldy_gnd` and `libmpi_vo.so` stay stock, and without the preload (not installed, its safeguard active, or after Restore) the call goes straight to Caddx's function again. The cost: the display path now runs through this code, and a crash here would stop `ar_ldy_gnd` and the goggle video. That is why it does as little as possible per frame and never blocks; the webcam streamer, `rtspd` and `remoted` are separate processes.
 
 ## Files
 

@@ -10,7 +10,7 @@
  * collector crashd (mods/crashd), which the kernel runs for every crash: it writes a crash report
  * and the flag vo_tap_fault.txt ("disabled"). This library adds no signal handlers to ar_ldy_gnd;
  * it only names its worker thread "vo_tap", so that a report can tell it apart. While that flag
- * says "disabled", the boot hook starts ar_ldy_gnd without this library (USB mode off), so the
+ * says "disabled", the boot hook starts ar_ldy_gnd without this library (no video), so the
  * goggles run stock.
  *
  * (It started as libvrx_jpeg.so, meant to feed a JPEG encoder for an MJPEG webcam. The VRX has no

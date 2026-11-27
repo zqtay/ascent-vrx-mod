@@ -167,3 +167,46 @@ export function componentState(id: ComponentId, files: Map<string, InstalledFile
   });
   return same ? "current" : "different";
 }
+
+/** What runs this boot, as the boot hook decided it (mods/hook/hook_pre.sh, section "video"), with the reason when not. */
+export interface RunningNow {
+  /** the frame tap is loaded: the source of the webcam, RTSP and the Live tab's video */
+  video: boolean;
+  webcam: boolean;
+  /** why video is off, when it is */
+  videoWhy?: string;
+  /** why the webcam is off, when it is */
+  webcamWhy?: string;
+}
+
+/**
+ * From the status: the boot hook's video= and webcam= (mod version 7 on). An older mod reports its USB mode instead
+ * (usb_mode_run: both, rtsp, off), read the same way until it's patched again.
+ */
+export function runningNow(s: Record<string, string>): RunningNow {
+  const files = installedFiles(s);
+  const has = (name: string) => !files || files.has(name);
+  const video = s.video !== undefined ? s.video === "on" : s.usb_mode_run === "both" || s.usb_mode_run === "rtsp";
+  const webcam = s.webcam !== undefined ? s.webcam === "on" : s.usb_mode_run === "both";
+  const videoWhy = video
+    ? undefined
+    : !has("vo_tap.so")
+      ? "video capture isn't installed"
+      : s.tap_fault === "disabled"
+        ? "turned off by the frame-tap crash safeguard"
+        : !has("crashd")
+          ? "video capture needs the crash collector, which isn't installed"
+          : s.video === undefined
+            ? "the USB mode of this older mod version is Off"
+            : "nothing installed shows the video (webcam, RTSP or Live tab)";
+  const webcamWhy = webcam
+    ? undefined
+    : !has("uvc_start.sh")
+      ? "not installed"
+      : !video
+        ? "no video this boot"
+        : s.uvc_fault === "disabled"
+          ? "turned off by its crash safeguard"
+          : "off in this older mod version's USB mode";
+  return { video, webcam, videoWhy, webcamWhy };
+}

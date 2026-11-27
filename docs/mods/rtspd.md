@@ -12,7 +12,7 @@ The mod's RTSP server ([source](../../mods/rtspd/README.md)), installed as `/usr
 | Encoder | The DVR's channel: **the DVR stops recording** while someone watches | Channel 12: **the DVR keeps recording** |
 | Stream | 1280×720, 20 fps, about 10 Mbit/s | The same as the webcam's: 1280×720, about 29.4 fps, about 6 Mbit/s |
 
-The video comes from the frame tap's ring buffer: encoded once for the webcam, RTSP and the Live tab together, only while someone watches ([frame-tap.md](frame-tap.md#the-readers)). In USB mode `off` there's no frame tap, and `DESCRIBE` answers `503`.
+The video comes from the frame tap's ring buffer: encoded once for the webcam, RTSP and the Live tab together, only while someone watches ([frame-tap.md](frame-tap.md#the-readers)). Without the frame tap (not installed, or turned off by its crash safeguard) `DESCRIBE` answers `503`.
 
 ## What it supports
 

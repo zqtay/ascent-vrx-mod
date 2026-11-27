@@ -5,7 +5,7 @@
 #
 # Everything above the first "#@ section" line (this header) is not shipped; the "#@ section"
 # lines themselves aren't either. Sections are tested on their own by webapp/test/core.test.ts,
-# and their order is fixed: head, dir, log, install, crash, programs, mode, preload.
+# and their order is fixed: head, dir, log, install, crash, programs, video, preload.
 #@ section head
 # >>> mods: Ascent VRX Mod (video over USB, fan control, status). Remove with the Ascent VRX Mod app's Restore.
 VM=/usrdata/fpv
@@ -53,8 +53,10 @@ rm -f $VM/mods_new_* $VM/mods_staged.lst  # installed, or an incomplete upload
 # half-written files (power lost while crashd, uvc_start.sh or the event log trim was writing): the
 # complete file is only ever renamed into place, so these are never needed
 rm -f $VD/*.tmp $VD/crash/*.tmp
-# settings from the app (USB mode, safeguard re-enable): uploaded next to the folder, moved in now
+# settings from the app (fan, safeguard re-enable): uploaded next to the folder, moved in now
 for f in $VM/mods_set_*; do [ -f "$f" ] || continue; VM_N=${f#$VM/mods_set_}; mv -f "$f" "$VD/$VM_N" && mods_log "new setting: $VM_N"; done
+# the USB mode setting of earlier versions: what runs now follows from the installed parts alone
+if [ -f $VD/usb_mode.txt ]; then rm -f $VD/usb_mode.txt; mods_log "removed usb_mode.txt: no USB mode any more, the installed parts decide what runs"; fi
 for f in $VD/statusd $VD/rtspd $VD/remoted $VD/dhcpd $VD/uvc_stream $VD/crashd; do if [ -f $f ] && [ ! -x $f ]; then chmod 755 $f; fi; done
 #@ section crash
 # crashes: the kernel streams every crash dump to the mod's crash collector crashd, which writes a report for the
@@ -68,15 +70,11 @@ if [ -x $VD/crashd ]; then echo 4 >$VK/core_pipe_limit && echo "|$VD/crashd %p %
 [ -x $VD/rtspd ] && setsid $VD/rtspd </dev/null >>$VL/rtspd.log 2>&1 &
 [ -x $VD/remoted ] && setsid $VD/remoted </dev/null >>$VL/remoted.log 2>&1 &
 [ -x $VD/dhcpd ] && $VD/dhcpd usb0 </dev/null >>$VL/dhcpd.log 2>&1 &
-# fan speed from the chip temperature along fan_curve.txt (set in the app), in every USB mode;
+# fan speed from the chip temperature along fan_curve.txt (set in the app), always;
 # no fan_curve.txt: the controller is off and the fan stays at the stock 100 %
 [ -f $VD/fan_ctl.sh ] && [ -f $VD/fan_curve.txt ] && setsid sh $VD/fan_ctl.sh </dev/null >/dev/null 2>&1 &
-#@ section mode
-USB_MODE=both
-if [ -f $VD/usb_mode.txt ]; then
-    m=$(grep -v '^#' $VD/usb_mode.txt | tr -cd 'a-zA-Z\n' | tr 'A-Z' 'a-z' | grep -E '^(both|rtsp|off)$' | head -1)
-    [ -n "$m" ] && USB_MODE=$m
-fi
+#@ section video
+# what runs follows from the installed parts (the app's Patch chooses them) and the two crash safeguards.
 # webcam crash safeguard: uvc_start.sh writes "disabled" when the streamer exits (USB is then down until
 # a power-cycle). Skip the webcam until the app re-enables it (writes "cleared") or a patch is installed.
 VM_FAULT=none
@@ -84,37 +82,38 @@ if [ -f $VD/uvc_fault.txt ]; then
     if [ "$(head -n 1 $VD/uvc_fault.txt)" = disabled ]; then VM_FAULT=disabled
     else rm -f $VD/uvc_fault.txt; mods_log "webcam re-enabled by the app"; echo "boot $VM_BOOT: webcam re-enabled by the app" >>$VE; fi
 fi
-USB_RUN=$USB_MODE
-if [ $VM_FAULT = disabled ]; then
-    [ "$USB_MODE" = both ] && USB_RUN=rtsp
-    mods_log "webcam skipped: disabled by the crash safeguard (uvc_fault.txt)"
-fi
 # frame-tap crash safeguard: crashd writes "disabled" when ar_ldy_gnd crashes with vo_tap.so loaded (the goggle
-# video is then gone until a power-cycle). Run as off (no preload: ar_ldy_gnd as stock) until the app re-enables it.
+# video is then gone until a power-cycle). No video (no preload: ar_ldy_gnd as stock) until the app re-enables it.
 VM_TAP=none
 if [ -f $VD/vo_tap_fault.txt ]; then
     if [ "$(head -n 1 $VD/vo_tap_fault.txt)" = disabled ]; then VM_TAP=disabled
     else rm -f $VD/vo_tap_fault.txt; mods_log "frame tap re-enabled by the app"; echo "boot $VM_BOOT: frame tap re-enabled by the app" >>$VE; fi
 fi
-if [ $VM_TAP = disabled ]; then
-    USB_RUN=off
-    mods_log "video skipped: frame tap disabled by the crash safeguard (vo_tap_fault.txt)"
+# video: the frame tap in the video app, the source of the webcam, RTSP and the Live tab's video
+VIDEO=off
+if [ -f $VD/vo_tap.so ]; then
+    if [ $VM_TAP = disabled ]; then mods_log "video skipped: frame tap disabled by the crash safeguard (vo_tap_fault.txt)"
+    # only with crashd: its crash safeguard (vo_tap_fault.txt) is written by crashd, and without it a crash of
+    # the video app with the frame tap loaded would stop the goggle video again at every boot
+    elif [ ! -x $VD/crashd ]; then mods_log "video skipped: the frame tap needs the crash collector (crashd), which isn't installed"
+    else VIDEO=on; fi
 fi
-# only installed parts run (the app's Patch chooses them): no frame tap, no video; no webcam, network video
-# only; no network video server (rtspd, remoted), no use for the frame tap without the webcam
-VM_RUN=$USB_RUN
-# the frame tap only with crashd: its crash safeguard (vo_tap_fault.txt) is written by crashd, and without it a
-# crash of the video app with the frame tap loaded would stop the goggle video again at every boot
-[ -f $VD/vo_tap.so ] && [ -x $VD/crashd ] || USB_RUN=off
-[ $USB_RUN = both ] && [ ! -f $VD/uvc_start.sh ] && USB_RUN=rtsp
-[ $USB_RUN = rtsp ] && [ ! -f $VD/rtspd ] && [ ! -f $VD/remoted ] && USB_RUN=off
-[ $USB_RUN = $VM_RUN ] || mods_log "running as $USB_RUN instead of $VM_RUN: the rest isn't installed"
+WEBCAM=off
+if [ $VIDEO = on ] && [ -f $VD/uvc_start.sh ]; then
+    if [ $VM_FAULT = disabled ]; then mods_log "webcam skipped: disabled by the crash safeguard (uvc_fault.txt)"
+    else WEBCAM=on; fi
+fi
+# the frame tap only if something reads its video: the webcam, rtspd (RTSP) or remoted (the Live tab)
+if [ $VIDEO = on ] && [ $WEBCAM = off ] && [ ! -f $VD/rtspd ] && [ ! -f $VD/remoted ]; then
+    VIDEO=off
+    mods_log "video skipped: nothing installed shows it (no webcam, RTSP or Live tab)"
+fi
 #@ section preload
 # the frame tap with its video encoder (webcam, RTSP and Live video read it): idle until someone watches
 PRE=""
-case "$USB_RUN" in both|rtsp) [ -f $VD/vo_tap.so ] && PRE="$VD/vo_tap.so" ;; esac
-printf 'boot=%s\nusb_mode=%s\nusb_mode_run=%s\nuvc_fault=%s\ntap_fault=%s\npreload=%s\n' "$VM_BOOT" "$USB_MODE" "$USB_RUN" "$VM_FAULT" "$VM_TAP" "$PRE" >$VL/state
-echo "boot $VM_BOOT mode=$USB_MODE run=$USB_RUN webcam_fault=$VM_FAULT tap_fault=$VM_TAP" >>$VE
-mods_log "usb_mode=$USB_MODE running=$USB_RUN LD_PRELOAD=$PRE"
+[ $VIDEO = on ] && PRE="$VD/vo_tap.so"
+printf 'boot=%s\nvideo=%s\nwebcam=%s\nuvc_fault=%s\ntap_fault=%s\npreload=%s\n' "$VM_BOOT" "$VIDEO" "$WEBCAM" "$VM_FAULT" "$VM_TAP" "$PRE" >$VL/state
+echo "boot $VM_BOOT video=$VIDEO webcam=$WEBCAM webcam_fault=$VM_FAULT tap_fault=$VM_TAP" >>$VE
+mods_log "video=$VIDEO webcam=$WEBCAM LD_PRELOAD=$PRE"
 if [ -n "$PRE" ]; then export LD_PRELOAD="$PRE"; fi
 # <<< mods

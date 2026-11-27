@@ -25,7 +25,7 @@ It needs the USB network link (RNDIS driver on Windows, see [tooling.md](../tool
 | `DELETE /api/file?path=/abs` | Deletes a file |
 | `POST /api/exec[?timeout=30]` | Body = command for `/bin/sh -c`, run as root. Reply body: stdout+stderr (max 1 MB). Headers: `X-Exit-Code`, `X-Signal`, `X-Timed-Out`, `X-Truncated`. At the timeout (max 600 s), the command and its children are killed. Background jobs (`cmd &`) should redirect their output (`>/dev/null 2>&1`); the reply doesn't wait for them |
 | `GET /api/term[?cols=&rows=]` | WebSocket: login shell on a pseudo-terminal. Binary frames carry terminal data both ways. A text frame `resize <cols> <rows>` resizes |
-| `GET /api/video` | WebSocket: H.264 (Annex B) from the frame tap's ring buffer ([format](#video-websocket)). `503` if the frame tap isn't loaded (USB mode `off`) |
+| `GET /api/video` | WebSocket: H.264 (Annex B) from the frame tap's ring buffer ([format](#video-websocket)). `503` if the frame tap isn't loaded this boot |
 
 Each connection runs in its own forked process (up to 10 at a time), so a slow or crashing request can't affect other connections, the other daemons or the serial status path. Idle, `remoted` sleeps until a client connects, waking otherwise only every 30 s (every 5 s while its port can't be opened yet).
 

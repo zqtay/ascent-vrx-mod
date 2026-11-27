@@ -289,7 +289,7 @@ void status_build(buf_t *b)
     uptime_str(up, sizeof(up));
     buf_printf(b, "version=%s\nfrom=%s\nuptime=%s\n", MODS_VERSION, prog_name, up);
 
-    /* what the boot hook decided this boot (boot number, USB mode, safeguard, preloads) */
+    /* what the boot hook decided this boot (boot number, video and webcam on or off, safeguards, preload) */
     snprintf(path, sizeof(path), "%s/state", cfg.ram_dir);
     read_tail(path, 4096, b);
     if (b->n && b->p[b->n - 1] != '\n') BUF_PUTS(b, "\n");
@@ -347,12 +347,12 @@ void reply_build(const char *cmd, buf_t *out)
     buf_free(&st);
 
     char path[256];
-    /* in mod_dir: the two safeguard flags, the USB mode and the fan curve (status), plus the event log (dump) */
-    static const char *flash[] = {"uvc_fault.txt", "vo_tap_fault.txt", "usb_mode.txt", "fan_curve.txt", "events.log"};
+    /* in mod_dir: the two safeguard flags and the fan curve (status), plus the event log (dump) */
+    static const char *flash[] = {"uvc_fault.txt", "vo_tap_fault.txt", "fan_curve.txt", "events.log"};
     static const char *ram[] = {"boot.log", "statusd.log", "rtspd.log", "remoted.log", "uvc.log", "vo_tap.log",
                                 "dhcpd.log", "crashd.log", "fan.log"}; /* in ram_dir */
     for (size_t i = 0; i < sizeof(flash) / sizeof(flash[0]); i++) {
-        if (!strcmp(cmd, "status") && i == 4) break; /* status: flags + settings only */
+        if (!strcmp(cmd, "status") && !strcmp(flash[i], "events.log")) break; /* status: flags + settings only */
         snprintf(path, sizeof(path), "%s/%s", cfg.mod_dir, flash[i]);
         add_file(out, flash[i], path);
     }

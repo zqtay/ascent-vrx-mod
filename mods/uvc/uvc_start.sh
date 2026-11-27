@@ -1,7 +1,7 @@
 #!/bin/sh
 # Webcam (UVC) start of the web-app install (/usrdata/fpv/mods/uvc_start.sh; the manual install's
 # version is tools/legacy/uvc/uvc_start.sh). Started in the background by the boot hook in
-# fpv_gnd_run.sh, only in the USB mode "both" (webcam + network video) and while the webcam is
+# fpv_gnd_run.sh, when the webcam and the frame tap are installed and the webcam is
 # not disabled by the crash safeguard.
 #
 # Crash safeguard: once the webcam is part of the USB gadget, all of USB (serial and network too)

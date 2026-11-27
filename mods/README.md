@@ -12,7 +12,7 @@ Each file here has the name it gets on the VRX, in `/usrdata/fpv/mods/`. Patch u
 | [`vo_tap/`](vo_tap/README.md) | `vo_tap.so` | Frame tap preloaded into `ar_ldy_gnd`: takes over its display call `AR_MPI_VO_SendFrame`, passes each frame on, and encodes H.264 on encoder channel 12 into the ring `/tmp/mods/vo_tap_h264`, the source of all the mod's video |
 | [`uvc/`](../docs/mods/webcam.md#on-the-vrx-web-app-install) | `uvc_stream` | USB webcam streamer (reads the ring) |
 | | `uvc_gadget.sh` | Adds the webcam to the USB gadget |
-| | `uvc_start.sh` | Starts the webcam at boot (mode `both`), with the crash safeguard |
+| | `uvc_start.sh` | Starts the webcam at boot, with the crash safeguard |
 | [`dhcpd/`](dhcpd/dhcpd.c) | `dhcpd` | DHCP server on the USB network (`usb0`) |
 | [`fan/`](fan/fan_ctl.sh) | `fan_ctl.sh` | Fan controller: fan speed from the chip temperature along a curve, instead of the stock 100 % ([fan.md](../docs/mods/fan.md)) |
 | [`crashd/`](crashd/crashd.c) | `crashd` | Crash collector: the kernel hands it every crash dump; reports for the mod's programs and the frame tap, stock core files for the rest ([crash-reports.md](../docs/mods/crash-reports.md)) |

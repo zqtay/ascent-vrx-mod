@@ -1,6 +1,6 @@
 # Caddx Ascent VRX: firmware reverse engineering and the Ascent VRX Mod
 
-Notes from reverse engineering the Caddx Ascent ground unit (VRX) firmware `Ascent_G_Gnd_18_21_10.img`, and the mod built on them, the **Ascent VRX Mod**. It adds video over USB (phone webcam, RTSP, the browser's Live view), a temperature-controlled fan, live status with the radio link, logs and a terminal, and crash safeguards. It's installed and removed with an offline web app; no firmware is flashed.
+Notes from reverse engineering the Caddx Ascent ground unit (VRX) firmware `Ascent_G_Gnd_18_21_10.img`, and the mod built on them, the **Ascent VRX Mod**: what it does and how to start are on the [project's front page](../README.md). This page is the index of the docs.
 
 > **Disclaimer.** This is an unofficial project, not affiliated with or endorsed by Caddx or Artosyn. Modifying your VRX may void its warranty and could leave it unable to boot or show video. **Use it entirely at your own risk.** The software, scripts and information here are provided "as is", without warranty of any kind, and the authors are not responsible or liable for any damage to your equipment, loss of data, or any other loss arising from their use.
 
@@ -17,7 +17,7 @@ The docs are in three folders:
 | USB network link to the VRX (RNDIS, `192.168.3.102`) | ✅ Working; the mod's DHCP server gives the PC an address |
 | **Phone via USB webcam (UVC)** | ✅ Live FPV video (H.264 1280×720 at 30 fps) in an Android USB camera app; the DVR keeps recording; starts at boot |
 | PC via RTSP (VLC) and the web app's Live tab | ✅ Served by the mod's `rtspd` and `remoted` from the same encoder; the DVR keeps recording |
-| Web app: Patch, Restore, USB mode, Fan, Status, Live | ✅ Tested on the VRX (2026-11-24/25), including Restore → Patch ([webapp/](../webapp/README.md)) |
+| Web app: Patch, Restore, Fan, Status, Live | ✅ Tested on the VRX (2026-11-24/25), including Restore → Patch ([webapp/](../webapp/README.md)) |
 | Webcam crash safeguard | ✅ Tested on the VRX: after a streamer crash the next boot skips the webcam so serial and network stay reachable; Re-enable brings it back |
 | Frame-tap crash safeguard | ✅ Tested on the VRX: after a crash of the video app with the frame tap loaded, the next boots run it as stock; Re-enable brings the frame tap back ([frame-tap.md](mods/frame-tap.md#crash-safeguard)) |
 | Crash collector `crashd` | ✅ Installed and tested on the VRX: reports for the mod's programs, stock core files for the rest, the frame-tap flag ([crash-reports.md](mods/crash-reports.md), records in [tools/crash/records/](../tools/crash/records/README.md)) |
@@ -30,7 +30,7 @@ The docs are in three folders:
 | File | Contents |
 |---|---|
 | [connection.md](guide/connection.md) | Connecting the app; watching on a phone (webcam), in VLC (RTSP) or in the Live tab; the one-time USB network setup on Windows |
-| [patch.md](guide/patch.md) | What Patch, Restore, USB mode, Fan and Status write, how the files get onto the VRX, the status, the crash safeguards, and what stays stock |
+| [patch.md](guide/patch.md) | What Patch, Restore, Fan and Status write, how the files get onto the VRX, the status, the crash safeguards, and what stays stock |
 
 These pages are the only copy of the user instructions: the web app builds its **How it works** page from them (`webapp/scripts/gen-guide.mjs`), screenshots included. They use a small Markdown subset, described at the top of [`webapp/scripts/guide-md.mjs`](../webapp/scripts/guide-md.mjs); the build fails on anything outside it. Developer details belong in `mods/` and `stock/`.
 
@@ -74,7 +74,7 @@ To modify a VRX, use the [web app](../webapp/README.md). It needs only Chrome or
 
 1. **Watch the video** on a phone (webcam), in VLC (RTSP) or in the app's Live tab, and set up the PC's USB network once (only for RTSP and the Live tab): [guide/connection.md](guide/connection.md). The app shows the same guide under **How it works**.
 2. **Shell:** the web app's **Live** tab → **Open terminal**, or `python tools/device/vrx_http.py term`.
-3. **USB output:** the web app's USB mode tab (Webcam + network video / Network video only / Off), then power-cycle. If the serial port or USB network keeps disappearing, choose *Off*.
+3. **What runs:** the parts you choose in Patch. To leave something out, for example the webcam (then serial and the USB network no longer depend on it) or all video for a flight, deselect it and patch again.
 4. **Fan (optional):** the web app's Fan tab, after patching: *Temperature curve* runs the fan from the chip temperature, quieter when it's cool; *Off* keeps the stock 100 %. Power-cycle to apply ([mods/fan.md](mods/fan.md)).
 
 ## Safety summary

@@ -1,6 +1,6 @@
 # Fan controller
 
-The stock firmware runs the VRX's fan at full speed all the time: `GlassesUI` sets it to 100 % once at start, and nothing reads a temperature ([../stock/system-architecture.md](../stock/pwm.md#the-fan-pwm1)). The mod's fan controller [`mods/fan/fan_ctl.sh`](../../mods/fan/fan_ctl.sh) sets the speed from the chip temperature instead, along a curve. It's optional and off until you switch it on: Patch installs it as `/usrdata/fpv/mods/fan_ctl.sh` while the part *Fan controller* is selected (the default), but the boot hook starts it, in every USB mode, only when the setting `/usrdata/fpv/mods/fan_curve.txt` is there.
+The stock firmware runs the VRX's fan at full speed all the time: `GlassesUI` sets it to 100 % once at start, and nothing reads a temperature ([../stock/system-architecture.md](../stock/pwm.md#the-fan-pwm1)). The mod's fan controller [`mods/fan/fan_ctl.sh`](../../mods/fan/fan_ctl.sh) sets the speed from the chip temperature instead, along a curve. It's optional and off until you switch it on: Patch installs it as `/usrdata/fpv/mods/fan_ctl.sh` while the part *Fan controller* is selected (the default), but the boot hook starts it only when the setting `/usrdata/fpv/mods/fan_curve.txt` is there.
 
 ## How it works
 

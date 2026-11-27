@@ -151,7 +151,7 @@ const latin1 = (d: Uint8Array) => {
 };
 
 /**
- * Asks the VRX's statusd for its status (cmd "status": status + safeguard flag + USB mode) or for
+ * Asks the VRX's statusd for its status (cmd "status": status + safeguard flags + fan setting) or for
  * everything ("dump": also every log). Throws NoStatusdError if nothing answers within timeoutMs.
  */
 export async function queryStatusd(client: OtraClient, t: Transport, cmd: StatusdCommand, timeoutMs = 4000): Promise<StatusdReply> {

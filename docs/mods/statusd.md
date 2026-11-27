@@ -1,6 +1,6 @@
 # `statusd`: status over the serial port
 
-The mod's status daemon ([source](../../mods/statusd/README.md)), installed as `/usrdata/fpv/mods/statusd`. It answers the web app's status and log requests over the USB serial port, so the app's Connect, Status, USB mode and Fan tabs work with no driver on the PC. It also hands out [`remoted`](remoted.md)'s access key, keeps the RAM logs small, and logs process starts and exits.
+The mod's status daemon ([source](../../mods/statusd/README.md)), installed as `/usrdata/fpv/mods/statusd`. It answers the web app's status and log requests over the USB serial port, so the app's Connect, Status and Fan tabs work with no driver on the PC. It also hands out [`remoted`](remoted.md)'s access key, keeps the RAM logs small, and logs process starts and exits.
 
 It's the daemon the app needs to see the mod at all: without it, the VRX looks unpatched. The other daemons: [daemons.md](daemons.md).
 
@@ -20,8 +20,8 @@ A VRX without `statusd` has no folder `/tmp/mods/req`: the updater can't create 
 `@file <name> <bytes sent> <file size>\n<bytes>\n` per file (at most the newest 64 KB of each), or `@missing <name>\n`. `remoted`'s `/api/status` and `/api/dump` send the same payload ([remoted.md](remoted.md#http-api)).
 
 The first file is `status`, with `key=value` lines:
-- from the boot hook's `/tmp/mods/state`: boot number, USB mode setting and the mode running this boot, safeguard state, `LD_PRELOAD`;
-- `version` (5 since the split, 6 since everything in RAM moved under `/tmp/mods`), `from` (`statusd`, or `remoted` for `/api/status`) and `uptime`;
+- from the boot hook's `/tmp/mods/state`: boot number, whether video and the webcam run this boot (`video`, `webcam`: `on` or `off`), the safeguard states, `LD_PRELOAD`. Until version 6 it reported a USB mode instead (`usb_mode`, `usb_mode_run`);
+- `version` (5 since the split, 6 since everything in RAM moved under `/tmp/mods`, 7 since the USB mode was dropped), `from` (`statusd`, or `remoted` for `/api/status`) and `uptime`;
 - from the fan controller's `/tmp/mods/fan`: `fan_temp_c`, `fan_pct`, `fan_mode` ([fan.md](fan.md#status-and-logs));
 - `installed`: the mod's program files in `/usrdata/fpv/mods/`, each as `<name>:<size>:<crc32 hex>`, comma-separated (the app compares them with its own copies and shows which parts are installed and up to date); and `pending`: the file names of an upload waiting for the next power-on (from its complete manifest `/usrdata/fpv/mods_staged.lst`), only while there is one;
 - process IDs of `ar_ldy_gnd`, `statusd`, `rtspd`, `remoted`, `uvc_stream`, `dhcpd`, `telnetd` and `ar_fpv_upgrade`;
@@ -35,7 +35,7 @@ The first file is `status`, with `key=value` lines:
   The fields and what is known about them: [radio.md](../stock/radio.md#reading-the-status-tested-on-the-vrx-2026-11-26).
 - `remoted`: `http_port`, `http_listening` (from `/proc/net/tcp`) and `http_token` (the access key, from `/tmp/mods/token`; empty without `remoted`).
 
-`status` adds the two safeguard flags `uvc_fault.txt` and `vo_tap_fault.txt`, and the settings `usb_mode.txt` and `fan_curve.txt` (from `/usrdata/fpv/mods`). `dump` also adds `events.log`, the crash reports `crash/*.txt` and every log in `/tmp/mods`.
+`status` adds the two safeguard flags `uvc_fault.txt` and `vo_tap_fault.txt`, and the setting `fan_curve.txt` (from `/usrdata/fpv/mods`). `dump` also adds `events.log`, the crash reports `crash/*.txt` and every log in `/tmp/mods`.
 
 `statusd` learns about the other daemons only from outside, so the status is right whichever of them are installed ([daemons.md](daemons.md)).
 

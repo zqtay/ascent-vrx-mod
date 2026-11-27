@@ -7,7 +7,6 @@ import { ConnectCard } from "./ConnectCard";
 import { FirmwareCard } from "./FirmwareCard";
 import { PatchPanel } from "./PatchPanel";
 import { RestorePanel } from "./RestorePanel";
-import { UsbModePanel } from "./UsbModePanel";
 import { FanPanel } from "./FanPanel";
 import { RunView, type RunState } from "./RunView";
 import { LogView, type LogLine } from "./LogView";
@@ -16,9 +15,9 @@ import { StatusPanel, type StatusdState } from "./StatusPanel";
 import { LivePanel } from "./LivePanel";
 import { mergeReply, NoStatusdError, queryStatusd, type StatusdCommand } from "../core/statusd";
 import { fetchStatus, netAccess, TokenRefusedError } from "../core/net";
-import { installedFiles } from "../core/components";
+import { installedFiles, runningNow } from "../core/components";
 
-type Tab = "patch" | "restore" | "mode" | "fan" | "status" | "live";
+type Tab = "patch" | "restore" | "fan" | "status" | "live";
 const NO_STATUSD: StatusdState = { reply: null, error: null, noStatusd: false, loading: false };
 const SETTLE_SECONDS = 60;
 /** Status tab: one status read over the USB network per second; it stops after this many failures in a row */
@@ -89,7 +88,8 @@ export default function App() {
         const reply = await queryStatusd(c, t, cmd);
         setStatusd({ reply, error: null, noStatusd: false, loading: false });
         const s = reply.status;
-        addLog(`Status: mod installed, boot ${s.boot ?? "?"}, USB mode ${s.usb_mode ?? "?"}${s.usb_mode_run !== s.usb_mode ? ` (running as ${s.usb_mode_run})` : ""}.`);
+        const run = runningNow(s);
+        addLog(`Status: mod installed, boot ${s.boot ?? "?"}, video ${run.video ? "on" : "off"}, webcam ${run.webcam ? "on" : "off"}.`);
         if (reply.tapFault?.state === "disabled")
           addLog("The video app crashed while the frame tap was loaded; the frame-tap safeguard has turned video output off. See the Status tab.", "warn");
         if (reply.fault?.state === "disabled") addLog("The webcam crash safeguard has disabled the webcam. See the Status tab.", "warn");
@@ -296,7 +296,7 @@ export default function App() {
         <div className="main-col">
           <div className="setup">
             <ConnectCard transport={transport} info={info} versionOk={versionOk} busy={busy} onConnect={connect} onDisconnect={disconnect} onHelp={howConnect} />
-            <FirmwareCard notNeeded={tab === "mode" || tab === "fan" || tab === "status" || tab === "live"} firmware={firmware} error={fwError} loading={fwLoading} busy={busy} onPick={pickFirmware} />
+            <FirmwareCard notNeeded={tab === "fan" || tab === "status" || tab === "live"} firmware={firmware} error={fwError} loading={fwLoading} busy={busy} onPick={pickFirmware} />
           </div>
 
           {tapFault && tab !== "status" && (
@@ -325,7 +325,6 @@ export default function App() {
               [
                 ["patch", "Patch"],
                 ["restore", "Restore"],
-                ["mode", "USB mode"],
                 ["fan", "Fan"],
                 ["status", "Status"],
                 ["live", "Live"],
@@ -341,7 +340,6 @@ export default function App() {
           <main className="panel">
             {tab === "patch" && <PatchPanel firmware={firmware} status={statusd.reply?.status} canWrite={canWrite} blocked={blocked} onRun={execute} onHow={howPatch} />}
             {tab === "restore" && <RestorePanel firmware={firmware} canWrite={canWrite} blocked={blocked} onRun={execute} onHow={howPatch} />}
-            {tab === "mode" && <UsbModePanel current={statusd.reply?.status} canWrite={canWrite} blocked={blocked} onRun={execute} onHow={howPatch} />}
             {tab === "fan" && (
               <FanPanel
                 current={statusd.reply?.status}

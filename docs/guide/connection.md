@@ -38,7 +38,7 @@ One-time only. If the PC then gets no `192.168.3.x` address, set `192.168.3.10/2
 
 ## USB webcam (UVC)
 
-*Phone · USB mode: Webcam + network video*
+*Phone · needs the parts USB webcam and Video capture*
 
 The VRX shows up as a standard USB camera. Android camera apps bring their own webcam driver, so this works on any phone with USB-C/OTG. A small library inside the Caddx video app sends each frame to a spare hardware H.264 encoder, so the DVR keeps recording. The same encoder feeds RTSP and the Live tab, and it only runs while someone watches.
 
@@ -49,7 +49,7 @@ No setup needed. Windows camera apps can't show H.264, so use RTSP on a PC.
 
 ## RTSP stream
 
-*PC · USB modes: Webcam + network video, Network video only*
+*PC · needs the parts RTSP stream and Video capture, and the USB network*
 
 The mod's RTSP server (rtspd) serves the video as an RTSP stream over the VRX's USB network link (RNDIS): the same H.264 as the webcam, 1280×720 at about 30 fps. It runs in its own program, not inside the Caddx video app, and the DVR keeps recording while you watch.
 

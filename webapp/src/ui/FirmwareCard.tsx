@@ -8,7 +8,7 @@ interface Props {
   loading: boolean;
   busy: boolean;
   onPick: (f: File) => void;
-  /** The current tab doesn't use the image (USB mode, Status, Live). */
+  /** The current tab doesn't use the image (Fan, Status, Live). */
   notNeeded?: boolean;
 }
 

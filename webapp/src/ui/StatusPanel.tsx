@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { StatusdReply } from "../core/statusd";
-import { MOD_DIR, RAM_LOGS, reenableTapStep, reenableWebcamStep, usbModeTitle, type WriteStep } from "../core/recipes";
-import { COMPONENTS, componentState, installedFiles, pendingFiles } from "../core/components";
+import { MOD_DIR, RAM_LOGS, reenableTapStep, reenableWebcamStep, type WriteStep } from "../core/recipes";
+import { COMPONENTS, componentState, installedFiles, pendingFiles, runningNow } from "../core/components";
 import { radioView } from "../core/radio";
 
 export interface StatusdState {
@@ -43,7 +43,7 @@ export interface LiveInfo {
 /** Log files in the order shown, with a short description. */
 const LOGS: [string, string][] = [
   ["status", "Live state, as statusd sees it now"],
-  ["boot.log", "Boot hook: install, USB mode, safeguard"],
+  ["boot.log", "Boot hook: install, what runs, safeguards"],
   ["statusd.log", "Status daemon: processes starting and exiting, status requests"],
   ["rtspd.log", "RTSP server: viewers"],
   ["remoted.log", "Remote access: Live video viewers, terminal, commands, files"],
@@ -55,18 +55,8 @@ const LOGS: [string, string][] = [
   ["events.log", "Event log in flash: every boot, installs, crashes"],
   ["uvc_fault.txt", "Webcam safeguard flag"],
   ["vo_tap_fault.txt", "Frame-tap safeguard flag"],
-  ["usb_mode.txt", "USB mode setting"],
   ["fan_curve.txt", "Fan controller setting"],
 ];
-
-const modeTitle = usbModeTitle;
-
-/** Why the USB mode runs as another one this boot. */
-function runReason(s: Record<string, string>): string {
-  if (s.tap_fault === "disabled") return "frame-tap safeguard";
-  if (s.uvc_fault === "disabled" && s.usb_mode === "both") return "webcam safeguard";
-  return "not all of its parts are installed";
-}
 
 const STATE_TEXT = { current: "up to date", different: "another version than this app's", partial: "incomplete", missing: "" } as const;
 const running = (pid: string | undefined) => (pid && pid !== "0" ? <span className="good">running</span> : <span className="muted">not running</span>);
@@ -98,6 +88,7 @@ export function StatusPanel({ statusd, connected, canQuery, canWrite, blocked, o
   const files = installedFiles(s);
   const pending = pendingFiles(s);
   const radio = radioView(s);
+  const run = runningNow(s);
   const notInstalled = (name: string) => files !== null && !files.has(name);
 
   const save = () => {
@@ -172,7 +163,7 @@ export function StatusPanel({ statusd, connected, canQuery, canWrite, blocked, o
             The Caddx video app (ar_ldy_gnd) crashed{tap.sig ? ` (signal ${tap.sig})` : ""}
             {tap.boot ? ` on boot ${tap.boot}` : ""}
             {tap.uptime ? `, ${uptimeText(tap.uptime)} after power-on` : ""}, which stopped the goggle video until a power-cycle. The VRX now starts
-            it without the frame tap (vo_tap.so), exactly as stock, so the USB mode runs as Off: no webcam, RTSP or Live video.
+            it without the frame tap (vo_tap.so), exactly as stock: no webcam, RTSP or Live video.
             {tap.where ? ` Where: ${tap.where}${tap.pc ? `, at ${tap.pc}` : ""}.` : ""}
           </p>
           <p className="small muted">
@@ -207,7 +198,7 @@ export function StatusPanel({ statusd, connected, canQuery, canWrite, blocked, o
             {fault.pc ? `, crashing at ${fault.pc}` : ""}
             {fault.boot ? ` on boot ${fault.boot}` : ""}
             {fault.uptime ? `, ${uptimeText(fault.uptime)} after power-on` : ""}. That takes all of USB down until a power-cycle, so the VRX now skips the
-            webcam at power-on and the serial port stays reachable. Webcam + network video runs as Network video only.
+            webcam at power-on and the serial port stays reachable. RTSP and the Live tab keep working.
           </p>
           <p className="small muted">
             Save the logs first if you want to report it{fault.pc ? ": the details below include a crash report (registers and code addresses)" : ""}. Re-enabling tries the webcam again at the next power-on; if it crashes again, the safeguard
@@ -239,14 +230,14 @@ export function StatusPanel({ statusd, connected, canQuery, canWrite, blocked, o
           <dd>
             Installed · boot {s.boot ?? "?"} · up {uptimeText(s.uptime)}
           </dd>
-          <dt>USB mode</dt>
+          <dt>Video</dt>
           <dd>
-            {modeTitle(s.usb_mode)}
-            {s.usb_mode_run && s.usb_mode_run !== s.usb_mode && (
-              <span className="bad">
-                {" "}
-                · running as {modeTitle(s.usb_mode_run)} ({runReason(s)})
-              </span>
+            {run.video ? (
+              <>
+                <span className="good">on</span> <span className="muted">(frame tap loaded; it encodes only while someone watches)</span>
+              </>
+            ) : (
+              <span className={s.tap_fault === "disabled" ? "bad" : "muted"}>off: {run.videoWhy}</span>
             )}
           </dd>
           {files && (
@@ -274,13 +265,13 @@ export function StatusPanel({ statusd, connected, canQuery, canWrite, blocked, o
           <dd>
             {notInstalled("uvc_stream") ? (
               <span className="muted">not installed</span>
-            ) : s.usb_mode_run === "both" ? (
+            ) : run.webcam ? (
               <>
                 streamer {running(s.proc_uvc_stream)}
                 {s.webcam_in_usb === "1" ? " · in the USB device" : ""}
               </>
             ) : (
-              <span className="muted">off</span>
+              <span className={s.uvc_fault === "disabled" ? "bad" : "muted"}>off: {run.webcamWhy}</span>
             )}
           </dd>
           <dt>RTSP</dt>
@@ -294,7 +285,7 @@ export function StatusPanel({ statusd, connected, canQuery, canWrite, blocked, o
             ) : (
               <span className="muted">not listening yet</span>
             )}
-            {s.usb_mode_run === "off" && <span className="muted"> · no video in USB mode Off</span>}
+            {!run.video && <span className="muted"> · no video this boot</span>}
           </dd>
           <dt>Remote access</dt>
           <dd>

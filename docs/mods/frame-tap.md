@@ -2,7 +2,7 @@
 
 All of the mod's video (the USB webcam, RTSP and the web app's Live tab) comes from one small library, `vo_tap.so` ([`mods/vo_tap/`](../../mods/vo_tap/README.md)). It is the only part of the mod that runs inside Caddx's video app `ar_ldy_gnd`. It takes over the app's display call, passes every frame on to the display unchanged, and sends a copy of every second frame to a spare hardware encoder channel. The encoded H.264 goes into a ring buffer in RAM, where the webcam streamer, `rtspd` and `remoted` read it.
 
-It is loaded in the USB modes `both` and `rtsp`. In `off`, and after Restore, `ar_ldy_gnd` runs exactly as stock.
+The boot hook loads it whenever it's installed together with the crash collector `crashd` and something that shows its video (the webcam, `rtspd` or `remoted`), and its crash safeguard isn't active. Otherwise, and after Restore, `ar_ldy_gnd` runs exactly as stock. Until version 6 a USB mode setting could also turn it off; that setting is gone.
 
 ## Stock path and modded path
 
@@ -48,7 +48,7 @@ That is all the code that runs in the display thread ([`vo_tap.c`](../../mods/vo
 **Scope:**
 - Nothing is changed on disk: `ar_ldy_gnd` and `libmpi_vo.so` stay stock. The takeover exists only in the memory of the running app.
 - The boot hook exports `LD_PRELOAD` only for the line that starts `ar_ldy_gnd` and unsets it right after ([device-modifications.md](device-modifications.md)). The library's start-up code also checks that it is inside `ar_ldy_gnd` (`/proc/self/exe`) and otherwise starts nothing.
-- Without the preload (USB mode `off`, or after Restore) the call goes straight to Caddx's function again, from the next boot on.
+- Without the preload (not installed, its safeguard active, or after Restore) the call goes straight to Caddx's function again, from the next boot on.
 
 ## The worker thread
 
@@ -99,7 +99,7 @@ flowchart LR
 - **Readers don't affect each other.** They take frames by sequence number without removing them. A slow reader falls behind on its own and skips to the next keyframe.
 - **Encoder on demand:** readers send a heartbeat; the encoder runs only while someone watches.
 - **Stream:** 1280×720, about 6 Mbit/s, a keyframe every second, about 29.4 fps.
-- **Only while the frame tap is loaded:** in the USB modes `both` and `rtsp`. In `off`, `/api/video` and RTSP's `DESCRIBE` answer `503`.
+- **Only while the frame tap is loaded.** Without it, `/api/video` and RTSP's `DESCRIBE` answer `503`.
 - **No signal:** while the goggles show the 1920×1080 no-signal logo, the encoder pauses and no frames come.
 
 To save the stream on the PC: `python tools/device/vrx_http.py video out.h264`.
@@ -124,10 +124,10 @@ Like the webcam ([webcam.md](webcam.md#crash-safeguard)), the frame tap has a sa
 
 1. **Detection, outside `ar_ldy_gnd`:** the mod's crash collector `crashd` gets every crash dump from the kernel ([crash-reports.md](crash-reports.md)). If the crashed process has `vo_tap.so` loaded, the crash counts as one of the frame tap's, wherever in the app it happened: with the frame tap loaded, a crash elsewhere can't be told apart, and the safe reaction is the same. `vo_tap.so` itself adds no signal handlers to `ar_ldy_gnd`; it only names its worker thread `vo_tap`.
 2. **On a crash** `crashd` writes `mods/vo_tap_fault.txt`: first line `disabled`, then `boot=`, `sig=` (the signal), `where=` (in `vo_tap.so`'s code, in its worker thread, called from `vo_tap.so`, or elsewhere in `ar_ldy_gnd`, with the thread's name), `uptime=`, `addr=` (the faulting address) and `pc=` (the crashing instruction, as `<file>+0x<offset>`), followed by the crash report: registers, backtrace, code addresses on the stack. The file is written whole and then renamed into place, so the hook never reads half of it. It also keeps the report as `mods/crash/ar_ldy_gnd.txt` and adds a line to `mods/events.log`. No core dump is written: it would hold about 19 MB of memory, with 6.1 MiB free on that partition. The crash itself goes ahead as it would have: the app ends, and the goggle video is gone until a power-cycle.
-3. **Next boots:** while the flag says `disabled`, the boot hook runs as USB mode **Off**: no preload, so `ar_ldy_gnd` runs exactly as stock, and no webcam, RTSP or Live video. The status shows `tap_fault=disabled` and `usb_mode_run=off`.
+3. **Next boots:** while the flag says `disabled`, the boot hook runs without video: no preload, so `ar_ldy_gnd` runs exactly as stock, and no webcam, RTSP or Live video. The status shows `tap_fault=disabled` and `video=off`.
 4. **Re-enable:** the web app shows the crash (signal, where, boot, uptime) on connect, with **Re-enable video output** in the Status tab. That uploads `cleared`, which the hook moves over the flag and deletes at the next power-on. Patching again also clears it.
 
-Not detected: a crash without a dump, i.e. the app killed with `SIGKILL` (e.g. by the kernel when memory runs out), and a hang. A crash of `ar_ldy_gnd` without the frame tap loaded (USB mode Off) keeps the stock behaviour: a `core` file in its working folder, if that can be written ([core dumps](../stock/system-architecture.md#core-dumps)).
+Not detected: a crash without a dump, i.e. the app killed with `SIGKILL` (e.g. by the kernel when memory runs out), and a hang. A crash of `ar_ldy_gnd` without the frame tap loaded keeps the stock behaviour: a `core` file in its working folder, if that can be written ([core dumps](../stock/system-architecture.md#core-dumps)).
 
 **Tested on the VRX (2026-11-25)**, [record](../../tools/crash/records/2026-11-25_3_ar_ldy_gnd_frame_tap.txt):
 1. `kill -SEGV $(pidof ar_ldy_gnd)`. The goggle video stopped, and `ar_ldy_gnd` was gone 1 s later. `crashd` wrote the flag, the report and the event line. No core file was written, and the agent (today `statusd`, `rtspd` and `remoted`), the webcam streamer and `GlassesUI` kept running.

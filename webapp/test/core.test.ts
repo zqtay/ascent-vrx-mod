@@ -1,20 +1,20 @@
 // Core tests (Node): npm test
 //   VRX_IMG=<path to Ascent_G_Gnd_18_21_10.img (or a synthetic copy)>  enables the image tests.
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync, mkdirSync, existsSync, statSync, readdirSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync, mkdirSync, existsSync, statSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildFrame, OtraClient, type Transport } from "../src/core/otra";
 import { loadFirmware } from "../src/core/stock";
 import {
-  PATCH_PRE, PATCH_POST, RESTORE_PRE, HOOK_DIR, HOOK_LOG, HOOK_INSTALL, HOOK_MODE, MANIFEST, MOD_DIR, USB_MODE_FILE, UVC_FAULT_FILE, STATUSD_REQUEST,
+  PATCH_PRE, PATCH_POST, RESTORE_PRE, HOOK_DIR, HOOK_LOG, HOOK_INSTALL, HOOK_VIDEO, MANIFEST, MOD_DIR, UVC_FAULT_FILE, STATUSD_REQUEST,
   FPV, RAM_LOGS, HOOK_PRE_SECTIONS, hookSections, VRX_IP,
-  manifestFile, patchPlan, restorePlan, patchedGndRun, restoreGndRun, usbModeFile, usbModeStep, reenableTapStep,
+  manifestFile, patchPlan, restorePlan, patchedGndRun, restoreGndRun, reenableTapStep,
   reenableWebcamStep, type StockScripts,
-  DEFAULT_FAN_CURVE, FAN_CURVE_FILE, fanCurveError, fanCurveFile, fanPctAt, fanStep, parseFanCurve, usbModesFor,
+  DEFAULT_FAN_CURVE, FAN_CURVE_FILE, fanCurveError, fanCurveFile, fanPctAt, fanStep, parseFanCurve,
 } from "../src/core/recipes";
 import { HOOK_TEXT, PAYLOAD_FILES } from "../src/core/payload.gen";
-import { ALL_COMPONENTS, componentFiles, componentState, installedComponents, installedFiles, pendingFiles, toggleComponent, withRequirements } from "../src/core/components";
+import { ALL_COMPONENTS, componentFiles, componentState, installedComponents, installedFiles, pendingFiles, runningNow, toggleComponent, withRequirements } from "../src/core/components";
 import { crc32, fromBase64 } from "../src/core/bytes";
 import { statusdRequestFile, extractReply, NoStatusdError, parseStatusdPayload, parseFault, queryStatusd, replyFromPayload, mergeReply } from "../src/core/statusd";
 import { fetchStatus, netAccess, rtspUrl, TokenRefusedError, wsUrl } from "../src/core/net";
@@ -254,12 +254,12 @@ await test("queryStatusd against a fake VRX with statusd", async () => {
   const asked: string[] = [];
   vrx.statusd = (cmd) => {
     asked.push(cmd);
-    return statusdPayload({ status: "agent=1\nusb_mode=both\nusb_mode_run=rtsp\n", "uvc_fault.txt": "disabled\nboot=2\nrc=1\n", "vo_tap_fault.txt": "disabled\nboot=2\nsig=6\n", "usb_mode.txt": "both\n", "boot.log": "l".repeat(5000) });
+    return statusdPayload({ status: "boot=2\nvideo=on\nwebcam=off\n", "uvc_fault.txt": "disabled\nboot=2\nrc=1\n", "vo_tap_fault.txt": "disabled\nboot=2\nsig=6\n", "fan_curve.txt": "off\n", "boot.log": "l".repeat(5000) });
   };
   const c = new OtraClient(vrx);
   const r = await queryStatusd(c, vrx, "dump");
   assert(asked.join() === "dump", "command");
-  assert(r.status.usb_mode_run === "rtsp" && r.fault?.state === "disabled" && r.fault.boot === "2", JSON.stringify(r.status));
+  assert(r.status.webcam === "off" && r.fault?.state === "disabled" && r.fault.boot === "2", JSON.stringify(r.status));
   assert(r.tapFault?.state === "disabled" && r.tapFault.sig === "6", "frame-tap flag");
   assert(r.files.get("boot.log")!.text.length === 5000, "log");
   // the updater still works afterwards
@@ -277,12 +277,12 @@ await test("queryStatusd reports a VRX without statusd", async () => {
   assert(vrx.files.has(STATUSD_REQUEST), "request not written to RAM");
 });
 await test("status over the network: parsed like serial, merged without losing the logs, refused key", async () => {
-  const dump = replyFromPayload(statusdPayload({ status: "boot=3\ncpu_busy=20\n", "boot.log": "old log", "usb_mode.txt": "both\n" }));
+  const dump = replyFromPayload(statusdPayload({ status: "boot=3\ncpu_busy=20\n", "boot.log": "old log", "fan_curve.txt": "off\n" }));
   assert(dump.logsAt !== undefined && dump.status.cpu_busy === "20", "dump has logs");
   const acc = { base: "http://vrx.test:8080", token: "0".repeat(32) };
   const realFetch = globalThis.fetch;
   const asked: string[] = [];
-  let answer: () => Response = () => new Response(statusdPayload({ status: "boot=3\ncpu_busy=31\nfrom=remoted\n", "usb_mode.txt": "rtsp\n" }));
+  let answer: () => Response = () => new Response(statusdPayload({ status: "boot=3\ncpu_busy=31\nfrom=remoted\n", "fan_curve.txt": "50 60\n" }));
   globalThis.fetch = (async (url: string) => {
     asked.push(String(url));
     return answer();
@@ -292,7 +292,7 @@ await test("status over the network: parsed like serial, merged without losing t
     assert(asked[0] === `${acc.base}/api/status?token=${acc.token}`, asked[0]);
     assert(st.status.cpu_busy === "31" && st.status.from === "remoted" && st.logsAt === undefined, JSON.stringify(st.status));
     const m = mergeReply(dump, st);
-    assert(m.status.cpu_busy === "31" && m.files.get("usb_mode.txt")?.text === "rtsp\n", "newer status and settings win");
+    assert(m.status.cpu_busy === "31" && m.files.get("fan_curve.txt")?.text === "50 60\n", "newer status and settings win");
     assert(m.files.get("boot.log")?.text === "old log" && m.logsAt === dump.logsAt, "logs and their time stay");
     answer = () => new Response("missing or wrong token", { status: 403 });
     let err: unknown = null;
@@ -367,10 +367,10 @@ await test("bundled files are our builds", () => {
   for (const f of PAYLOAD_FILES.filter((f) => !f.name.endsWith(".sh"))) assert(text(fromBase64(f.b64)).startsWith("\x7fELF"), `${f.name} is not ELF`);
   const start = text(fromBase64(PAYLOAD_FILES.find((f) => f.name === "uvc_start.sh")!.b64));
   assert(start.includes("VD=/usrdata/fpv/mods") && start.includes('"$VD/uvc_gadget.sh"') && start.includes('"$VD/uvc_stream"') && start.includes("$VD/uvc_fault.txt"), "start script paths");
-  // the USB mode lives in internal flash; nothing the app installs reads the SD card
+  // nothing the app installs reads the SD card
   assert(!start.includes("/usrdata/record"), "uvc start script reads the SD card");
   const pre = PATCH_PRE.join("\n");
-  assert(pre.includes("$VD/usb_mode.txt") && !pre.includes("/usrdata/record"), "boot hook reads the SD card");
+  assert(!pre.includes("/usrdata/record"), "boot hook reads the SD card");
   // nothing but the frame tap is preloaded, and no names of older installs are left in the hook or Restore
   assert(!/PRE=.*rtsp/.test(pre), "RTSP launcher loaded");
   for (const t of [pre, PATCH_POST.join("\n"), RESTORE_PRE.join("\n")]) assert(!/vrxmod|libvrx_jpeg|librtsp_start|vrx_dhcpd|h264\.so/.test(t), "older install names");
@@ -433,11 +433,9 @@ if (stock) {
     assert(plan[n + 1].path === "/usrdata/fpv/fpv_gnd_run.sh", "boot script after the manifest");
     // the only Caddx file Patch touches is fpv_gnd_run.sh
     assert(!plan.some((p) => p.path.endsWith("/fpv_sync_mp_cfg.sh")), "Patch must not write fpv_sync_mp_cfg.sh");
-    // the USB mode and the fan setting have their own tabs: Patch writes neither
+    // the fan setting has its own tab: Patch doesn't write it
     assert(plan.length === n + 2 && !plan.some((p) => p.path.includes("mods_set_")), plan.map((p) => p.path).join());
-    // their steps: uploaded next to the folder (it may not exist yet) and moved in at boot
-    const um = usbModeStep("rtsp");
-    assert(um.path === "/usrdata/fpv/mods_set_usb_mode.txt" && um.installAs === USB_MODE_FILE && text(um.data).trimEnd().endsWith("\nrtsp"), um.path);
+    // its step: uploaded next to the folder (it may not exist yet) and moved in at boot
     const fs = fanStep({ on: false });
     assert(fs.path === "/usrdata/fpv/mods_set_fan_curve.txt" && fs.installAs === FAN_CURVE_FILE, fs.path);
     // only some parts: their files (and what they need), and a manifest listing just those
@@ -508,7 +506,7 @@ if (stock) {
     assert(bad.mod === [...Object.keys(installed), "agent"].sort().join(), `agent deleted without an install: ${bad.mod}`);
   });
   await test("boot hook: an install removes the parts left out, and keeps settings, logs and reports (simulated)", () => {
-    const keep = { "usb_mode.txt": "rtsp\n", "fan_curve.txt": "off\n", "crash/x": "", "uvc_fault.txt": "x" };
+    const keep = { "fan_curve.txt": "off\n", "crash/x": "", "uvc_fault.txt": "x" };
     const old = { statusd: "old", rtspd: "old", remoted: "old", "uvc_stream": "old", "uvc_gadget.sh": "old", "uvc_start.sh": "old", "fan_ctl.sh": "old", crashd: "old" };
     mkdirSync(join(tmp, "hook_drop", "mods", "crash"), { recursive: true });
     const up = { statusd: "new", rtspd: "new" };
@@ -518,31 +516,29 @@ if (stock) {
       { ...old, ...keep },
     );
     // uvc_fault.txt: deleted by every install anyway
-    assert(r.mod === "crash,fan_curve.txt,rtspd,statusd,usb_mode.txt", r.mod);
+    assert(r.mod === "crash,fan_curve.txt,rtspd,statusd", r.mod);
     assert(readFileSync(join(r.dir, "ram", "boot.log"), "latin1").includes("removed remoted (not in this install)"), "removal logged");
     // only what the manifest lists stays
     const r2 = runHook("hook_drop2", { mods_new_statusd: "n", "mods_staged.lst": "statusd 1\nend\n" }, { "statusd": "o", "remoted": "o", "rtspd": "o" });
     assert(r2.mod === "statusd", r2.mod);
   });
-  await test("boot hook: a USB mode runs only with its parts installed (simulated)", () => {
-    const cases: [string, Record<string, string>, string][] = [
-      // usb_mode, parts in the folder, expected USB_RUN
-      ["both", VIDEO_PARTS, "both"],
-      ["both", { "vo_tap.so": "x", crashd: EXE, rtspd: "x" }, "rtsp"],
-      ["both", { "vo_tap.so": "x", crashd: EXE, remoted: "x" }, "rtsp"],
-      ["both", { "vo_tap.so": "x", crashd: EXE, "uvc_start.sh": "x" }, "both"],
-      ["rtsp", { "vo_tap.so": "x", crashd: EXE, "uvc_start.sh": "x" }, "off"],
-      ["both", { "vo_tap.so": "x", crashd: EXE }, "off"],
-      ["both", { crashd: EXE, "uvc_start.sh": "x", rtspd: "x" }, "off"],
-      ["rtsp", { "vo_tap.so": "x", crashd: EXE, remoted: "x" }, "rtsp"],
+  await test("boot hook: what runs follows from the installed parts (simulated)", () => {
+    const cases: [Record<string, string>, string, string?][] = [
+      // parts in the folder, expected "VIDEO WEBCAM", what boot.log says when something is skipped
+      [VIDEO_PARTS, "on on"],
+      [{ "vo_tap.so": "x", crashd: EXE, rtspd: "x" }, "on off"],
+      [{ "vo_tap.so": "x", crashd: EXE, remoted: "x" }, "on off"],
+      [{ "vo_tap.so": "x", crashd: EXE, "uvc_start.sh": "x" }, "on on"],
+      [{ "vo_tap.so": "x", crashd: EXE }, "off off", "nothing installed shows it"],
+      [{ crashd: EXE, "uvc_start.sh": "x", rtspd: "x" }, "off off"],
       // no crash collector, no frame-tap safeguard: no frame tap at all
-      ["both", { "vo_tap.so": "x", "uvc_start.sh": "x", rtspd: "x" }, "off"],
+      [{ "vo_tap.so": "x", "uvc_start.sh": "x", rtspd: "x" }, "off off", "needs the crash collector"],
     ];
-    cases.forEach(([mode, parts, want], i) => {
-      const { dir, u } = prep(`parts${i}`, {}, { ...parts, "usb_mode.txt": text(usbModeFile(mode as "both")) });
-      const out = sh(`VM=${u}\nVD=$VM/mods\n${hookLog(u)}\n${HOOK_MODE.join("\n")}\necho "$USB_RUN"`, tmp).trim();
-      assert(out === want, `${mode} with ${Object.keys(parts).join("+")}: ${out}`);
-      if (want !== mode) assert(readFileSync(join(dir, "ram", "boot.log"), "latin1").includes(`running as ${want} instead of ${mode}`), "logged");
+    cases.forEach(([parts, want, why], i) => {
+      const { dir, u } = prep(`parts${i}`, {}, parts);
+      const out = sh(`VM=${u}\nVD=$VM/mods\n${hookLog(u)}\n${HOOK_VIDEO.join("\n")}\necho "$VIDEO $WEBCAM"`, tmp).trim();
+      assert(out === want, `${Object.keys(parts).join("+")}: ${out}`);
+      if (why) assert(readFileSync(join(dir, "ram", "boot.log"), "latin1").includes(why), `${why}: not logged`);
     });
   });
   await test("boot hook: incomplete upload keeps the installed version (simulated)", () => {
@@ -562,18 +558,20 @@ if (stock) {
       assert(r.read("events.log").includes("discarded an incomplete upload"), `${what}: not logged`);
     });
   });
-  await test("boot hook: settings from the app are moved in at boot (simulated)", () => {
+  await test("boot hook: settings from the app are moved in at boot, the old USB mode setting is deleted (simulated)", () => {
     const r = runHook(
       "hook_settings",
-      { "mods_set_usb_mode.txt": text(usbModeFile("off")), "mods_set_uvc_fault.txt": text(reenableWebcamStep().data) },
-      { ...installed, "uvc_fault.txt": "disabled\nrc=139\n", "usb_mode.txt": "both\n" },
-      HOOK_MODE.join("\n") + '\necho "$USB_MODE $USB_RUN $VM_FAULT" >$VL/mode',
+      // an older app's USB mode upload, and Re-enable webcam
+      { "mods_set_usb_mode.txt": "off\n", "mods_set_uvc_fault.txt": text(reenableWebcamStep().data) },
+      { ...VIDEO_PARTS, "uvc_fault.txt": "disabled\nrc=139\n", "usb_mode.txt": "both\n" },
+      HOOK_VIDEO.join("\n") + '\necho "$VIDEO $WEBCAM $VM_FAULT" >$VL/mode',
     );
     assert(r.flat === "", `left in /usrdata/fpv: ${r.flat}`);
-    assert(r.read("usb_mode.txt").trimEnd().endsWith("\noff"), "usb mode not moved in");
+    assert(!existsSync(join(r.dir, "mods", "usb_mode.txt")), "old usb_mode.txt not deleted");
+    assert(readFileSync(join(r.dir, "ram", "boot.log"), "latin1").includes("removed usb_mode.txt"), "removal not logged");
     assert(!existsSync(join(r.dir, "mods", "uvc_fault.txt")), "cleared flag not removed");
     assert(r.read("events.log").includes("webcam re-enabled by the app"), "re-enable not logged");
-    assert(readFileSync(join(r.dir, "ram", "mode"), "latin1").trim() === "off off none", "mode after the settings");
+    assert(readFileSync(join(r.dir, "ram", "mode"), "latin1").trim() === "on on none", "what runs after the settings");
   });
   await test("boot hook: half-written files of a power loss are deleted, complete ones kept (simulated)", () => {
     const { dir, u } = prep("hook_tmp", {}, { ...installed, "vo_tap_fault.txt.tmp": "dis", "uvc_fault.tmp": "dis", "events.log.tmp": "x" });
@@ -605,44 +603,40 @@ if (stock) {
     assert(p.indexOf(HOOK_DIR[0]) < p.indexOf(HOOK_LOG[0]) && p.indexOf(HOOK_LOG[0]) < p.indexOf(HOOK_INSTALL[0]), "hook layout");
     assert(p.indexOf(HOOK_INSTALL[0]) < p.indexOf("$VD/dhcpd usb0"), "install before the programs start");
     for (const d of ["statusd", "rtspd", "remoted"]) assert(p.indexOf(`$VD/${d} </dev/null`) < p.indexOf("export LD_PRELOAD"), `${d} must start without LD_PRELOAD`);
-    assert(PATCH_POST.join("\n").includes('[ "$USB_RUN" = both ] && [ -f $VD/uvc_start.sh ]'), "webcam only in both");
+    assert(PATCH_POST.join("\n").includes('[ "$WEBCAM" = on ] && setsid sh $VD/uvc_start.sh'), "webcam only when the hook decided so");
   });
-  await test("boot hook: USB mode and webcam safeguard decide what runs (simulated)", () => {
-    const cases: [string, string | null, string][] = [
-      // usb_mode file, fault file, expected "USB_MODE USB_RUN VM_FAULT"
-      ["both", null, "both both none"],
-      ["both", "disabled\nrc=139\n", "both rtsp disabled"],
-      ["rtsp", "disabled\n", "rtsp rtsp disabled"],
-      ["off", null, "off off none"],
-      ["junk", null, "both both none"],
+  await test("boot hook: the webcam safeguard skips the webcam, video stays (simulated)", () => {
+    const cases: [string | null, string][] = [
+      // fault file, expected "VIDEO WEBCAM VM_FAULT"
+      [null, "on on none"],
+      ["disabled\nrc=139\n", "on off disabled"],
+      ["cleared\n", "on on none"],
     ];
-    cases.forEach(([mode, fault, want], i) => {
-      const { u } = prep(`mode${i}`, {}, { ...VIDEO_PARTS, "usb_mode.txt": mode === "junk" ? "# nothing\nuvc\n" : text(usbModeFile(mode as "both")), ...(fault ? { "uvc_fault.txt": fault } : {}) });
-      const out = sh(`VM=${u}\nVD=$VM/mods\n${hookLog(u)}\n${HOOK_MODE.join("\n")}\necho "$USB_MODE $USB_RUN $VM_FAULT"`, tmp).trim();
-      assert(out === want, `${mode}/${fault?.split("\n")[0]}: ${out}`);
-      if (fault) assert(existsSync(join(tmp, `mode${i}`, "mods", "uvc_fault.txt")), "disabled flag must stay");
+    cases.forEach(([fault, want], i) => {
+      const { dir, u } = prep(`webcam${i}`, {}, { ...VIDEO_PARTS, ...(fault ? { "uvc_fault.txt": fault } : {}) });
+      const out = sh(`VM=${u}\nVD=$VM/mods\n${hookLog(u)}\n${HOOK_VIDEO.join("\n")}\necho "$VIDEO $WEBCAM $VM_FAULT"`, tmp).trim();
+      assert(out === want, `${fault?.split("\n")[0]}: ${out}`);
+      assert(existsSync(join(dir, "mods", "uvc_fault.txt")) === (fault?.startsWith("disabled") ?? false), "the disabled flag stays, a cleared one goes");
     });
   });
-  await test("boot hook: the frame-tap safeguard runs the boot as off, without the preload (simulated)", () => {
+  await test("boot hook: the frame-tap safeguard turns video off, without the preload (simulated)", () => {
     const flag = "disabled\nboot=4\nsig=11\nwhere=vo_tap worker thread\n";
     const run = (name: string, inDir: Record<string, string>) => {
       const { dir, u } = prep(name, {}, { ...VIDEO_PARTS, ...inDir });
       sh(patchPre(u), tmp);
       return { dir, state: readFileSync(join(dir, "ram", "state"), "latin1"), ev: readFileSync(join(dir, "mods", "events.log"), "latin1") };
     };
-    for (const mode of ["both", "rtsp"] as const) {
-      const r = run(`tap_${mode}`, { "usb_mode.txt": text(usbModeFile(mode)), "vo_tap_fault.txt": flag });
-      assert(r.state.includes(`usb_mode=${mode}\nusb_mode_run=off\nuvc_fault=none\ntap_fault=disabled\npreload=\n`), `${mode}: ${r.state}`);
-      assert(existsSync(join(r.dir, "mods", "vo_tap_fault.txt")), "the flag must stay");
-      assert(r.ev.trim().endsWith(`mode=${mode} run=off webcam_fault=none tap_fault=disabled`), r.ev);
-    }
-    // both safeguards at once: the frame tap wins (nothing runs)
+    const r = run("tap", { "vo_tap_fault.txt": flag });
+    assert(r.state.includes("video=off\nwebcam=off\nuvc_fault=none\ntap_fault=disabled\npreload=\n"), r.state);
+    assert(existsSync(join(r.dir, "mods", "vo_tap_fault.txt")), "the flag must stay");
+    assert(r.ev.trim().endsWith("video=off webcam=off webcam_fault=none tap_fault=disabled"), r.ev);
+    // both safeguards at once: no video, no webcam
     const both = run("tap_both_flags", { "uvc_fault.txt": "disabled\n", "vo_tap_fault.txt": flag });
-    assert(both.state.includes("usb_mode_run=off\nuvc_fault=disabled\ntap_fault=disabled\npreload=\n"), both.state);
+    assert(both.state.includes("video=off\nwebcam=off\nuvc_fault=disabled\ntap_fault=disabled\npreload=\n"), both.state);
     // re-enabled by the app: the hook deletes the flag, logs it, and loads the frame tap again
     const re = run("tap_cleared", { "vo_tap_fault.txt": text(reenableTapStep().data), "vo_tap_fault.txt.tmp": "half" });
     assert(!existsSync(join(re.dir, "mods", "vo_tap_fault.txt")) && !existsSync(join(re.dir, "mods", "vo_tap_fault.txt.tmp")), "flag or half-written flag left");
-    assert(re.state.includes("usb_mode_run=both\nuvc_fault=none\ntap_fault=none\npreload=") && re.ev.includes("frame tap re-enabled by the app"), re.state);
+    assert(re.state.includes("video=on\nwebcam=on\nuvc_fault=none\ntap_fault=none\npreload=") && re.ev.includes("frame tap re-enabled by the app"), re.state);
   });
   await test("boot hook: an install clears both safeguard flags (simulated)", () => {
     const r = runHook("hook_reset", { ...staged, "mods_staged.lst": fullList }, { ...installed, "uvc_fault.txt": "disabled\n", "vo_tap_fault.txt": "disabled\nsig=11\n" });
@@ -650,20 +644,20 @@ if (stock) {
     assert(r.read("events.log").includes("installed the uploaded files; safeguards reset"), r.read("events.log"));
   });
   await test("boot hook: preload rule, boot counter, state file and event log trimming (simulated)", () => {
-    const { dir, u } = prep("state", {}, { ...VIDEO_PARTS, "usb_mode.txt": text(usbModeFile("both")), "uvc_fault.txt": "disabled\n" });
+    const { dir, u } = prep("state", {}, { ...VIDEO_PARTS, "uvc_fault.txt": "disabled\n" });
     // the whole PATCH_PRE block, minus the programs (absent here, so not started)
     const pre = patchPre(u);
     for (let i = 0; i < 3; i++) sh(pre, tmp);
     const state = readFileSync(join(dir, "ram", "state"), "latin1");
-    assert(state === `boot=3\nusb_mode=both\nusb_mode_run=rtsp\nuvc_fault=disabled\ntap_fault=none\npreload=${u}/mods/vo_tap.so\n`, state);
+    assert(state === `boot=3\nvideo=on\nwebcam=off\nuvc_fault=disabled\ntap_fault=none\npreload=${u}/mods/vo_tap.so\n`, state);
     const ev = readFileSync(join(dir, "mods", "events.log"), "latin1").trim().split("\n");
-    assert(ev.length === 3 && ev[2] === "boot 3 mode=both run=rtsp webcam_fault=disabled tap_fault=none", ev.join(" | "));
-    // Off: no video encoder in ar_ldy_gnd
-    writeFileSync(join(dir, "mods", "usb_mode.txt"), usbModeFile("off"));
+    assert(ev.length === 3 && ev[2] === "boot 3 video=on webcam=off webcam_fault=disabled tap_fault=none", ev.join(" | "));
+    // without video capture: nothing preloaded into ar_ldy_gnd
+    rmSync(join(dir, "mods", "vo_tap.so"));
     sh(pre, tmp);
-    assert(readFileSync(join(dir, "ram", "state"), "latin1").includes("usb_mode_run=off\nuvc_fault=disabled\ntap_fault=none\npreload=\n"), "off must preload nothing");
+    assert(readFileSync(join(dir, "ram", "state"), "latin1").includes("video=off\nwebcam=off\nuvc_fault=disabled\ntap_fault=none\npreload=\n"), "no video must preload nothing");
     // over 16 KB: cut to the last 100 lines, and the boot number continues
-    writeFileSync(join(dir, "mods", "events.log"), Array.from({ length: 400 }, (_, i) => `boot ${i + 1} mode=both run=both webcam_fault=none padding-padding-padding`).join("\n") + "\n");
+    writeFileSync(join(dir, "mods", "events.log"), Array.from({ length: 400 }, (_, i) => `boot ${i + 1} video=on webcam=on webcam_fault=none padding-padding-padding`).join("\n") + "\n");
     sh(pre, tmp);
     const ev2 = readFileSync(join(dir, "mods", "events.log"), "latin1").trim().split("\n");
     assert(ev2.length === 101 && ev2[100].startsWith("boot 401 "), `${ev2.length}: ${ev2[100]}`);
@@ -713,7 +707,7 @@ if (stock) {
       }
     }
   });
-  await test("parts: requirements, ticking and unticking, files, USB modes", () => {
+  await test("parts: requirements, ticking and unticking, files, what runs", () => {
     const all = withRequirements(ALL_COMPONENTS);
     assert(componentFiles(all).join() === PAYLOAD_FILES.map((f) => f.name).join(), "all parts = the whole payload");
     assert([...withRequirements([])].join() === "statusd", "statusd always");
@@ -723,13 +717,20 @@ if (stock) {
     assert(!noVideo.has("webcam") && !noVideo.has("rtspd") && noVideo.has("remoted") && noVideo.has("crashd"), [...noVideo].join());
     assert(toggleComponent(all, "statusd", false).has("statusd"), "statusd stays");
     assert(!toggleComponent(all, "crashd", false).has("video"), "no crashd, no video");
-    // USB modes per installed set
-    const titles = (ids: Parameters<typeof withRequirements>[0]) => usbModesFor(withRequirements(ids)).map((m) => `${m.mode}:${m.title}`).join("|");
-    assert(titles(ALL_COMPONENTS) === "both:Webcam + network video|rtsp:Network video only|off:Off", titles(ALL_COMPONENTS));
-    assert(titles(["webcam"]) === "both:Webcam|off:Off", titles(["webcam"]));
-    assert(titles(["rtspd"]) === "rtsp:Network video|off:Off", titles(["rtspd"]));
-    assert(titles(["remoted", "fan"]) === "", titles(["remoted", "fan"]));
-    assert(usbModesFor(withRequirements(["video", "remoted"]))[0].detail === "The Live tab over the USB network.", "detail");
+    // what runs this boot, and why not, as the app reads it from the status
+    const inst = (names: string[]) => names.map((n) => `${n}:1:00000000`).join(",");
+    const allInst = inst(["statusd", "vo_tap.so", "crashd", "uvc_start.sh", "rtspd"]);
+    const on = runningNow({ video: "on", webcam: "on", installed: allInst });
+    assert(on.video && on.webcam && !on.videoWhy && !on.webcamWhy, JSON.stringify(on));
+    const tap = runningNow({ video: "off", webcam: "off", tap_fault: "disabled", installed: allInst });
+    assert(tap.videoWhy === "turned off by the frame-tap crash safeguard" && tap.webcamWhy === "no video this boot", JSON.stringify(tap));
+    const cam = runningNow({ video: "on", webcam: "off", uvc_fault: "disabled", installed: allInst });
+    assert(cam.video && cam.webcamWhy === "turned off by its crash safeguard", JSON.stringify(cam));
+    const none = runningNow({ video: "off", webcam: "off", installed: inst(["statusd"]) });
+    assert(none.videoWhy === "video capture isn't installed" && none.webcamWhy === "not installed", JSON.stringify(none));
+    // a mod older than version 7 reports its USB mode instead
+    const old = runningNow({ usb_mode_run: "rtsp", installed: allInst });
+    assert(old.video && !old.webcam, JSON.stringify(old));
   });
   await test("parts: what statusd reports as installed", () => {
     const crc = (name: string) => (crc32(fromBase64(PAYLOAD_FILES.find((f) => f.name === name)!.b64)) >>> 0).toString(16).padStart(8, "0");
@@ -837,13 +838,6 @@ if (stock) {
     // the only Caddx file the app ever writes is fpv_gnd_run.sh
     assert(!r.some((x) => x.path.endsWith("/fpv_sync_mp_cfg.sh")), "Restore must not write fpv_sync_mp_cfg.sh");
   });
-  await test("usb_mode.txt parses with the hook's own pipeline", () => {
-    for (const m of ["both", "rtsp", "off"] as const) {
-      writeFileSync(join(tmp, "usb_mode.txt"), usbModeFile(m));
-      const out = sh(`grep -v '^#' usb_mode.txt | tr -cd 'a-zA-Z\\n' | tr 'A-Z' 'a-z' | grep -E '^(both|uvc|rtsp|off)$' | head -1`, tmp).trim();
-      assert(out === m, `${m} -> ${out}`);
-    }
-  });
 } else console.log("  (skipped: no stock scripts available)");
 
 console.log("user guide (docs/guide)");
@@ -863,7 +857,7 @@ console.log("user guide (docs/guide)");
   });
   await test("guide: every action's generated file list has its marker", () => {
     const markers = patch.sections.flatMap((s) => s.blocks.filter((b) => b.kind === "app").map((b) => `${b.name} ${b.arg}`));
-    assert(markers.join() === "action patch,action restore,action usb-mode,action fan,action status", markers.join());
+    assert(markers.join() === "action patch,action restore,action fan,action status", markers.join());
   });
   await test("guide: addresses and folders match the app's", () => {
     const text = pages.map((p) => JSON.stringify(p.sections)).join("\n");

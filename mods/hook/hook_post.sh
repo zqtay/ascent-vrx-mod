@@ -4,5 +4,5 @@
 #@ section post
 # >>> mods
 unset LD_PRELOAD
-[ "$USB_RUN" = both ] && [ -f $VD/uvc_start.sh ] && setsid sh $VD/uvc_start.sh </dev/null >/dev/null 2>&1 &
+[ "$WEBCAM" = on ] && setsid sh $VD/uvc_start.sh </dev/null >/dev/null 2>&1 &
 # <<< mods

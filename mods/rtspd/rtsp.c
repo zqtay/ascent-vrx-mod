@@ -306,7 +306,7 @@ static void on_describe(rtsp_sess *s, const rtsp_req *q)
 {
     if (!s->ring) s->ring = ring_open();
     if (!s->ring) {
-        log_msg("rtsp: no video: the webcam encoder isn't running (USB mode without it?)");
+        log_msg("rtsp: no video: the frame tap isn't loaded this boot (not installed, or its crash safeguard)");
         reply(s, q, 503, NULL, NULL);
         return;
     }

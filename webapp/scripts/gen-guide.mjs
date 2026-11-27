@@ -14,7 +14,7 @@ const OUT = resolve(here, "../src/ui/guide.gen.ts");
 /** the tabs, in order: docs/guide/<id>.md */
 const PAGES = ["connection", "patch"];
 /** what an "<!-- app: ... -->" marker may ask for (rendered by Guide.tsx) */
-const APP_BLOCKS = { action: ["patch", "restore", "usb-mode", "fan", "status"] };
+const APP_BLOCKS = { action: ["patch", "restore", "fan", "status"] };
 
 const pages = PAGES.map((id) => {
   const file = join(GUIDE_DIR, `${id}.md`);

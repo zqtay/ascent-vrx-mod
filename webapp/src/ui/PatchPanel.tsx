@@ -35,8 +35,8 @@ export function PatchPanel({ firmware, status, canWrite, blocked, onRun, onHow }
   return (
     <div className="stack">
       <p className="muted">
-        Installs the parts of the mod you select. Re-patching updates them and removes the ones you deselect. The USB mode and the fan controller
-        are set in their own tabs, after patching.
+        Installs the parts of the mod you select, and only those run. Re-patching updates them and removes the ones you deselect. The fan
+        controller is set in its own tab, after patching.
       </p>
 
       <div className="select">

@@ -165,8 +165,8 @@ def save(step, name, title, st, commands, checks, report=None, files=None):
     head = [
         "Crash test %d: %s" % (step, title),
         "Run by tools/crash/crash_test.py on %s; %s" % (time.strftime("%Y-%m-%d %H:%M"), "ALL CHECKS PASSED" if checks.passed() else "SOME CHECKS FAILED"),
-        "VRX at the start: boot %s, up %s s, USB mode %s (running as %s), mod version %s" % (
-            st.get("boot"), st.get("uptime"), st.get("usb_mode"), st.get("usb_mode_run"), st.get("version")),
+        "VRX at the start: boot %s, up %s s, video %s, webcam %s, mod version %s" % (
+            st.get("boot"), st.get("uptime"), st.get("video"), st.get("webcam"), st.get("version")),
         "Commands:",
     ] + ["  " + c for c in commands] + ["Checks:", checks.text()]
     if files:
@@ -204,8 +204,8 @@ def test_check():
     c("crash dumps go to crashd" in sh("cat %s/boot.log" % RAM), "boot.log: crash dumps go to crashd")
     for p in ["statusd", "rtspd", "remoted", "dhcpd", "ar_ldy_gnd"]:
         c(pid_of(p), "%s running" % p)
-    if st.get("usb_mode_run") == "both":
-        c(pid_of("uvc_stream"), "uvc_stream running (USB mode both)")
+    if st.get("webcam") == "on":
+        c(pid_of("uvc_stream"), "uvc_stream running (webcam on)")
     c(st.get("uvc_fault") == "none" and st.get("tap_fault") == "none", "no safeguard active",
       "uvc_fault=%s tap_fault=%s" % (st.get("uvc_fault"), st.get("tap_fault")))
     found = cores()
@@ -282,8 +282,8 @@ def reenable(setting, what):
 def test_vo_tap():
     st = connect()
     pid = pid_of("ar_ldy_gnd")
-    if not pid or st.get("usb_mode_run") not in ("both", "rtsp") or not mapped(pid[0], "vo_tap.so"):
-        sys.exit("the frame tap isn't loaded (USB mode off, or a safeguard active): nothing to test")
+    if not pid or st.get("video") != "on" or not mapped(pid[0], "vo_tap.so"):
+        sys.exit("the frame tap isn't loaded (video capture not installed, or a safeguard active): nothing to test")
     pid = pid[0]
     confirm("Test 'vo_tap': kill -SEGV ar_ldy_gnd (pid %s). THE GOGGLE VIDEO STOPS until you power-cycle; then two power-cycles follow." % pid)
     c = Checks()
@@ -308,8 +308,8 @@ def test_vo_tap():
     power_cycle("The frame tap's safeguard should now start the video app without it.")
     st2 = wait_for_boot(st.get("boot"))
     cmds.append("power-cycle (by hand)")
-    c(st2.get("usb_mode_run") == "off" and st2.get("tap_fault") == "disabled" and not st2.get("preload"),
-      "next boot runs as off, without the frame tap", "usb_mode_run=%s tap_fault=%s" % (st2.get("usb_mode_run"), st2.get("tap_fault")))
+    c(st2.get("video") == "off" and st2.get("tap_fault") == "disabled" and not st2.get("preload"),
+      "next boot runs without the frame tap", "video=%s tap_fault=%s" % (st2.get("video"), st2.get("tap_fault")))
     p2 = pid_of("ar_ldy_gnd")
     c(p2 and not mapped(p2[0], "vo_tap.so"), "ar_ldy_gnd running as stock (vo_tap.so not mapped)")
     c("video skipped: frame tap disabled" in sh("cat %s/boot.log" % RAM), "boot.log: video skipped")
@@ -333,8 +333,8 @@ def test_vo_tap():
 def test_uvc():
     st = connect()
     pid = pid_of("uvc_stream")
-    if not pid or st.get("usb_mode_run") != "both":
-        sys.exit("the webcam isn't running (USB mode not both, or its safeguard active): nothing to test")
+    if not pid or st.get("webcam") != "on":
+        sys.exit("the webcam isn't running (not installed, or its safeguard active): nothing to test")
     pid = pid[0]
     confirm("Test 'uvc': kill -SEGV uvc_stream (pid %s). ALL OF USB GOES DOWN until you power-cycle; then two power-cycles follow." % pid)
     c = Checks()
@@ -362,8 +362,8 @@ def test_uvc():
     c(any("webcam streamer exited (rc=139" in l for l in ev), "events.log: uvc_start.sh's line")
     found = cores()
     c(not found, "no core file", ", ".join(found) or "none")
-    c(st2.get("usb_mode_run") == "rtsp" and st2.get("uvc_fault") == "disabled", "next boot skips the webcam",
-      "usb_mode_run=%s uvc_fault=%s" % (st2.get("usb_mode_run"), st2.get("uvc_fault")))
+    c(st2.get("webcam") == "off" and st2.get("video") == "on" and st2.get("uvc_fault") == "disabled", "next boot skips the webcam, video stays",
+      "video=%s webcam=%s uvc_fault=%s" % (st2.get("video"), st2.get("webcam"), st2.get("uvc_fault")))
     c(not pid_of("uvc_stream") and st2.get("webcam_in_usb") == "0", "no webcam in USB, streamer not started")
 
     how = reenable("uvc_fault.txt", "Re-enable webcam")
@@ -371,8 +371,8 @@ def test_uvc():
     power_cycle("Re-enabled: the next boot should start the webcam again.")
     st3 = wait_for_boot(st2.get("boot"))
     cmds.append("power-cycle (by hand)")
-    c(st3.get("usb_mode_run") == "both" and st3.get("uvc_fault") == "none", "webcam back",
-      "usb_mode_run=%s uvc_fault=%s" % (st3.get("usb_mode_run"), st3.get("uvc_fault")))
+    c(st3.get("webcam") == "on" and st3.get("uvc_fault") == "none", "webcam back",
+      "webcam=%s uvc_fault=%s" % (st3.get("webcam"), st3.get("uvc_fault")))
     time.sleep(20)  # uvc_start.sh waits for the frame tap's ring before it adds the webcam
     c(pid_of("uvc_stream") and status().get("webcam_in_usb") == "1", "uvc_stream running, webcam in USB")
     c("webcam re-enabled by the app" in sh("cat %s/boot.log" % RAM), "boot.log: webcam re-enabled")

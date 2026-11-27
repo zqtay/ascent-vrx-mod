@@ -4,7 +4,7 @@
 // boot actions of each action, at the guide's <!-- app: action ... --> markers.
 import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import {
-  patchBootActions, patchOverview, RESTORE_BOOT_ACTIONS, restoreOverview, STATUS_BOOT_ACTIONS, statusOverview, USB_MODE_BOOT_ACTIONS, usbModeOverview, FAN_BOOT_ACTIONS, fanOverview,
+  patchBootActions, patchOverview, RESTORE_BOOT_ACTIONS, restoreOverview, STATUS_BOOT_ACTIONS, statusOverview, FAN_BOOT_ACTIONS, fanOverview,
   type BootActions, type FileChange,
 } from "../core/recipes";
 import { BootList, FileGroups } from "./PlanList";
@@ -20,7 +20,6 @@ export { GUIDE_ANCHORS } from "./guideTypes";
 const ACTIONS: Record<string, () => { files: FileChange[]; boot: BootActions }> = {
   patch: () => ({ files: patchOverview(), boot: patchBootActions() }),
   restore: () => ({ files: restoreOverview(), boot: RESTORE_BOOT_ACTIONS }),
-  "usb-mode": () => ({ files: usbModeOverview(), boot: USB_MODE_BOOT_ACTIONS }),
   fan: () => ({ files: fanOverview(), boot: FAN_BOOT_ACTIONS }),
   status: () => ({ files: statusOverview(), boot: STATUS_BOOT_ACTIONS }),
 };

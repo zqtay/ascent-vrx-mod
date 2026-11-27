@@ -10,7 +10,7 @@ rtspd: main process (sleeps in poll until a player connects)
                              exits when the connection closes
 ```
 
-The video comes from the frame tap's ring buffer `/tmp/mods/vo_tap_h264`, written by `vo_tap.so` in `ar_ldy_gnd` ([../vo_tap/](../vo_tap/README.md)). Encoding happens once, for the webcam and all viewers together. In USB mode `off` there's no frame tap, and `DESCRIBE` answers `503`. RTSP has no access key (players can't send one); like `remoted`, it accepts only clients on the USB link.
+The video comes from the frame tap's ring buffer `/tmp/mods/vo_tap_h264`, written by `vo_tap.so` in `ar_ldy_gnd` ([../vo_tap/](../vo_tap/README.md)). Encoding happens once, for the webcam and all viewers together. Without the frame tap (not installed, or turned off by its crash safeguard) `DESCRIBE` answers `503`. RTSP has no access key (players can't send one); like `remoted`, it accepts only clients on the USB link.
 
 ## Files
 
