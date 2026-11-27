@@ -22,6 +22,20 @@ export function netAccess(status: Record<string, string> | undefined): NetAccess
   return { base: `http://${VRX_IP}:${port}`, token };
 }
 
+/**
+ * The page was opened over https (e.g. GitHub Pages). Chrome then blocks its http and ws requests to the VRX as
+ * "mixed content" unless the site's "Insecure content" setting is Allow; the serial port works either way.
+ */
+export function httpsPage(): boolean {
+  return typeof location !== "undefined" && location.protocol === "https:";
+}
+
+/** What to do when an https page can't reach the VRX: a sentence for the notices. */
+export const INSECURE_CONTENT_HINT =
+  "This page was opened over https, and the browser blocks its connections to the VRX's http address as insecure content. " +
+  "Allow them once: click the icon left of the address bar → Site settings → Insecure content → Allow, then reload the page. " +
+  "Or open the app's offline file (index.html) instead.";
+
 /** "ok"; "refused": the token is no longer valid (the VRX restarted); "unreachable": no USB network link. */
 export type Reach = "ok" | "refused" | "unreachable";
 

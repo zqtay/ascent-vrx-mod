@@ -2,7 +2,7 @@
 // access key from the status read over serial. One component, so the checks they share (connected,
 // remoted installed and started, the network reachable, the key still valid) live in one place.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { checkNet, netAccess, rtspUrl, wsUrl, type Reach } from "../core/net";
+import { checkNet, httpsPage, INSECURE_CONTENT_HINT, netAccess, rtspUrl, wsUrl, type Reach } from "../core/net";
 import { LiveVideo, webCodecsSupported, type VideoStats } from "../core/video";
 import { VRX_IP } from "../core/recipes";
 import { installedFiles, runningNow } from "../core/components";
@@ -126,8 +126,10 @@ export function RemotePanel({ part, status, connected, onRefresh, canRefresh, on
       {reach === "unreachable" && (
         <Notice kind="warn">
           <p>
-            <b>The PC can't reach the VRX over its USB network.</b> Install the network driver once. If the browser asks to allow access to
-            devices on your local network, allow it.
+            <b>The PC can't reach the VRX over its USB network.</b>{" "}
+            {httpsPage()
+              ? INSECURE_CONTENT_HINT
+              : "Install the network driver once. If the browser asks to allow access to devices on your local network, allow it."}
           </p>
           <div className="row">
             <button onClick={check}>

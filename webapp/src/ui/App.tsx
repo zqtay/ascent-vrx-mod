@@ -16,7 +16,7 @@ import { LogsPanel } from "./LogsPanel";
 import { RemotePanel } from "./RemotePanel";
 import { Ico, Notice, PAGE_ICONS, TAB_ICONS } from "./icons";
 import { mergeReply, NoStatusdError, queryStatusd, type StatusdCommand, type StatusdReply } from "../core/statusd";
-import { fetchStatus, netAccess, TokenRefusedError } from "../core/net";
+import { fetchStatus, httpsPage, INSECURE_CONTENT_HINT, netAccess, TokenRefusedError } from "../core/net";
 import { COMPONENTS, componentState, installedFiles, runningNow } from "../core/components";
 
 /** Two views: using a patched VRX (Status, Fan, Video, Terminal), and installing or removing the mod (Patch, Restore). */
@@ -280,7 +280,7 @@ export default function App() {
             return;
           }
           if (++fails >= LIVE_MAX_FAILS) {
-            setLiveError("No answer over the USB network, so the status isn't updated every second.");
+            setLiveError(`No answer over the USB network, so the status isn't updated every second.${httpsPage() ? ` ${INSECURE_CONTENT_HINT}` : ""}`);
             return;
           }
         }

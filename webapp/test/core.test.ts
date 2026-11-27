@@ -17,7 +17,7 @@ import { HOOK_TEXT, PAYLOAD_FILES } from "../src/core/payload.gen";
 import { ALL_COMPONENTS, componentFiles, componentState, installedComponents, installedFiles, pendingFiles, runningNow, toggleComponent, withRequirements } from "../src/core/components";
 import { crc32, fromBase64 } from "../src/core/bytes";
 import { statusdRequestFile, extractReply, NoStatusdError, parseStatusdPayload, parseFault, queryStatusd, replyFromPayload, mergeReply } from "../src/core/statusd";
-import { fetchStatus, netAccess, rtspUrl, TokenRefusedError, wsUrl } from "../src/core/net";
+import { fetchStatus, httpsPage, INSECURE_CONTENT_HINT, netAccess, rtspUrl, TokenRefusedError, wsUrl } from "../src/core/net";
 import { radioView } from "../src/core/radio";
 import { brokenLinks, inline, parseGuide, slug } from "../scripts/guide-md.mjs";
 import { GUIDE_ANCHORS } from "../src/ui/guideTypes";
@@ -304,6 +304,20 @@ await test("status over the network: parsed like serial, merged without losing t
     assert(err instanceof TokenRefusedError, `got ${err}`);
   } finally {
     globalThis.fetch = realFetch;
+  }
+});
+await test("https page: detected, so the network notices can explain the blocked insecure content", () => {
+  const g = globalThis as { location?: { protocol: string } };
+  const before = g.location;
+  try {
+    g.location = { protocol: "https:" };
+    assert(httpsPage() && INSECURE_CONTENT_HINT.includes("Insecure content"), "https");
+    g.location = { protocol: "file:" };
+    assert(!httpsPage(), "file");
+    g.location = undefined;
+    assert(!httpsPage(), "no location (Node)");
+  } finally {
+    g.location = before;
   }
 });
 await test("radio row from the status's radio lines", () => {
