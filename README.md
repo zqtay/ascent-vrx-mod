@@ -63,3 +63,7 @@ This project was developed with **[Claude](https://www.anthropic.com/claude)**, 
 - writing these docs.
 
 Every change was directed, reviewed and tested on real hardware by the project's author.
+
+## License
+
+[GPL-3.0-or-later](LICENSE)
