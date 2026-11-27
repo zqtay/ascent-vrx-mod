@@ -84,6 +84,7 @@ No other Caddx file is written, by Patch or by Restore.
   - `statusd.lock`, `rtspd.lock`, `remoted.lock`;
   - the logs `boot.log`, `statusd.log`, `rtspd.log`, `remoted.log`, `uvc.log`, `vo_tap.log`, `dhcpd.log`, `crashd.log` and `fan.log`. `statusd` cuts each one back to its newest 48 KB once it passes 96 KB;
   - `fan`: the fan controller's temperature, speed and mode, rewritten every 3 s;
+  - `cpu`: `statusd`'s CPU use over the last 10 s, rewritten every second, for `remoted`'s status;
   - `crash_<program>.txt`: a copy of the latest crash report of each of the mod's programs (`uvc_start.sh` copies the streamer's into `uvc_fault.txt`);
   - `req/status`: a status request from the app, in the folder `req/` that `statusd` creates (deleted by `statusd` when it answers);
   - `vo_tap_h264`: the frame tap's ring buffer, about 4 MB;

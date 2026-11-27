@@ -19,6 +19,7 @@ struct mods_config cfg = {
     .shm = VO_TAP_RING_PATH,
     .http_port = 8080,
     .rtsp_port = 554, /* the standard RTSP port, as Caddx's server used */
+    .radio_port = 50000, /* daemon_sdio */
 };
 
 int lock_fd = -1;
@@ -33,6 +34,7 @@ void mods_setup(void)
     if ((v = getenv("MODS_SHM"))) cfg.shm = v;
     if ((v = getenv("MODS_HTTP_PORT"))) cfg.http_port = atoi(v);
     if ((v = getenv("MODS_RTSP_PORT"))) cfg.rtsp_port = atoi(v);
+    if ((v = getenv("MODS_RADIO_PORT"))) cfg.radio_port = atoi(v);
     signal(SIGPIPE, SIG_IGN); /* a client that disconnects mid-reply must not kill us */
     signal(SIGHUP, SIG_IGN);
     mkdir(cfg.ram_dir, 0755);

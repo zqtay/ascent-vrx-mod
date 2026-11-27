@@ -49,6 +49,7 @@ struct mods_config {
     const char *shm; /* H.264 ring buffer of the frame tap      /tmp/mods/vo_tap_h264 [MODS_SHM] */
     int http_port;   /* remoted's port, 0 = off                 8080   [MODS_HTTP_PORT] */
     int rtsp_port;   /* rtspd's port, 0 = off                   554    [MODS_RTSP_PORT] */
+    int radio_port;  /* Caddx's radio daemon on 127.0.0.1, 0 = don't ask it  50000 [MODS_RADIO_PORT] */
 };
 extern struct mods_config cfg;
 
@@ -132,12 +133,20 @@ void logs_trim(void);
 void procs_watch(int full, int first);
 
 /* Takes a CPU-time sample from /proc/stat. statusd calls it once a second: the status reports
- * the share of time the cores were busy over the last 10 s ("cpu_busy="). A program that
- * doesn't sample (remoted) reports no CPU use. */
+ * the share of time the cores were busy over the last 10 s ("cpu_busy="). Each sample also
+ * replaces /tmp/mods/cpu with those lines; a program that doesn't sample (remoted) reports the
+ * figure from that file while it is at most 5 s old, else no CPU use. */
 void cpu_sample(void);
 
+/* ---- radio.c: the radio link, from Caddx's radio daemon (daemon_sdio, TCP 50000) ------------ */
+
+/* Appends radio_link= (connected, searching, unavailable) and, as far as known, the video
+ * frequency and bandwidth, MCS, throughput, uplink transmit power and signal level, plus
+ * radio_ms= (how long the read took). Read-only requests; at most 300 ms. */
+void radio_status(buf_t *b);
+
 /* Appends the status as key=value lines (version, uptime, boot hook state, fan, process IDs,
- * RTSP, webcam, network server and token, memory, CPU use). */
+ * RTSP, webcam, network server and token, memory, CPU use, radio link). */
 void status_build(buf_t *out);
 
 /* Builds the reply payload for "status" or "dump": a sequence of

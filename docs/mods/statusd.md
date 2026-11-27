@@ -27,7 +27,12 @@ The first file is `status`, with `key=value` lines:
 - process IDs of `ar_ldy_gnd`, `statusd`, `rtspd`, `remoted`, `uvc_stream`, `dhcpd`, `telnetd` and `ar_fpv_upgrade`;
 - RTSP: `rtsp_server` (`rtspd` while port 554 listens, else `none`), `rtsp_port`, listening and client count (from `/proc/net/tcp`);
 - whether the webcam is in the USB gadget;
-- free memory (`mem_available_kb`) and CPU use over the last 10 s (`cpu_busy`, percent of all cores together, with `cpu_window` and `cpu_cores`; only from `statusd`, which samples once a second). The load average (`loadavg`) is reported too, but it misleads on the VRX ([why](../stock/system-architecture.md#cpu-load-and-the-load-average));
+- free memory (`mem_available_kb`) and CPU use over the last 10 s (`cpu_busy`, percent of all cores together, with `cpu_window` and `cpu_cores`). `statusd` samples once a second and writes these three lines to `/tmp/mods/cpu` after each sample; `remoted`, which takes no samples, copies them from that file while it is at most 5 s old, and otherwise leaves them out. The load average (`loadavg`) is reported too, but it misleads on the VRX ([why](../stock/system-architecture.md#cpu-load-and-the-load-average));
+- the radio link, read from Caddx's radio daemon `daemon_sdio` (TCP 50000 on `127.0.0.1`) while the status is built, with only read requests and at most 300 ms (`mods/common/radio.c`):
+  - `radio_link`: `connected` (video link up), `searching` (no link: the VRX scans for the drone) or `unavailable` (the daemon didn't answer; then `radio_error` says where it stopped);
+  - with the link up: `radio_freq_khz` and `radio_bw_khz` (the video channel), `radio_mcs` and `radio_kbps` (the video MCS and throughput), `radio_signal` (the signal level, probably −dBm: lower is stronger) and `radio_errors` (a count that rises with a weak signal);
+  - always, when answered: `radio_tx_dbm`, the uplink's transmit power; and `radio_ms`, how long the read took (2–13 ms measured).
+  The fields and what is known about them: [radio.md](../stock/radio.md#reading-the-status-tested-on-the-vrx-2026-11-26).
 - `remoted`: `http_port`, `http_listening` (from `/proc/net/tcp`) and `http_token` (the access key, from `/tmp/mods/token`; empty without `remoted`).
 
 `status` adds the two safeguard flags `uvc_fault.txt` and `vo_tap_fault.txt`, and the settings `usb_mode.txt` and `fan_curve.txt` (from `/usrdata/fpv/mods`). `dump` also adds `events.log`, the crash reports `crash/*.txt` and every log in `/tmp/mods`.
@@ -38,7 +43,7 @@ The first file is `status`, with `key=value` lines:
 
 - **RAM logs:** every 10 s, each `*.log` in `/tmp/mods` above 96 KB is cut back to its newest 48 KB, at a line start, with a note at the top. All writers append, so cutting in place is safe.
 - **Process watch:** process starts and exits go to `statusd.log`: a quick check of the known PIDs every second (one `kill(pid, 0)` each), a full `/proc` scan every 10 s or when a known process is gone. It's the only record if `ar_ldy_gnd` ever dies, since the stock script starts it in the background.
-- **CPU samples:** one read of `/proc/stat` per second, for `cpu_busy`.
+- **CPU samples:** one read of `/proc/stat` per second, for `cpu_busy`; the result also replaces `/tmp/mods/cpu` (written whole, then renamed) for `remoted`'s status.
 
 ## Measured on the VRX
 

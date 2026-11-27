@@ -50,6 +50,7 @@ The same settings apply to all three; each reads only the ones it uses:
 | `MODS_HTTP_PORT` | 8080 (`0`: `remoted` exits at once) | `remoted`, and the status's `http_*` lines |
 | `MODS_RTSP_PORT` | 554 (`0`: `rtspd` exits at once) | `rtspd`, and the status's `rtsp_*` lines |
 | `MODS_SHM` | `/tmp/mods/vo_tap_h264` | `rtspd`, `remoted` |
+| `MODS_RADIO_PORT` | 50000, Caddx's radio daemon on `127.0.0.1` (`0`: the status leaves the radio out) | the status's `radio_*` lines |
 
 Only one copy of each daemon runs per log folder (`<name>.lock`). A second `statusd` must get its own `MODS_REQ`, or two would answer the same request.
 

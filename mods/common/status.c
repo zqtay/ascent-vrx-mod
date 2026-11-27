@@ -24,6 +24,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 
 #define FILE_MAX (64 * 1024) /* newest bytes of one file in a payload */
@@ -199,15 +201,58 @@ static int read_cpu(struct cpu_ticks *t)
     return 0;
 }
 
+static void cpu_lines(buf_t *b);
+
+/* The figure statusd shares with remoted, whose own copy of this code takes no samples:
+ * <ram>/cpu, the same lines as in the status, replaced after every sample. */
+#define CPU_FILE_MAX_AGE 5 /* seconds; older means statusd stopped sampling: no CPU line */
+
+static void cpu_publish(void)
+{
+    buf_t o = {0};
+    cpu_lines(&o);
+    if (!o.n) return;
+    char path[256], tmp[260];
+    snprintf(path, sizeof(path), "%s/cpu", cfg.ram_dir);
+    snprintf(tmp, sizeof(tmp), "%s.tmp", path);
+    int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    if (fd >= 0) {
+        int ok = write(fd, o.p, o.n) == (ssize_t)o.n;
+        close(fd);
+        if (!ok || rename(tmp, path) < 0) unlink(tmp); /* written whole, then renamed: never half a file */
+    }
+    buf_free(&o);
+}
+
 void cpu_sample(void)
 {
     if (read_cpu(&cpu_hist[cpu_next]) < 0) return;
     cpu_next = (cpu_next + 1) % (CPU_WINDOW + 1);
     if (cpu_count < CPU_WINDOW + 1) cpu_count++;
+    cpu_publish();
 }
 
-/* Appends "cpu_busy=<percent of all cores>" and "cpu_window=<seconds>", if two samples exist. */
+/* CPU use for the status: this program's own samples (statusd), else statusd's file while it
+ * is fresh (remoted). Neither: no CPU line. */
 static void cpu_use(buf_t *b)
+{
+    if (cpu_count >= 2) {
+        cpu_lines(b);
+        return;
+    }
+    char path[256];
+    snprintf(path, sizeof(path), "%s/cpu", cfg.ram_dir);
+    struct stat st;
+    if (stat(path, &st) < 0) return;
+    /* both are wall-clock times; if the date jumps, the next sample fixes it within a second */
+    long age = (long)(time(NULL) - st.st_mtime);
+    if (age < -CPU_FILE_MAX_AGE || age > CPU_FILE_MAX_AGE) return;
+    read_tail(path, 256, b);
+}
+
+/* Appends "cpu_busy=<percent of all cores>", "cpu_window=<seconds>" and "cpu_cores=", if two
+ * samples exist. */
+static void cpu_lines(buf_t *b)
 {
     if (cpu_count < 2) return;
     const struct cpu_ticks *newest = &cpu_hist[(cpu_next + CPU_WINDOW) % (CPU_WINDOW + 1)];
@@ -273,6 +318,7 @@ void status_build(buf_t *b)
     port_state(cfg.http_port, &l, &c);
     buf_printf(b, "http_port=%d\nhttp_listening=%d\nhttp_token=%s\n", cfg.http_port, l, token);
     meminfo(b);
+    radio_status(b); /* last: it talks to another program, with its own time limit */
 }
 
 /* ---- payload ---- */

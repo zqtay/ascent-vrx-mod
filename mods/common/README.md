@@ -10,6 +10,7 @@ Code shared by the mod's three daemons, [`statusd`](../statusd/README.md), [`rts
 | `codec.c` | CRC-32, base64, SHA-1 | all |
 | `log.c` | Each daemon's log `/tmp/mods/<name>.log`; trimming of all RAM logs (called by `statusd`) | all |
 | `status.c` | What the status reports, the status/dump payload, the process watch, the CPU samples | `statusd`, `remoted` (`/api/status`) |
+| `radio.c` | The radio link for the status, from Caddx's radio daemon (`daemon_sdio`, TCP 50000): one connection per status, read-only requests, at most 300 ms | `statusd`, `remoted` (`/api/status`) |
 | `net.c` | One listening socket, the client filter (USB link and the VRX only), one child process per connection, and the server loop | `rtspd`, `remoted` |
 | `ring.c` | Reading the frame tap's H.264 ring buffer `/tmp/mods/vo_tap_h264` | `rtspd`, `remoted` |
 | `../vo_tap/vo_tap_ring.h` | Layout of the ring buffer, written by `vo_tap.so` ([README](../vo_tap/README.md)) | `ring.c` |

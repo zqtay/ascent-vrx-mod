@@ -72,6 +72,8 @@ The open-source [ar8030-go-client](https://github.com/crosstyan/ar8030-go-client
 
 **What it could give the mod:** link quality (RSSI, SNR, MCS, channel) for the web app, a channel scan from the power sweep, and possibly a data channel to the air unit.
 
+**What the mod uses:** the link state, video channel, MCS, throughput, uplink power and signal level, in its status ([../mods/statusd.md](../mods/statusd.md#the-payload)), shown in the web app's Status tab. `mods/common/radio.c` opens one connection to `127.0.0.1:50000` per status, sends the read requests listed below (list, select, status, MCS, power, and quality while the link is up) and closes it. Tested on the VRX with the link up (2026-11-27): 60 reads, one per second, each in 2–13 ms; `daemon_sdio` stayed at 14 open files, 2,204 kB of memory and 15 threads, and `ar_ldy_gnd` kept running.
+
 ### Reading the status (tested on the VRX, 2026-11-26)
 
 [`tools/device/vrx_radio.py`](../../tools/device/vrx_radio.py) talks to the daemon from the PC over the USB network (`192.168.3.102:50000`). It sends only read-only requests:
