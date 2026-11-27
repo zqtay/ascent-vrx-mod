@@ -107,3 +107,5 @@ Installed by a Patch and tested on the VRX the same day. Each test's report, sym
 - **Hangs:** a program that stops responding without crashing isn't detected.
 - **Caddx's code:** functions built without frame pointers break the backtrace. The list of code addresses on the stack then shows likely callers, but it can include stale values.
 - **The daemons (`statusd`, `rtspd`, `remoted`) and `dhcpd`** get reports but no safeguard: nothing restarts them after a crash. A crash of one no longer takes the others down, since the split.
+
+A real crash seen with the mod installed (2026-11-27) turned out to be a bug in Caddx's video app, triggered at link-up: [../stock/firmware-bugs.md](../stock/firmware-bugs.md#the-video-app-can-crash-when-the-air-unit-links-up).

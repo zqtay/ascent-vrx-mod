@@ -45,6 +45,7 @@ These pages are the only copy of the user instructions: the web app builds its *
 | [rtsp-server.md](stock/rtsp-server.md) | The dormant RTSP server inside `ar_ldy_gnd`: call chain, stream, behaviour and risks |
 | [video-encoder.md](stock/video-encoder.md) | Display and encoder API: channels, what works and what doesn't, attribute layout |
 | [radio.md](stock/radio.md) | The AR8030 radio: firmware loading, the radio daemon on TCP port 50000 and its protocol, the firmware's debug commands, and that it has no raw sample capture |
+| [firmware-bugs.md](stock/firmware-bugs.md) | Bugs in Caddx's programs: the video app can crash when the air unit links up (a 256-byte read from a 7-byte buffer), when that code runs, and what it means for flying |
 | [usb-gadget.md](stock/usb-gadget.md) | USB gadget setup, the USB controller's endpoint/FIFO limits, the Artosyn UVC driver's quirks |
 | [open-questions.md](stock/open-questions.md) | What isn't known yet (signature, root password, unknown ports, …) |
 

@@ -1,6 +1,6 @@
 # records: crash reports from tests on the VRX
 
-Results of crash tests of the mod's crash handling ([docs/mods/crash-reports.md](../../../docs/mods/crash-reports.md)), named `<date>_<step>_<what>`. [`../crash_test.py`](../crash_test.py) runs the tests and writes these records (steps 1–4: `dhcpd`, `stock`, `vo_tap`, `uvc`). The 2026-11-25 records were written by hand, before the script existed. Per test:
+Results of crash tests of the mod's crash handling ([docs/mods/crash-reports.md](../../../docs/mods/crash-reports.md)), named `<date>_<step>_<what>`. [`../crash_test.py`](../crash_test.py) runs the tests and writes these records (steps 1–4: `dhcpd`, `stock`, `vo_tap`, `uvc`). The 2026-11-25 records were written by hand, before the script existed. Real crashes seen while using the mod are kept here too, the same way, named `<date>_<what>` (for example `2026-11-27_ar_ldy_gnd_frame_tap_link_up`). Per test:
 
 | File | What it is |
 |---|---|

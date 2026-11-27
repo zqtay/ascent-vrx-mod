@@ -1,5 +1,5 @@
 # Proprietary Caddx/Artosyn firmware and its unpacked contents.
-# Recreate from your own official image: see docs/firmware-image-format.md
+# Recreate from your own official image: see docs/stock/firmware-image-format.md
 /extracted/
 /*.img
 
