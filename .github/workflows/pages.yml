@@ -1,0 +1,76 @@
+# Builds the web app (webapp/) and publishes it to GitHub Pages.
+#
+# The page is the same single offline file as webapp/dist/index.html: it bundles the mod's
+# programs as committed in mods/ (no cross-compiling here) and the user guide from docs/guide/.
+# The web app's tests run first; a failing test stops the deployment.
+#
+# Setup, once: repository Settings -> Pages -> Build and deployment -> Source: "GitHub Actions".
+name: Deploy web app to GitHub Pages
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - "webapp/**"
+      - "mods/**"
+      - "docs/guide/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+# nothing by default; each job asks for what it needs
+permissions: {}
+
+# one deployment at a time; a newer push cancels a queued one, never one in progress
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: webapp
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: webapp/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      # payload and guide generation, then the core tests. The boot hook's shell parts run in sh,
+      # which on Ubuntu is dash (a minimal POSIX shell, like the VRX's busybox ash), and in bash.
+      - name: Test
+        run: |
+          npm test
+          TEST_SH=bash npx tsx test/core.test.ts
+
+      - name: Build
+        run: npm run build
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: webapp/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    # only the deployment writes: to Pages, proving its identity with an OIDC token
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
