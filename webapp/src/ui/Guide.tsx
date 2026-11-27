@@ -9,7 +9,7 @@ import {
 } from "../core/recipes";
 import { BootList, FileGroups } from "./PlanList";
 import { GUIDE_PAGES } from "./guide.gen";
-import { GUIDE_ICONS, Ico } from "./icons";
+import { GUIDE_ICONS, GUIDE_TAG_ICONS, Ico, ZoomIn } from "./icons";
 import type { GuideBlock, GuideSection } from "./guideTypes";
 
 /** the guide's pages: docs/guide/<id>.md */
@@ -26,6 +26,9 @@ const ACTIONS: Record<string, () => { files: FileChange[]; boot: BootActions }> 
 };
 
 type Shot = Extract<GuideBlock, { kind: "image" }>;
+
+/** The icon for a section's tag: its first word, "PC" or "Phone". */
+const tagIcon = (tagHtml: string) => GUIDE_TAG_ICONS[tagHtml.split(" ")[0] as keyof typeof GUIDE_TAG_ICONS];
 
 const Html = ({ html, as: Tag = "span", className }: { html: string; as?: "span" | "p" | "li" | "figcaption"; className?: string }) => (
   <Tag className={className} dangerouslySetInnerHTML={{ __html: html }} />
@@ -61,6 +64,9 @@ function Block({ b, onZoom }: { b: GuideBlock; onZoom: (s: Shot) => void }): Rea
         <figure className="shot">
           <button className="shot-btn" onClick={() => onZoom(b)} aria-label={`Enlarge: ${b.alt}`}>
             <img src={b.src} alt={b.alt} />
+            <span className="zoom-hint" aria-hidden="true">
+              <Ico icon={ZoomIn} size={18} />
+            </span>
           </button>
           <Html as="figcaption" className="muted small" html={b.caption} />
         </figure>
@@ -82,7 +88,12 @@ function Section({ s, onZoom }: { s: GuideSection; onZoom: (s: Shot) => void }) 
     <section id={`guide-${s.id}`} className="part">
       <div className="part-head">
         <h3>{s.title}</h3>
-        {s.tag && <Html className="muted small" html={s.tag} />}
+        {s.tag && (
+          <span className="muted small part-tag">
+            {tagIcon(s.tag) && <Ico icon={tagIcon(s.tag)!} />}
+            <Html html={s.tag} />
+          </span>
+        )}
       </div>
       {s.blocks.map((b, i) => (
         <Block key={i} b={b} onZoom={onZoom} />

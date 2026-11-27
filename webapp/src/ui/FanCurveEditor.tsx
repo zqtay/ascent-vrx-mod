@@ -1,5 +1,5 @@
 import { DEFAULT_FAN_CURVE, FAN_HOT_C, FAN_MIN_PCT, fanCurveError, fanPctAt, type FanPoint } from "../core/recipes";
-import { Notice } from "./icons";
+import { FAN_ICONS, Ico, Notice } from "./icons";
 
 export type FanChoice = "off" | "on";
 
@@ -16,7 +16,10 @@ export function FanCards({ name, value, onChange }: { name: string; value: FanCh
       {options.map((m) => (
         <label key={m.value} className={`mode ${value === m.value ? "selected" : ""}`}>
           <input type="radio" name={name} value={m.value} checked={value === m.value} onChange={() => onChange(m.value)} />
-          <span className="mode-title">{m.title}</span>
+          <span className="mode-title">
+            <Ico icon={FAN_ICONS[m.value]} />
+            {m.title}
+          </span>
           <span className="mode-detail">{m.detail}</span>
         </label>
       ))}

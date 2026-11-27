@@ -1,4 +1,5 @@
 import type { BootActions, FileChange, WriteStep } from "../core/recipes";
+import { BUTTON_ICONS, Lead } from "./icons";
 
 const kb = (n: number) => (n < 1024 ? `${n} B` : `${(n / 1024).toFixed(1)} KB`);
 const sizeOf = (f: FileChange) => ("data" in f ? (f as WriteStep).data.length : f.size);
@@ -93,6 +94,7 @@ export function PlanList({ steps, later = [], onHow }: { steps: WriteStep[]; lat
         <FileGroups files={all} />
         <p className="small">
           <button className="link" onClick={onHow}>
+            <Lead icon={BUTTON_ICONS.help} />
             What happens at power-on, and what stays untouched → How it works
           </button>
         </p>

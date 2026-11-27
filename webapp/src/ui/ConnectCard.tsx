@@ -1,7 +1,7 @@
 import type { DeviceInfo } from "../core/otra";
 import type { WebSerialTransport } from "../core/webserial";
 import { SUPPORTED_VERSION } from "../core/recipes";
-import { CircleCheck, Ico } from "./icons";
+import { BUTTON_ICONS, CircleCheck, Ico, Lead } from "./icons";
 
 interface Props {
   transport: WebSerialTransport | null;
@@ -28,9 +28,11 @@ export function ConnectCard({ transport, info, versionOk, busy, onConnect, onDis
           </p>
           <div className="row">
             <button className="primary" onClick={onConnect} disabled={busy}>
+              <Lead icon={BUTTON_ICONS.connect} />
               Connect…
             </button>
             <button className="link small" onClick={onHelp}>
+              <Lead icon={BUTTON_ICONS.help} />
               Which port?
             </button>
           </div>
@@ -48,6 +50,7 @@ export function ConnectCard({ transport, info, versionOk, busy, onConnect, onDis
             <dd>{transport.label}</dd>
           </dl>
           <button onClick={onDisconnect} disabled={busy}>
+            <Lead icon={BUTTON_ICONS.disconnect} />
             Disconnect
           </button>
         </>

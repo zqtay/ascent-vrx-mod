@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import type { LoadedFirmware } from "../core/stock";
 import { restorePlan, type WriteStep } from "../core/recipes";
 import { PlanList } from "./PlanList";
-import { Notice } from "./icons";
+import { BUTTON_ICONS, Lead, Notice } from "./icons";
 
 interface Props {
   firmware: LoadedFirmware | null;
@@ -30,6 +30,7 @@ export function RestorePanel({ firmware, canWrite, blocked, onRun, onHow }: Prop
           </label>
           <div>
             <button className="primary" disabled={!canWrite || !ack} onClick={() => onRun("Restore", plan, "Power-cycle the VRX once to finish.")}>
+              <Lead icon={BUTTON_ICONS.restore} />
               Restore VRX
             </button>
             {!canWrite && blocked && <span className="muted small hint">{blocked}</span>}

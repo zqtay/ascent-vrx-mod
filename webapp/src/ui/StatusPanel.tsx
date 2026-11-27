@@ -1,6 +1,6 @@
 import type { StatusdReply } from "../core/statusd";
 import { reenableTapStep, reenableWebcamStep, type WriteStep } from "../core/recipes";
-import { Ico, Notice, ShieldAlert } from "./icons";
+import { BUTTON_ICONS, Ico, Lead, Notice, ShieldAlert } from "./icons";
 import { StatusTiles, uptimeText } from "./StatusTiles";
 
 export interface StatusdState {
@@ -49,6 +49,7 @@ export function StatusPanel({ statusd, connected, canQuery, canWrite, blocked, o
 
       <div>
         <button className="primary" disabled={!canQuery} onClick={() => onQuery("status")}>
+          <Lead icon={BUTTON_ICONS.refresh} />
           {statusd.loading ? "Reading…" : reply ? "Refresh" : "Read status"}
         </button>
         {!connected && blocked && <span className="muted small hint">{blocked}</span>}
@@ -66,9 +67,13 @@ export function StatusPanel({ statusd, connected, canQuery, canWrite, blocked, o
             <span>{live.error}</span>
             <span>
               <button className="link" onClick={onHowNetwork}>
+                <Lead icon={BUTTON_ICONS.help} />
                 USB network → How it works
               </button>{" "}
-              <button onClick={() => onLive(true)}>Try again</button>
+              <button onClick={() => onLive(true)}>
+                <Lead icon={BUTTON_ICONS.refresh} />
+                Try again
+              </button>
             </span>
           </Notice>
         ) : (
@@ -84,6 +89,7 @@ export function StatusPanel({ statusd, connected, canQuery, canWrite, blocked, o
               "Updates every second paused."
             )}{" "}
             <button className="link" onClick={() => onLive(!live.on)}>
+              <Lead icon={live.on ? BUTTON_ICONS.pause : BUTTON_ICONS.resume} />
               {live.on ? "Pause" : "Resume"}
             </button>
           </p>
@@ -114,6 +120,7 @@ export function StatusPanel({ statusd, connected, canQuery, canWrite, blocked, o
               disabled={!canWrite}
               onClick={() => onRun("Re-enable video output", [reenableTapStep()], "Power-cycle the VRX to load the frame tap again.")}
             >
+              <Lead icon={BUTTON_ICONS.reenable} />
               Re-enable video output
             </button>
             {!canWrite && blocked && <span className="muted small hint">{blocked}</span>}
@@ -151,6 +158,7 @@ export function StatusPanel({ statusd, connected, canQuery, canWrite, blocked, o
               disabled={!canWrite}
               onClick={() => onRun("Re-enable webcam", [reenableWebcamStep()], "Power-cycle the VRX to start the webcam again.")}
             >
+              <Lead icon={BUTTON_ICONS.reenable} />
               Re-enable webcam
             </button>
             {!canWrite && blocked && <span className="muted small hint">{blocked}</span>}

@@ -1124,3 +1124,38 @@ canvas.video {
   gap: 4px;
   font-size: 14px;
 }
+
+/* icons, step 2: buttons, cards, the guide */
+.ico.lead {
+  margin-right: 6px;
+}
+.mode-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.part-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.shot-btn {
+  position: relative;
+}
+.zoom-hint {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: flex;
+  padding: 6px;
+  border-radius: 999px;
+  color: var(--text);
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--border);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.shot-btn:hover .zoom-hint,
+.shot-btn:focus-visible .zoom-hint {
+  opacity: 0.95;
+}

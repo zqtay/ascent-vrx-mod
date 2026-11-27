@@ -4,7 +4,7 @@ import { patchPlan, RUNTIME_FILES, type WriteStep } from "../core/recipes";
 import { ALL_COMPONENTS, installedComponents, installedFiles, withRequirements, type ComponentId } from "../core/components";
 import { PlanList } from "./PlanList";
 import { ComponentList } from "./ComponentList";
-import { Notice } from "./icons";
+import { BUTTON_ICONS, Lead, Notice } from "./icons";
 
 interface Props {
   firmware: LoadedFirmware | null;
@@ -61,6 +61,7 @@ export function PatchPanel({ firmware, status, canWrite, blocked, onRun, onHow }
           </label>
           <div>
             <button className="primary" disabled={!canWrite || !ack} onClick={() => onRun("Patch", plan, "Power-cycle the VRX to apply.")}>
+              <Lead icon={BUTTON_ICONS.patch} />
               Patch VRX
             </button>
             {!canWrite && blocked && <span className="muted small hint">{blocked}</span>}

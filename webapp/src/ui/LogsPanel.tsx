@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { MOD_DIR, RAM_LOGS } from "../core/recipes";
 import type { StatusdState } from "./StatusPanel";
+import { BUTTON_ICONS, Lead } from "./icons";
 
 interface Props {
   statusd: StatusdState;
@@ -70,6 +71,7 @@ export function LogsPanel({ statusd, connected, canQuery, blocked, onQuery, onHo
 
       <div>
         <button className="primary" disabled={!canQuery} onClick={() => onQuery("dump")}>
+          <Lead icon={BUTTON_ICONS.refresh} />
           {statusd.loading ? "Reading…" : hasLogs ? "Refresh" : "Read logs"}
         </button>
         {!connected && blocked && <span className="muted small hint">{blocked}</span>}
@@ -87,7 +89,10 @@ export function LogsPanel({ statusd, connected, canQuery, blocked, onQuery, onHo
                 </option>
               ))}
             </select>
-            <button onClick={save}>Save all logs</button>
+            <button onClick={save}>
+              <Lead icon={BUTTON_ICONS.download} />
+              Save all logs
+            </button>
           </div>
           <pre className="logtext">{file === null || file === undefined ? "(not present on the VRX)" : file.text || "(empty)"}</pre>
           {file?.truncated && (
@@ -98,6 +103,7 @@ export function LogsPanel({ statusd, connected, canQuery, blocked, onQuery, onHo
           <p className="small muted">
             Logs in <code>{RAM_LOGS}</code> start fresh at every power-on; the event log, the safeguard flags and the crash reports are kept in <code>{MOD_DIR}</code>.{" "}
             <button className="link" onClick={onHow}>
+              <Lead icon={BUTTON_ICONS.help} />
               More → How it works
             </button>
           </p>

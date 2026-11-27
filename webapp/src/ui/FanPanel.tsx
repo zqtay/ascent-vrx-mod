@@ -3,7 +3,7 @@ import { DEFAULT_FAN_CURVE, fanCurveError, fanStep, parseFanCurve, type FanPoint
 import { installedFiles } from "../core/components";
 import { FanCards, FanCurveEditor, type FanChoice } from "./FanCurveEditor";
 import { PlanList } from "./PlanList";
-import { Notice } from "./icons";
+import { BUTTON_ICONS, Lead, Notice } from "./icons";
 
 interface Props {
   /** status read from the VRX's statusd, if any */
@@ -92,6 +92,7 @@ export function FanPanel({ current, installed, canWrite, blocked, onRun, onHow }
           disabled={!canWrite || !setting || notInstalled}
           onClick={() => setting && onRun(setting.on ? "Fan: temperature curve" : "Fan: off", [fanStep(setting)], "Power-cycle the VRX to apply.")}
         >
+          <Lead icon={BUTTON_ICONS.save} />
           Save fan setting
         </button>
         {!canWrite && blocked && <span className="muted small hint">{blocked}</span>}

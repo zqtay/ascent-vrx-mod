@@ -2,10 +2,12 @@
 // always next to its text, never instead of it, and hidden from screen readers (the text says it).
 import type { ReactNode } from "react";
 import {
-  Activity, BookOpen, Boxes, Cable, Cast, Circle, CircleAlert, CircleCheck, CircleMinus, CircleX, Clapperboard, Cpu, Fan, FileCode,
-  Gauge, Info, LoaderCircle, MonitorPlay, Network, Package, PackagePlus, Radio, RotateCcw, ScanLine, ScrollText, ShieldAlert, SquareTerminal, Timer,
-  TriangleAlert, Webcam, Wrench, type LucideIcon,
+  Activity, BookOpen, Boxes, Bug, Cable, Cast, Check, Circle, CircleAlert, CircleCheck, CircleHelp, CircleMinus, CircleX, Clapperboard,
+  Copy, Cpu, Download, Fan, FileCode, FileUp, Gauge, Info, LoaderCircle, Monitor, MonitorPlay, Network, Package, PackagePlus, Pause, Play,
+  Radio, RefreshCw, RotateCcw, Save, ScanLine, ScrollText, ShieldAlert, Smartphone, Square, SquareTerminal, Thermometer, Timer,
+  TriangleAlert, Unplug, Usb, Webcam, Wrench, X, ZoomIn, type LucideIcon,
 } from "lucide-react";
+import type { ComponentId } from "../core/components";
 
 export type { LucideIcon };
 
@@ -85,3 +87,48 @@ export function Notice({ kind, between, className = "", children }: { kind: Noti
 }
 
 export { CircleCheck, CircleX, ShieldAlert, TriangleAlert };
+
+// ---- step 2: action buttons and selection cards ----
+/** Icons for buttons, each next to the button's text (class "lead" spaces it). */
+export const BUTTON_ICONS = {
+  connect: Usb,
+  disconnect: Unplug,
+  chooseFile: FileUp,
+  patch: Wrench,
+  restore: RotateCcw,
+  save: Save,
+  refresh: RefreshCw,
+  pause: Pause,
+  resume: Play,
+  download: Download,
+  play: Play,
+  stop: Square,
+  openTerminal: SquareTerminal,
+  close: X,
+  copy: Copy,
+  copied: Check,
+  reenable: RotateCcw,
+  help: CircleHelp,
+} as const;
+
+/** A button's icon, before its text. */
+export const Lead = ({ icon }: { icon: LucideIcon }) => <Ico icon={icon} className="lead" />;
+
+/** The parts in Patch: the same icons as their Status tiles and tabs. */
+export const PART_ICONS: Record<ComponentId, LucideIcon> = {
+  statusd: Activity,
+  video: ScanLine,
+  webcam: Webcam,
+  rtspd: Cast,
+  remoted: MonitorPlay,
+  dhcpd: Network,
+  fan: Fan,
+  crashd: Bug,
+};
+
+/** The fan setting's two cards. */
+export const FAN_ICONS = { off: Fan, on: Thermometer } as const;
+
+/** The guide's section tags ("PC · …", "Phone · …") and its screenshots. */
+export const GUIDE_TAG_ICONS = { PC: Monitor, Phone: Smartphone } as const;
+export { ZoomIn };

@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import type { LoadedFirmware } from "../core/stock";
 import { SUPPORTED_VERSION } from "../core/recipes";
-import { CircleCheck, Ico } from "./icons";
+import { BUTTON_ICONS, CircleCheck, Ico, Lead } from "./icons";
 
 interface Props {
   firmware: LoadedFirmware | null;
@@ -50,6 +50,7 @@ export function FirmwareCard({ firmware, error, loading, busy, onPick }: Props) 
           }}
         />
         <button onClick={() => input.current?.click()} disabled={busy || loading}>
+          <Lead icon={BUTTON_ICONS.chooseFile} />
           {loading ? "Reading…" : firmware ? "Choose another…" : "Choose .img file…"}
         </button>
         <span className="muted small">or drop it here</span>

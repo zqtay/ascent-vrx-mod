@@ -7,7 +7,7 @@ import { LiveVideo, webCodecsSupported, type VideoStats } from "../core/video";
 import { VRX_IP } from "../core/recipes";
 import { installedFiles, runningNow } from "../core/components";
 import { TerminalView } from "./TerminalView";
-import { Notice } from "./icons";
+import { BUTTON_ICONS, Lead, Notice } from "./icons";
 
 interface Props {
   /** which tab: the video, or the terminal */
@@ -130,8 +130,12 @@ export function RemotePanel({ part, status, connected, onRefresh, canRefresh, on
             devices on your local network, allow it.
           </p>
           <div className="row">
-            <button onClick={check}>Check again</button>
+            <button onClick={check}>
+              <Lead icon={BUTTON_ICONS.refresh} />
+              Check again
+            </button>
             <button className="link" onClick={onHowNetwork}>
+              <Lead icon={BUTTON_ICONS.help} />
               USB network setup → How it works
             </button>
           </div>
@@ -144,6 +148,7 @@ export function RemotePanel({ part, status, connected, onRefresh, canRefresh, on
           </p>
           <div>
             <button onClick={onRefresh} disabled={!canRefresh}>
+              <Lead icon={BUTTON_ICONS.refresh} />
               Read the status again
             </button>
           </div>
@@ -154,6 +159,7 @@ export function RemotePanel({ part, status, connected, onRefresh, canRefresh, on
         <>
           <div className="row">
             <button className={videoOn ? "" : "primary"} onClick={() => setVideoOn((v) => !v)} disabled={!webCodecsSupported() || !videoMode}>
+              <Lead icon={videoOn ? BUTTON_ICONS.stop : BUTTON_ICONS.play} />
               {videoOn ? "Stop" : "Start video"}
             </button>
             {videoOn && stats && (
@@ -184,6 +190,7 @@ export function RemotePanel({ part, status, connected, onRefresh, canRefresh, on
                   setTimeout(() => setCopied(false), 1500);
                 }}
               >
+                <Lead icon={copied ? BUTTON_ICONS.copied : BUTTON_ICONS.copy} />
                 {copied ? "copied" : "copy"}
               </button>
               <span className="muted"> · for less delay, set VLC's network caching to about 150 ms</span>
@@ -202,6 +209,7 @@ export function RemotePanel({ part, status, connected, onRefresh, canRefresh, on
                 setTermOn((v) => !v);
               }}
             >
+              <Lead icon={termOn ? BUTTON_ICONS.close : BUTTON_ICONS.openTerminal} />
               {termOn ? "Close" : "Open terminal"}
             </button>
             {termNote && <span className="muted small">{termNote}</span>}

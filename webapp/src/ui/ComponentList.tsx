@@ -1,6 +1,7 @@
 import {
   COMPONENTS, componentState, dependents, toggleComponent, type ComponentId, type ComponentState, type InstalledFile,
 } from "../core/components";
+import { Ico, PART_ICONS } from "./icons";
 
 interface Props {
   value: Set<ComponentId>;
@@ -42,6 +43,7 @@ export function ComponentList({ value, onChange, installed }: Props) {
             <input type="checkbox" checked={on} disabled={locked} onChange={(e) => onChange(toggleComponent(value, c.id, e.target.checked))} />
             <span className="mode-title">
               <span className="part-tick" aria-hidden="true">{on ? "✓" : ""}</span>
+              <Ico icon={PART_ICONS[c.id]} />
               {c.title}
             </span>
             <span className="mode-detail">{c.detail}</span>
