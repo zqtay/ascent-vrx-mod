@@ -427,9 +427,16 @@ if (stock) {
       ["gnd_patched.sh", patchedGndRun(s.gndRun)],
       ["gnd_restore.sh", restoreGndRun(s.gndRun)],
     ];
+    // the whole scripts in bash: Caddx's part uses "function name()", which the VRX's busybox ash and bash
+    // accept but dash (sh on Ubuntu) doesn't
     for (const [n, d] of files) {
       writeFileSync(join(tmp, n), d);
-      sh(`sh -n ${n}`, tmp);
+      execFileSync("bash", ["-n", n], { cwd: tmp, encoding: "utf8" });
+    }
+    // our own parts also in the test shell (TEST_SH, dash in CI): plain POSIX, nothing bash-only
+    for (const [n, lines] of [["hook_pre.sh", PATCH_PRE], ["hook_post.sh", PATCH_POST], ["restore.sh", RESTORE_PRE]] as const) {
+      writeFileSync(join(tmp, n), lines.join("\n") + "\n");
+      execFileSync(process.env.TEST_SH || "sh", ["-n", n], { cwd: tmp, encoding: "utf8" });
     }
     const p = text(patchedGndRun(s.gndRun));
     assert(p.indexOf(PATCH_PRE[0]) < p.indexOf("./ar_ldy_gnd") && p.indexOf("./ar_ldy_gnd") < p.indexOf(PATCH_POST[1]), "hook order");
@@ -474,8 +481,11 @@ if (stock) {
   const prep = (name: string, flat: Record<string, string>, inDir: Record<string, string> = {}) => {
     const dir = join(tmp, name);
     mkdirSync(join(dir, "mods"), { recursive: true });
-    for (const [n, c] of Object.entries(flat)) writeFileSync(join(dir, n), c);
-    for (const [n, c] of Object.entries(inDir)) writeFileSync(join(dir, "mods", n), c);
+    // a "#!" file is a program: executable, as the hook's install makes it (Git Bash on Windows counts it
+    // as executable anyway; Linux needs the mode bit for the hook's [ -x ] checks)
+    const mode = (c: string) => (c.startsWith("#!") ? 0o755 : 0o644);
+    for (const [n, c] of Object.entries(flat)) writeFileSync(join(dir, n), c, { mode: mode(c) });
+    for (const [n, c] of Object.entries(inDir)) writeFileSync(join(dir, "mods", n), c, { mode: mode(c) });
     return { dir, u: dir.replace(/\\/g, "/") };
   };
   /** the parts the USB modes need, so that a mode runs as set (each harmless if started) */
