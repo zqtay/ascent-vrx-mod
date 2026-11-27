@@ -52,7 +52,26 @@ export interface StatusdReply {
   fault: SafeguardFault | null;
   /** frame-tap safeguard */
   tapFault: SafeguardFault | null;
+  /** when the status was read */
   at: Date;
+  /** when the logs in files were read (a "dump"), if they were */
+  logsAt?: Date;
+}
+
+/** A reply from statusd's payload (serial) or remoted's /api/status (network): the same format. */
+export function replyFromPayload(payload: Uint8Array): StatusdReply {
+  const files = parseStatusdPayload(payload);
+  const fault = parseFault(files.get(UVC_FAULT_FILE.split("/").pop()!)?.text);
+  const tapFault = parseFault(files.get(TAP_FAULT_FILE.split("/").pop()!)?.text);
+  const at = new Date();
+  return { status: parseKeyValues(files.get("status")?.text ?? ""), files, fault, tapFault, at, logsAt: files.has("boot.log") ? at : undefined };
+}
+
+/** A newer status over an older reply: its files replace the older ones, the older reply's logs stay. */
+export function mergeReply(prev: StatusdReply, next: StatusdReply): StatusdReply {
+  const files = new Map(prev.files);
+  for (const [k, v] of next.files) files.set(k, v);
+  return { ...next, files, logsAt: next.logsAt ?? prev.logsAt };
 }
 
 export function statusdRequestFile(nonce: string, cmd: StatusdCommand): Uint8Array {
@@ -156,12 +175,7 @@ export async function queryStatusd(client: OtraClient, t: Transport, cmd: Status
     rx += latin1(chunk);
     started ||= rx.includes(`VMRSP1 ${nonce} `);
     const payload = extractReply(rx, nonce);
-    if (payload) {
-      const files = parseStatusdPayload(payload);
-      const fault = parseFault(files.get(UVC_FAULT_FILE.split("/").pop()!)?.text);
-      const tapFault = parseFault(files.get(TAP_FAULT_FILE.split("/").pop()!)?.text);
-      return { status: parseKeyValues(files.get("status")?.text ?? ""), files, fault, tapFault, at: new Date() };
-    }
+    if (payload) return replyFromPayload(payload);
   }
   throw started
     ? new Error("The VRX's status reply was cut off. Try again.")

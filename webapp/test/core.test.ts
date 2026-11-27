@@ -16,8 +16,9 @@ import {
 import { HOOK_TEXT, PAYLOAD_FILES } from "../src/core/payload.gen";
 import { ALL_COMPONENTS, componentFiles, componentState, installedComponents, installedFiles, pendingFiles, toggleComponent, withRequirements } from "../src/core/components";
 import { crc32, fromBase64 } from "../src/core/bytes";
-import { statusdRequestFile, extractReply, NoStatusdError, parseStatusdPayload, parseFault, queryStatusd } from "../src/core/statusd";
-import { netAccess, rtspUrl, wsUrl } from "../src/core/net";
+import { statusdRequestFile, extractReply, NoStatusdError, parseStatusdPayload, parseFault, queryStatusd, replyFromPayload, mergeReply } from "../src/core/statusd";
+import { fetchStatus, netAccess, rtspUrl, TokenRefusedError, wsUrl } from "../src/core/net";
+import { radioView } from "../src/core/radio";
 import { codecFromKeyframe, parseVideoMessage } from "../src/core/video";
 
 /** A status reply as statusd writes it (optionally with tty ONLCR turning \n into \r\n). */
@@ -261,6 +262,47 @@ await test("queryStatusd reports a VRX without statusd", async () => {
   }
   assert(err instanceof NoStatusdError, `got ${err}`);
   assert(vrx.files.has(STATUSD_REQUEST), "request not written to RAM");
+});
+await test("status over the network: parsed like serial, merged without losing the logs, refused key", async () => {
+  const dump = replyFromPayload(statusdPayload({ status: "boot=3\ncpu_busy=20\n", "boot.log": "old log", "usb_mode.txt": "both\n" }));
+  assert(dump.logsAt !== undefined && dump.status.cpu_busy === "20", "dump has logs");
+  const acc = { base: "http://vrx.test:8080", token: "0".repeat(32) };
+  const realFetch = globalThis.fetch;
+  const asked: string[] = [];
+  let answer: () => Response = () => new Response(statusdPayload({ status: "boot=3\ncpu_busy=31\nfrom=remoted\n", "usb_mode.txt": "rtsp\n" }));
+  globalThis.fetch = (async (url: string) => {
+    asked.push(String(url));
+    return answer();
+  }) as typeof fetch;
+  try {
+    const st = await fetchStatus(acc);
+    assert(asked[0] === `${acc.base}/api/status?token=${acc.token}`, asked[0]);
+    assert(st.status.cpu_busy === "31" && st.status.from === "remoted" && st.logsAt === undefined, JSON.stringify(st.status));
+    const m = mergeReply(dump, st);
+    assert(m.status.cpu_busy === "31" && m.files.get("usb_mode.txt")?.text === "rtsp\n", "newer status and settings win");
+    assert(m.files.get("boot.log")?.text === "old log" && m.logsAt === dump.logsAt, "logs and their time stay");
+    answer = () => new Response("missing or wrong token", { status: 403 });
+    let err: unknown = null;
+    try {
+      await fetchStatus(acc);
+    } catch (e) {
+      err = e;
+    }
+    assert(err instanceof TokenRefusedError, `got ${err}`);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+await test("radio row from the status's radio lines", () => {
+  // as read on the VRX with the link up (2026-11-27)
+  const up = radioView({ radio_link: "connected", radio_freq_khz: "5475000", radio_bw_khz: "20000", radio_mcs: "10", radio_kbps: "31415", radio_tx_dbm: "17", radio_signal: "43", radio_errors: "1232", radio_ms: "5" })!;
+  assert(up.state === "connected" && up.signal === 43, JSON.stringify(up));
+  assert(up.parts.join(" · ") === "5475 MHz, 20 MHz · MCS 10, 31.4 Mbit/s · uplink 17 dBm", up.parts.join(" · "));
+  const down = radioView({ radio_link: "searching", radio_freq_khz: "6325000", radio_bw_khz: "5000", radio_tx_dbm: "11" })!;
+  assert(down.state === "searching" && down.parts.join() === "uplink 11 dBm" && down.signal === undefined, JSON.stringify(down));
+  const none = radioView({ radio_link: "unavailable", radio_error: "no connection" })!;
+  assert(none.state === "unavailable" && none.parts.join() === "no connection", JSON.stringify(none));
+  assert(radioView({ boot: "3" }) === null, "an older mod without radio lines: no row");
 });
 await test("queryStatusd: no request folder (stock VRX, or statusd not started yet) means no statusd, after one try", async () => {
   const vrx = new FakeVrx();

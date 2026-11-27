@@ -303,6 +303,11 @@ export function Guide({ tab, onTab, onBack, focus }: { tab: GuideTab; onTab: (t:
                 answers, and the app then reports that the mod isn't installed.
               </p>
               <p>
+                With that key, while the Status tab is open, the app reads the live state once a second from remoted over the USB network
+                instead (the logs only on Refresh). Over serial that would be one upload per second, and every upload keeps a file open in the
+                updater until power-off.
+              </p>
+              <p>
                 Two more daemons serve the USB network: rtspd the RTSP stream (port 554), and remoted the Live tab's video and terminal (port 8080). Each
                 viewer or session
                 runs in its own process, so a problem there can't affect the goggles or the serial port.

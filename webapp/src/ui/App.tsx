@@ -14,11 +14,17 @@ import { LogView, type LogLine } from "./LogView";
 import { Guide, type GuideTab } from "./Guide";
 import { StatusPanel, type StatusdState } from "./StatusPanel";
 import { LivePanel } from "./LivePanel";
-import { NoStatusdError, queryStatusd, type StatusdCommand } from "../core/statusd";
+import { mergeReply, NoStatusdError, queryStatusd, type StatusdCommand } from "../core/statusd";
+import { fetchStatus, netAccess, TokenRefusedError } from "../core/net";
+import { installedFiles } from "../core/components";
 
 type Tab = "patch" | "restore" | "mode" | "fan" | "status" | "live";
 const NO_STATUSD: StatusdState = { reply: null, error: null, noStatusd: false, loading: false };
 const SETTLE_SECONDS = 60;
+/** Status tab: one status read over the USB network per second; it stops after this many failures in a row */
+const LIVE_INTERVAL_MS = 1000;
+const LIVE_MAX_FAILS = 3;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export default function App() {
   const [transport, setTransport] = useState<WebSerialTransport | null>(null);
@@ -156,7 +162,13 @@ export default function App() {
       for (let i = 0; i < steps.length; i++) {
         const s = steps[i];
         setRun((r) => r && { ...r, current: i });
-        await c.putFile(s.path, s.data, (done) => setRun((r) => r && { ...r, bytes: base + done }));
+        // the total now, not inside the state update: React runs that later, possibly after base has
+        // moved on to the next file, which made the bar jump ahead by a whole file and back
+        const start = base;
+        await c.putFile(s.path, s.data, (done) => {
+          const bytes = start + done;
+          setRun((r) => r && { ...r, bytes });
+        });
         base += s.data.length;
       }
       setRun((r) => r && { ...r, current: steps.length, bytes: total, phase: "settling", settleLeft: SETTLE_SECONDS });
@@ -192,6 +204,67 @@ export default function App() {
   // one conversation with the VRX at a time: no upload while a status read runs, and the reverse
   const canWrite = !!transport && versionOk && !busy && !statusd.loading && run?.phase !== "settling";
   const canQuery = !!transport && versionOk && !busy && !statusd.loading;
+
+  // Status tab: the status once a second over the USB network (remoted's /api/status), never over
+  // serial (each serial read is an upload, which costs the updater a file handle until power-off).
+  // Only while the tab shows and nothing else talks to the VRX; the logs stay as last read.
+  const [liveOn, setLiveOn] = useState(true);
+  const [liveError, setLiveError] = useState<string | null>(null);
+  const [pageVisible, setPageVisible] = useState(() => document.visibilityState === "visible");
+  useEffect(() => {
+    const h = () => setPageVisible(document.visibilityState === "visible");
+    document.addEventListener("visibilitychange", h);
+    return () => document.removeEventListener("visibilitychange", h);
+  }, []);
+  const access = netAccess(statusd.reply?.status);
+  const accessKey = access ? `${access.base} ${access.token}` : "";
+  useEffect(() => setLiveError(null), [accessKey]); // a new key (status read again over serial): try again
+  const liveRunning = tab === "status" && view === "app" && pageVisible && liveOn && !liveError && !!access && !!transport && !busy && !statusd.loading;
+  useEffect(() => {
+    if (!liveRunning || !access) return;
+    const ctl = new AbortController();
+    (async () => {
+      let fails = 0;
+      while (!ctl.signal.aborted) {
+        const t0 = Date.now();
+        try {
+          const r = await fetchStatus(access, ctl.signal);
+          if (ctl.signal.aborted) return;
+          fails = 0;
+          setStatusd((s) => (s.reply ? { ...s, reply: mergeReply(s.reply, r) } : s));
+        } catch (e) {
+          if (ctl.signal.aborted) return;
+          if (e instanceof TokenRefusedError) {
+            setLiveError(`${e.message} Read the status again to continue.`);
+            return;
+          }
+          if (++fails >= LIVE_MAX_FAILS) {
+            setLiveError("No answer over the USB network, so the status isn't updated every second.");
+            return;
+          }
+        }
+        await sleep(Math.max(0, LIVE_INTERVAL_MS - (Date.now() - t0)));
+      }
+    })();
+    return () => ctl.abort();
+  }, [liveRunning, accessKey]); // not access: it's rebuilt every render; accessKey stands for it
+  const files = installedFiles(statusd.reply?.status ?? {});
+  const live = {
+    running: liveRunning,
+    on: liveOn,
+    error: liveError,
+    unavailable: !statusd.reply
+      ? null
+      : files && !files.has("remoted")
+        ? "Updating every second needs the Live tab's server (remoted), which isn't installed. Refresh reads the status over serial."
+        : !access
+          ? "Updating every second needs remoted, which hasn't started yet."
+          : null,
+  };
+  const setLive = (on: boolean) => {
+    setLiveError(null);
+    setLiveOn(on);
+  };
   const webcamFault = statusd.reply?.fault?.state === "disabled";
   const tapFault = statusd.reply?.tapFault?.state === "disabled";
   // why writing is disabled, shown next to the action button (nothing while an upload runs)
@@ -286,6 +359,9 @@ export default function App() {
                 onQuery={query}
                 onRun={execute}
                 onHow={howPatch}
+                live={live}
+                onLive={setLive}
+                onHowNetwork={howNetwork}
               />
             )}
             {tab === "live" && (

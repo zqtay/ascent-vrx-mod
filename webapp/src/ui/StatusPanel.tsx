@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { StatusdReply } from "../core/statusd";
 import { MOD_DIR, RAM_LOGS, reenableTapStep, reenableWebcamStep, usbModeTitle, type WriteStep } from "../core/recipes";
 import { COMPONENTS, componentState, installedFiles, pendingFiles } from "../core/components";
+import { radioView } from "../core/radio";
 
 export interface StatusdState {
   reply: StatusdReply | null;
@@ -21,6 +22,22 @@ interface Props {
   onQuery: (cmd: "status" | "dump") => void;
   onRun: (title: string, steps: WriteStep[], doneNote: string) => void;
   onHow: () => void;
+  live: LiveInfo;
+  /** pause (false) or resume (true) the updates; resuming also retries after an error */
+  onLive: (on: boolean) => void;
+  onHowNetwork: () => void;
+}
+
+/** The once-a-second status updates over the USB network. */
+export interface LiveInfo {
+  /** updating now */
+  running: boolean;
+  /** wanted (not paused) */
+  on: boolean;
+  /** why they stopped (refused key, no network) */
+  error: string | null;
+  /** why they can't run on this VRX (remoted missing or not started); null if they can */
+  unavailable: string | null;
 }
 
 /** Log files in the order shown, with a short description. */
@@ -61,7 +78,7 @@ function uptimeText(s: string | undefined) {
   return m < 1 ? `${Math.round(v)} s` : m < 120 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
 }
 
-export function StatusPanel({ statusd, connected, canQuery, canWrite, blocked, onQuery, onRun, onHow }: Props) {
+export function StatusPanel({ statusd, connected, canQuery, canWrite, blocked, onQuery, onRun, onHow, live, onLive, onHowNetwork }: Props) {
   const [log, setLog] = useState("boot.log");
   const { reply } = statusd;
   const s = reply?.status ?? {};
@@ -80,6 +97,7 @@ export function StatusPanel({ statusd, connected, canQuery, canWrite, blocked, o
 
   const files = installedFiles(s);
   const pending = pendingFiles(s);
+  const radio = radioView(s);
   const notInstalled = (name: string) => files !== null && !files.has(name);
 
   const save = () => {
@@ -105,8 +123,45 @@ export function StatusPanel({ statusd, connected, canQuery, canWrite, blocked, o
           {statusd.loading ? "Reading…" : hasLogs ? "Refresh" : "Read status and logs"}
         </button>
         {!connected && blocked && <span className="muted small hint">{blocked}</span>}
-        {reply && <span className="muted small hint">Read at {reply.at.toLocaleTimeString()}</span>}
+        {reply && (
+          <span className="muted small hint">
+            Status at {reply.at.toLocaleTimeString()}
+            {reply.logsAt && reply.logsAt.getTime() !== reply.at.getTime() ? ` · logs at ${reply.logsAt.toLocaleTimeString()}` : ""}
+          </span>
+        )}
       </div>
+
+      {reply &&
+        connected &&
+        (live.unavailable ? (
+          <p className="small muted">{live.unavailable}</p>
+        ) : live.error ? (
+          <div className="notice row">
+            <span>{live.error}</span>
+            <span>
+              <button className="link" onClick={onHowNetwork}>
+                USB network → How it works
+              </button>{" "}
+              <button onClick={() => onLive(true)}>Try again</button>
+            </span>
+          </div>
+        ) : (
+          <p className="small muted live-line">
+            {live.running ? (
+              <>
+                <span className="live-dot" aria-hidden="true" />
+                Updated every second over the USB network. Logs update on Refresh.
+              </>
+            ) : live.on ? (
+              "Updates every second resume when the VRX is free."
+            ) : (
+              "Updates every second paused."
+            )}{" "}
+            <button className="link" onClick={() => onLive(!live.on)}>
+              {live.on ? "Pause" : "Resume"}
+            </button>
+          </p>
+        ))}
 
       {statusd.error && <p className={statusd.noStatusd ? "notice" : "banner"}>{statusd.error}</p>}
 
@@ -257,6 +312,29 @@ export function StatusPanel({ statusd, connected, canQuery, canWrite, blocked, o
               <span className="muted">100 %, stock (fan controller {notInstalled("fan_ctl.sh") ? "not installed" : "off"})</span>
             )}
           </dd>
+          {radio && (
+            <>
+              <dt>Radio</dt>
+              <dd>
+                {radio.state === "connected" ? (
+                  <span className="good">connected</span>
+                ) : radio.state === "searching" ? (
+                  <span className="muted">no link: searching for the drone</span>
+                ) : radio.state === "unavailable" ? (
+                  <span className="muted">no answer from the radio daemon{radio.parts.length ? ` (${radio.parts.join(", ")})` : ""}</span>
+                ) : (
+                  <span className="muted">state unknown</span>
+                )}
+                {radio.state !== "unavailable" && radio.parts.map((p) => <span key={p}> · {p}</span>)}
+                {radio.signal !== undefined && (
+                  <span title="The radio's signal level, probably the received power in −dBm: lower is stronger. Around 25 with the air unit next to the VRX.">
+                    {" "}
+                    · signal {radio.signal} <span className="muted">(lower is stronger)</span>
+                  </span>
+                )}
+              </dd>
+            </>
+          )}
           <dt>Video app</dt>
           <dd>ar_ldy_gnd {running(s.proc_ar_ldy_gnd)}</dd>
           {s.mem_available_kb && (

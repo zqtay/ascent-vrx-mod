@@ -52,7 +52,7 @@
      - after the power-cycle: flag with `rc=139`, the webcam skipped, `both` running as `rtsp`, serial and network back, the app's banner and details shown;
      - Re-enable webcam + power-cycle brought the webcam back.
 5. **Measure:** the load with RTSP served by the agent (with and without the DVR recording), to update [performance.md](performance.md). Keep air-unit-on time short: it overheats.
-6. **Optional:** the Status tab reads over HTTP when the USB network is up, and over serial otherwise (faster, no leaked updater file handle, no 64 KB log limit).
+6. **Optional:** the Status tab's Refresh (status and logs) also reads over HTTP when the USB network is up, and over serial otherwise (faster, no leaked updater file handle, no 64 KB log limit). Done for the status alone (2026-11-26): the tab updates it every second over HTTP.
 
 ## 2. Hardening and cleanup
 

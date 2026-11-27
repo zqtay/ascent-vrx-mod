@@ -896,3 +896,17 @@ canvas.video {
   border-radius: 6px;
   overflow: hidden;
 }
+
+/* Status tab: the once-a-second updates */
+.live-line {
+  margin: 0;
+}
+.live-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--good);
+  vertical-align: 1px;
+}

@@ -1,10 +1,12 @@
 // The mod's remoted on the USB network link (http://192.168.3.102:8080), used by the Live tab:
-// video (WebSocket /api/video) and terminal (WebSocket /api/term). API: docs/mods/remoted.md.
+// video (WebSocket /api/video) and terminal (WebSocket /api/term), and by the Status tab for its
+// once-a-second updates (/api/status). API: docs/mods/remoted.md.
 //
 // Access needs the token remoted makes at every boot. The app gets it from the status it reads
 // over the serial port (http_token=), so only someone with the USB cable and the serial port gets in.
 
 import { VRX_IP } from "./recipes";
+import { replyFromPayload, type StatusdReply } from "./statusd";
 
 export interface NetAccess {
   /** "http://192.168.3.102:8080" */
@@ -36,6 +38,30 @@ export async function checkNet(a: NetAccess, timeoutMs = 3000): Promise<Reach> {
     return "unreachable";
   } finally {
     clearTimeout(timer);
+  }
+}
+
+/** remoted refused the token: the VRX restarted since the status was read over serial. */
+export class TokenRefusedError extends Error {}
+
+/**
+ * The status from remoted's /api/status: the same payload as statusd's serial reply (status,
+ * safeguard flags, settings; no logs). One request, nothing written on the VRX. Throws
+ * TokenRefusedError on a refused token, another Error when the VRX doesn't answer in time.
+ */
+export async function fetchStatus(a: NetAccess, signal?: AbortSignal, timeoutMs = 2500): Promise<StatusdReply> {
+  const ctl = new AbortController();
+  const stop = () => ctl.abort();
+  signal?.addEventListener("abort", stop);
+  const timer = setTimeout(stop, timeoutMs);
+  try {
+    const r = await fetch(`${a.base}/api/status?token=${a.token}`, { signal: ctl.signal, cache: "no-store" });
+    if (r.status === 403) throw new TokenRefusedError("The VRX refused the access key: it has restarted since the status was read.");
+    if (!r.ok) throw new Error(`The VRX answered HTTP ${r.status}.`);
+    return replyFromPayload(new Uint8Array(await r.arrayBuffer()));
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", stop);
   }
 }
 
