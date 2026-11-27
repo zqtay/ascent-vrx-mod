@@ -1,7 +1,7 @@
 /*
  * common.h - declarations shared by the mod's daemons (README.md in this folder).
  *
- * The Ascent VRX USB Mod (web-app install) runs three small daemons, each a program of its own
+ * The Ascent VRX Mod (web-app install) runs three small daemons, each a program of its own
  * that the boot hook in fpv_gnd_run.sh starts once per boot, if it is installed:
  *
  *   statusd   answers status/log requests over the USB serial port; keeps the RAM logs small and

@@ -27,7 +27,7 @@ The editor takes 2 to 8 points, with a chart of the result (the shaded area is t
 The file has comment lines starting with `#`, then one `<°C> <percent>` line per point, or the single word `off`:
 
 ```
-# Fan controller setting, written by the Ascent VRX USB Mod app ...
+# Fan controller setting, written by the Ascent VRX Mod app ...
 45 60
 55 75
 62 90

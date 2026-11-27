@@ -1,11 +1,11 @@
 {
-  "name": "vrx-usb-mod",
+  "name": "ascent-vrx-mod",
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "Offline web app to patch / restore the Caddx Ascent VRX (not Pro) USB output mod and set the USB mode over Web Serial",
+  "description": "Offline web app for the Ascent VRX Mod: installs, sets up and removes video over USB, fan control and live status on the Caddx Ascent VRX (not Pro) over Web Serial",
   "scripts": {
-    "gen": "node scripts/gen-payload.mjs",
+    "gen": "node scripts/gen-payload.mjs && node scripts/gen-guide.mjs",
     "dev": "npm run gen && vite",
     "build": "npm run gen && tsc --noEmit && vite build",
     "preview": "vite preview",

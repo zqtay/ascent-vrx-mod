@@ -1,10 +1,11 @@
-# Caddx Ascent VRX: firmware reverse engineering and USB video mod
+# Caddx Ascent VRX: firmware reverse engineering and the Ascent VRX Mod
 
-Notes from reverse engineering the Caddx Ascent ground unit (VRX) firmware `Ascent_G_Gnd_18_21_10.img`, and the mod built on them: the goggle video over USB, on a phone or a PC.
+Notes from reverse engineering the Caddx Ascent ground unit (VRX) firmware `Ascent_G_Gnd_18_21_10.img`, and the mod built on them, the **Ascent VRX Mod**. It adds video over USB (phone webcam, RTSP, the browser's Live view), a temperature-controlled fan, live status with the radio link, logs and a terminal, and crash safeguards. It's installed and removed with an offline web app; no firmware is flashed.
 
 > **Disclaimer.** This is an unofficial project, not affiliated with or endorsed by Caddx or Artosyn. Modifying your VRX may void its warranty and could leave it unable to boot or show video. **Use it entirely at your own risk.** The software, scripts and information here are provided "as is", without warranty of any kind, and the authors are not responsible or liable for any damage to your equipment, loss of data, or any other loss arising from their use.
 
-The docs are in two folders:
+The docs are in three folders:
+- **[guide/](#user-guide-guide)**: the user guide: connecting, watching the video, what the app writes. The web app shows these pages as its **How it works**.
 - **[stock/](#stock-firmware-stock)**: the Caddx firmware as shipped: its format, architecture, protocols, behaviour and quirks.
 - **[mods/](#the-mod-mods)**: everything about our mod: what it installs, how it works, how it was tested.
 
@@ -23,6 +24,15 @@ The docs are in two folders:
 | Shell on the VRX | ✅ `remoted`'s terminal (web app Live tab, `vrx_http.py term`), key-protected; telnet only as emergency access |
 | Phone via RTSP over RNDIS | ❌ The test phone has no RNDIS host support |
 | Load measurements | ✅ Worst case (DVR + webcam) about 48% CPU, display kept 60 fps; RTSP through `rtspd` still to measure |
+
+## User guide (`guide/`)
+
+| File | Contents |
+|---|---|
+| [connection.md](guide/connection.md) | Connecting the app; watching on a phone (webcam), in VLC (RTSP) or in the Live tab; the one-time USB network setup on Windows |
+| [patch.md](guide/patch.md) | What Patch, Restore, USB mode, Fan and Status write, how the files get onto the VRX, the status, the crash safeguards, and what stays stock |
+
+These pages are the only copy of the user instructions: the web app builds its **How it works** page from them (`webapp/scripts/gen-guide.mjs`), screenshots included. They use a small Markdown subset, described at the top of [`webapp/scripts/guide-md.mjs`](../webapp/scripts/guide-md.mjs); the build fails on anything outside it. Developer details belong in `mods/` and `stock/`.
 
 ## Stock firmware (`stock/`)
 
@@ -62,12 +72,10 @@ Shared: [tooling.md](tooling.md): the Python environment, the PC's network setup
 
 To modify a VRX, use the [web app](../webapp/README.md). It needs only Chrome or Edge: the USB serial port it uses gets its driver from Windows automatically.
 
-1. **Stream on the phone:** plug the VRX into the phone (USB-C/OTG) and open a USB camera app (e.g. "USB Camera" by Shenyao). The webcam starts automatically at boot.
-2. **PC network link (only for RTSP and the Live tab):** Windows shows the VRX's network adapter as "RNDIS" with no driver. Install it once: Device Manager → RNDIS → Update driver → Browse my computer → Let me pick → Network adapters → Microsoft → **Remote NDIS Compatible Device**. The mod's DHCP server then gives the PC an address (`192.168.3.20`–`.29`); otherwise set `192.168.3.10` / `255.255.255.0`.
-3. **Stream on the PC:** the web app's **Live** tab, or VLC: `rtsp://192.168.3.102/live.ch01` (set VLC's network caching to about 150 ms for less delay). The air unit must be powered and linked. Windows camera apps can't show the H.264 webcam.
-4. **Shell:** the web app's **Live** tab → **Open terminal**, or `python tools/device/vrx_http.py term`.
-5. **USB output:** the web app's USB mode tab (Webcam + network video / Network video only / Off), then power-cycle. If the serial port or USB network keeps disappearing, choose *Off*.
-6. **Fan (optional):** the web app's Fan tab, after patching: *Temperature curve* runs the fan from the chip temperature, quieter when it's cool; *Off* keeps the stock 100 %. Power-cycle to apply ([mods/fan.md](mods/fan.md)).
+1. **Watch the video** on a phone (webcam), in VLC (RTSP) or in the app's Live tab, and set up the PC's USB network once (only for RTSP and the Live tab): [guide/connection.md](guide/connection.md). The app shows the same guide under **How it works**.
+2. **Shell:** the web app's **Live** tab → **Open terminal**, or `python tools/device/vrx_http.py term`.
+3. **USB output:** the web app's USB mode tab (Webcam + network video / Network video only / Off), then power-cycle. If the serial port or USB network keeps disappearing, choose *Off*.
+4. **Fan (optional):** the web app's Fan tab, after patching: *Temperature curve* runs the fan from the chip temperature, quieter when it's cool; *Off* keeps the stock 100 %. Power-cycle to apply ([mods/fan.md](mods/fan.md)).
 
 ## Safety summary
 

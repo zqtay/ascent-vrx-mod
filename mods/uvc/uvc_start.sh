@@ -53,7 +53,7 @@ PC=$(sed -n 's/^pc=//p' $CR 2>/dev/null | head -n 1)
     [ -n "$PC" ] && echo "pc=$PC"
     echo "# The webcam streamer exited, which takes all of USB down until a power-cycle."
     echo "# The boot hook skips the webcam while the first line is \"disabled\"."
-    echo "# Re-enable it in the Ascent VRX USB Mod app (Status tab), or patch again."
+    echo "# Re-enable it in the Ascent VRX Mod app (Status tab), or patch again."
     [ -f $CR ] && grep -v '^pc=' $CR
     echo "# --- last lines of /tmp/mods/uvc.log ---"
     tail -n 30 "$L"

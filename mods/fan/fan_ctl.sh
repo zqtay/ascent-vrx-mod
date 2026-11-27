@@ -1,5 +1,5 @@
 #!/bin/sh
-# Fan controller of the Ascent VRX USB Mod (/usrdata/fpv/mods/fan_ctl.sh), started by the boot hook.
+# Fan controller of the Ascent VRX Mod (/usrdata/fpv/mods/fan_ctl.sh), started by the boot hook.
 #
 # The stock firmware runs the fan (PWM output pwm1, 25 kHz) at 100 % all the time: GlassesUI sets it
 # once at start. This sets the fan from the chip temperature instead, along a curve, and writes the

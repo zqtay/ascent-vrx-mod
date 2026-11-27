@@ -1,4 +1,4 @@
-"""Client for the network server of the Ascent VRX USB Mod (remoted, port 8080).
+"""Client for the network server of the Ascent VRX Mod (remoted, port 8080).
 
 Needs the USB network link (RNDIS, VRX at 192.168.3.102) for everything except `token`.
 The access token changes at every VRX boot; it's read over the USB serial port (statusd's

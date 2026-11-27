@@ -11,7 +11,7 @@ import { UsbModePanel } from "./UsbModePanel";
 import { FanPanel } from "./FanPanel";
 import { RunView, type RunState } from "./RunView";
 import { LogView, type LogLine } from "./LogView";
-import { Guide, type GuideTab } from "./Guide";
+import { Guide, GUIDE_ANCHORS, type GuideTab } from "./Guide";
 import { StatusPanel, type StatusdState } from "./StatusPanel";
 import { LivePanel } from "./LivePanel";
 import { mergeReply, NoStatusdError, queryStatusd, type StatusdCommand } from "../core/statusd";
@@ -48,7 +48,7 @@ export default function App() {
   };
   const howNetwork = () => {
     setGuideTab("connection");
-    setGuideFocus("usb-network");
+    setGuideFocus(GUIDE_ANCHORS.usbNetwork);
     showView("guide");
   };
   const howPatch = () => {
@@ -276,8 +276,11 @@ export default function App() {
         <button className="guide-btn" aria-pressed={view === "guide"} onClick={() => showView(view === "guide" ? "app" : "guide")}>
           {view === "guide" ? "← Back to the app" : "How it works"}
         </button>
-        <h1>Ascent VRX USB Mod</h1>
-        <p className="lede">Live FPV video over USB for the Caddx Ascent VRX (not the Ascent Pro), firmware {SUPPORTED_VERSION}.</p>
+        <h1>Ascent VRX Mod</h1>
+        <p className="lede">
+          Video over USB, fan control and live status for the Caddx Ascent VRX (not the Ascent Pro), firmware {SUPPORTED_VERSION}. Nothing is flashed;
+          Restore removes it.
+        </p>
       </header>
 
       {!webSerialSupported() && (

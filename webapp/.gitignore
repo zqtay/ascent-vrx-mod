@@ -1,3 +1,4 @@
 node_modules/
 dist/
 src/core/payload.gen.ts
+src/ui/guide.gen.ts

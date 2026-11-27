@@ -1,4 +1,4 @@
-"""Crash tests of the Ascent VRX USB Mod on a connected VRX (docs/mods/crash-reports.md).
+"""Crash tests of the Ascent VRX Mod on a connected VRX (docs/mods/crash-reports.md).
 
 Each test crashes something on purpose with kill -SEGV, checks what the mod's crash handling did,
 and saves a record in tools/crash/records/ (header with every check, the report symbolized with

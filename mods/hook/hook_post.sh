@@ -1,4 +1,4 @@
-# Boot hook of the Ascent VRX USB Mod: the part AFTER the ar_ldy_gnd start line of Caddx's
+# Boot hook of the Ascent VRX Mod: the part AFTER the ar_ldy_gnd start line of Caddx's
 # /usrdata/fpv/fpv_gnd_run.sh (see hook_pre.sh and README.md). The header above the first
 # "#@ section" line is not shipped.
 #@ section post

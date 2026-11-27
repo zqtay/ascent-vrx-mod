@@ -1,4 +1,4 @@
-# Boot hook of the Ascent VRX USB Mod: the part BEFORE the ar_ldy_gnd start line of Caddx's
+# Boot hook of the Ascent VRX Mod: the part BEFORE the ar_ldy_gnd start line of Caddx's
 # /usrdata/fpv/fpv_gnd_run.sh. Not a file on the VRX: at Patch time the web app takes the stock
 # fpv_gnd_run.sh from the user's firmware image and inserts this text inline, followed by the stock
 # ar_ldy_gnd line and hook_post.sh (webapp/src/core/recipes.ts, patchedGndRun). See README.md.
@@ -7,7 +7,7 @@
 # lines themselves aren't either. Sections are tested on their own by webapp/test/core.test.ts,
 # and their order is fixed: head, dir, log, install, crash, programs, mode, preload.
 #@ section head
-# >>> mods: USB output mod (webcam / network video / DHCP). Remove with the Ascent VRX USB Mod app's Restore.
+# >>> mods: Ascent VRX Mod (video over USB, fan control, status). Remove with the Ascent VRX Mod app's Restore.
 VM=/usrdata/fpv
 #@ section dir
 VD=$VM/mods  # the mod's files

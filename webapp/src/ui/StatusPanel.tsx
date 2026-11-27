@@ -106,7 +106,7 @@ export function StatusPanel({ statusd, connected, canQuery, canWrite, blocked, o
       const f = reply.files.get(name);
       return `===== ${name}${f?.truncated ? ` (newest ${f.text.length} of ${f.size} bytes)` : ""} =====\n${f ? f.text : "(not present)"}\n`;
     });
-    const blob = new Blob([`Ascent VRX USB Mod logs, read ${reply.at.toISOString()}\n\n`, ...parts], { type: "text/plain" });
+    const blob = new Blob([`Ascent VRX Mod logs, read ${reply.at.toISOString()}\n\n`, ...parts], { type: "text/plain" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = `mods-logs-${reply.at.toISOString().slice(0, 19).replace(/[:T]/g, "-")}.txt`;

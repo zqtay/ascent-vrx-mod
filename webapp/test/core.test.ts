@@ -8,7 +8,7 @@ import { buildFrame, OtraClient, type Transport } from "../src/core/otra";
 import { loadFirmware } from "../src/core/stock";
 import {
   PATCH_PRE, PATCH_POST, RESTORE_PRE, HOOK_DIR, HOOK_LOG, HOOK_INSTALL, HOOK_MODE, MANIFEST, MOD_DIR, USB_MODE_FILE, UVC_FAULT_FILE, STATUSD_REQUEST,
-  FPV, RAM_LOGS, HOOK_PRE_SECTIONS, hookSections,
+  FPV, RAM_LOGS, HOOK_PRE_SECTIONS, hookSections, VRX_IP,
   manifestFile, patchPlan, restorePlan, patchedGndRun, restoreGndRun, usbModeFile, usbModeStep, reenableTapStep,
   reenableWebcamStep, type StockScripts,
   DEFAULT_FAN_CURVE, FAN_CURVE_FILE, fanCurveError, fanCurveFile, fanPctAt, fanStep, parseFanCurve, usbModesFor,
@@ -19,6 +19,8 @@ import { crc32, fromBase64 } from "../src/core/bytes";
 import { statusdRequestFile, extractReply, NoStatusdError, parseStatusdPayload, parseFault, queryStatusd, replyFromPayload, mergeReply } from "../src/core/statusd";
 import { fetchStatus, netAccess, rtspUrl, TokenRefusedError, wsUrl } from "../src/core/net";
 import { radioView } from "../src/core/radio";
+import { brokenLinks, inline, parseGuide, slug } from "../scripts/guide-md.mjs";
+import { GUIDE_ANCHORS } from "../src/ui/guideTypes";
 import { codecFromKeyframe, parseVideoMessage } from "../src/core/video";
 
 /** A status reply as statusd writes it (optionally with tty ONLCR turning \n into \r\n). */
@@ -843,6 +845,50 @@ if (stock) {
     }
   });
 } else console.log("  (skipped: no stock scripts available)");
+
+console.log("user guide (docs/guide)");
+{
+  const guideDir = join(import.meta.dirname, "..", "..", "docs", "guide");
+  const pages = ["connection", "patch"].map((id) => parseGuide(readFileSync(join(guideDir, `${id}.md`), "utf8"), `${id}.md`, id));
+  const [conn, patch] = pages;
+  await test("guide: both pages parse, links reach sections, images exist", () => {
+    assert(conn.title === "Connection" && patch.title === "VRX patch" && conn.intro && patch.intro, "titles and intros");
+    assert(brokenLinks(pages).length === 0, brokenLinks(pages).join(", "));
+    for (const p of pages) for (const img of p.images) assert(existsSync(join(guideDir, img)), `${p.id}: ${img} missing`);
+    assert(conn.images.length === 3, `screenshots: ${conn.images.join()}`);
+  });
+  await test("guide: the connection sections have a tag and steps; the app's anchors exist", () => {
+    for (const s of conn.sections) assert(s.tag && s.blocks.some((b) => b.kind === "steps"), `${s.title}: tag or steps missing`);
+    assert(conn.anchors.includes(GUIDE_ANCHORS.usbNetwork), `#${GUIDE_ANCHORS.usbNetwork} not in connection.md: ${conn.anchors.join()}`);
+  });
+  await test("guide: every action's generated file list has its marker", () => {
+    const markers = patch.sections.flatMap((s) => s.blocks.filter((b) => b.kind === "app").map((b) => `${b.name} ${b.arg}`));
+    assert(markers.join() === "action patch,action restore,action usb-mode,action fan,action status", markers.join());
+  });
+  await test("guide: addresses and folders match the app's", () => {
+    const text = pages.map((p) => JSON.stringify(p.sections)).join("\n");
+    assert(text.includes(`rtsp://${VRX_IP}/live.ch01`) && text.includes(`<code>${VRX_IP}</code>`), "VRX IP");
+    assert(text.includes(`<code>${MOD_DIR}</code>`) && text.includes(`<code>${STATUSD_REQUEST}</code>`), "folders");
+  });
+  await test("guide: inline Markdown, escaping, and what's outside the subset", () => {
+    const r = inline("**Sirius** → *Connect* <b> `a<b` [x](#y) [z](patch.md#w) [d](../mods/fan.md) [h](https://e.x)", "connection");
+    assert(
+      r.html === '<b>Sirius</b> → <i>Connect</i> &lt;b&gt; <code>a&lt;b</code> <a href="#" data-guide-link="connection#y">x</a> <a href="#" data-guide-link="patch#w">z</a> d <a href="https://e.x" target="_blank" rel="noopener noreferrer">h</a>',
+      r.html,
+    );
+    assert(r.links.join() === "connection#y,patch#w", r.links.join());
+    assert(slug("USB network (Windows setup + DHCP)") === "usb-network-windows-setup--dhcp", "GitHub anchor");
+    for (const bad of ["# T\n\n### Sub\n", "# T\n\n## S\n\n| a | b |\n", "# T\n\n## S\n\n```\nx\n```\n", "# T\n\n## S\n\n![a](b.png)\n"]) {
+      let threw = false;
+      try {
+        parseGuide(bad, "t.md", "t");
+      } catch {
+        threw = true;
+      }
+      assert(threw, `accepted: ${JSON.stringify(bad)}`);
+    }
+  });
+}
 
 console.log(failed ? `\n${failed} test(s) FAILED` : "\nall tests passed");
 process.exit(failed ? 1 : 0);

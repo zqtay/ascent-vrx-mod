@@ -235,7 +235,7 @@ export function restoreGndRun(stock: Uint8Array): Uint8Array {
 export function usbModeFile(mode: UsbMode): Uint8Array {
   return textToBytes(
     [
-      "# VRX video output setting, written by the Ascent VRX USB Mod app (USB mode tab) and read at power-on.",
+      "# VRX video output setting, written by the Ascent VRX Mod app (USB mode tab) and read at power-on.",
       "#",
       "#   both  - USB webcam (live video in a phone camera app) + network video: RTSP and the app's Live tab (default)",
       "#   rtsp  - network video only: RTSP and the Live tab; no webcam in USB (USB as stock: network + serial)",
@@ -302,7 +302,7 @@ export function fanCurveFile(s: FanSetting): Uint8Array {
   if (s.on && fanCurveError(s.curve)) throw new Error(`fan curve: ${fanCurveError(s.curve)}`);
   return textToBytes(
     [
-      "# Fan controller setting, written by the Ascent VRX USB Mod app (Fan tab) and read by mods/fan_ctl.sh.",
+      "# Fan controller setting, written by the Ascent VRX Mod app (Fan tab) and read by mods/fan_ctl.sh.",
       "#",
       '#   "off"                 the fan is left to the stock firmware (always 100 %)',
       '#   lines "<degC> <pct>"  the fan speed follows the chip temperature along this curve (linear in between),',
@@ -421,7 +421,7 @@ export function reenableWebcamStep(): WriteStep {
     path: `${SETTING_PREFIX}uvc_fault.txt`,
     installAs: UVC_FAULT_FILE,
     kind: "temp",
-    data: textToBytes("cleared\n# Written by the Ascent VRX USB Mod app (Re-enable webcam). The boot hook deletes this file at the next power-on and starts the webcam again.\n"),
+    data: textToBytes("cleared\n# Written by the Ascent VRX Mod app (Re-enable webcam). The boot hook deletes this file at the next power-on and starts the webcam again.\n"),
   };
 }
 
@@ -432,7 +432,7 @@ export function reenableTapStep(): WriteStep {
     path: `${SETTING_PREFIX}vo_tap_fault.txt`,
     installAs: TAP_FAULT_FILE,
     kind: "temp",
-    data: textToBytes("cleared\n# Written by the Ascent VRX USB Mod app (Re-enable video output). The boot hook deletes this file at the next power-on and loads the frame tap again.\n"),
+    data: textToBytes("cleared\n# Written by the Ascent VRX Mod app (Re-enable video output). The boot hook deletes this file at the next power-on and loads the frame tap again.\n"),
   };
 }
 
