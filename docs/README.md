@@ -9,7 +9,7 @@ The docs are in three folders:
 - **[stock/](#stock-firmware-stock)**: the Caddx firmware as shipped: its format, architecture, protocols, behaviour and quirks.
 - **[mods/](#the-mod-mods)**: everything about our mod: what it installs, how it works, how it was tested.
 
-## Current status (2026-11-25)
+## Current status (2026-11-27)
 
 | Milestone | Status |
 |---|---|
@@ -17,12 +17,15 @@ The docs are in three folders:
 | USB network link to the VRX (RNDIS, `192.168.3.102`) | ✅ Working; the mod's DHCP server gives the PC an address |
 | **Phone via USB webcam (UVC)** | ✅ Live FPV video (H.264 1280×720 at 30 fps) in an Android USB camera app; the DVR keeps recording; starts at boot |
 | PC via RTSP (VLC) and the web app's Video tab | ✅ Served by the mod's `rtspd` and `remoted` from the same encoder; the DVR keeps recording |
-| Web app: Patch, Restore, Fan, Status, Video, Terminal | ✅ Tested on the VRX (2026-11-24/25), including Restore → Patch ([webapp/](../webapp/README.md)) |
+| Web app: Install (Patch, Restore), Use (Status, Fan, Video, Terminal, Logs) | ✅ Tested on the VRX (2026-11-24/25), including Restore → Patch ([webapp/](../webapp/README.md)). Mod version 7 (optional parts, no USB mode) patched and tested on 2026-11-27: 30 of 30 device checks |
+| Status in the app | ✅ The radio link, CPU, memory, temperature and fan, updated every second over the USB network ([statusd.md](mods/statusd.md#the-payload)); the radio read tested on the VRX with the link up |
+| Fan controller | ✅ Running on the VRX along the user's curve ([fan.md](mods/fan.md)); a long thermal test is still to do |
 | Webcam crash safeguard | ✅ Tested on the VRX: after a streamer crash the next boot skips the webcam so serial and network stay reachable; Re-enable brings it back |
 | Frame-tap crash safeguard | ✅ Tested on the VRX: after a crash of the video app with the frame tap loaded, the next boots run it as stock; Re-enable brings the frame tap back ([frame-tap.md](mods/frame-tap.md#crash-safeguard)) |
 | Crash collector `crashd` | ✅ Installed and tested on the VRX: reports for the mod's programs, stock core files for the rest, the frame-tap flag ([crash-reports.md](mods/crash-reports.md), records in [tools/crash/records/](../tools/crash/records/README.md)) |
 | Shell on the VRX | ✅ `remoted`'s terminal (web app Terminal tab, `vrx_http.py term`), key-protected; telnet only as emergency access |
 | Phone via RTSP over RNDIS | ❌ The test phone has no RNDIS host support |
+| Video app crash at link-up | ⚠️ A bug in Caddx's own video app, in the stock firmware too, seen once ([firmware-bugs.md](stock/firmware-bugs.md)); a possible fix through the frame tap is not done |
 | Load measurements | ✅ Worst case (DVR + webcam) about 48% CPU, display kept 60 fps; RTSP through `rtspd` still to measure |
 
 ## User guide (`guide/`)
@@ -84,3 +87,4 @@ To modify a VRX, use the [web app](../webapp/README.md). It needs only Chrome or
 - All changes are in the writable `/usrdata` partition in internal flash ([mods/device-modifications.md](mods/device-modifications.md)), and the web app's Restore reverts them.
 - A stock Caddx firmware update rewrites `/usrdata` and removes the mod.
 - The mod's only code inside the Caddx video app is the small frame tap `vo_tap.so`, which takes over its display call ([mods/frame-tap.md](mods/frame-tap.md)); a crash there would stop the goggle video until a power-cycle, and its crash safeguard then starts the video app without it until re-enabled. The webcam and the daemons run as separate programs. A long bench test (over 30 minutes) is still to do.
+- Caddx's video app itself can crash when the air unit links up, stock firmware included ([stock/firmware-bugs.md](stock/firmware-bugs.md)). The mod doesn't cause it, but the frame tap shares the app's memory and so changes when it happens.

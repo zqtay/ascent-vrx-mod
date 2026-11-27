@@ -21,7 +21,7 @@ No driver install and no network setup for Patch, Restore, Fan and Status: they 
 
 ## Use it
 
-1. Build it once (below), or take an existing `dist/index.html`.
+1. Build it once (below), or take an existing `dist/index.html`. Or use the hosted page on GitHub Pages, with one setting for the network features ([below](#hosted-page-github-pages)).
 2. Open `dist/index.html` in **Chrome or Edge** on a desktop. Double-clicking the file is enough; no server and no internet needed.
 3. **Connect:** pick the VRX's serial port. First close the Caddx PC Tool and any serial terminal. The app has three pages, in the header: **Install** (Patch, Restore), **Use** (Status, Fan, Video, Terminal, Logs) and **How it works**. After Connect it opens **Use → Status** on a patched VRX and **Install → Patch** on a stock one. In Use, a note says when this app has another version of the mod than the VRX, with a link to Install to update it.
 4. **Firmware image** (Install only: Patch and Restore): choose your official `Ascent_G_Gnd_18_21_10.img`. The app takes the stock boot script `fpv_gnd_run.sh` from it and checks it by SHA-256.
@@ -29,6 +29,19 @@ No driver install and no network setup for Patch, Restore, Fan and Status: they 
    The Status tab also shows the radio link (connected or searching, the video channel, MCS and throughput, the signal level and the uplink power), from Caddx's radio daemon on the VRX.
    While the Status tab is open, the status (not the logs) is updated every second over the USB network, from `remoted`'s `/api/status`; never over serial, where each read is an upload that costs the updater a file handle until power-off. It pauses while the page is hidden or an upload or serial read runs, and stops with a note when the VRX doesn't answer or has restarted. **Pause** stops it by hand. Without `remoted` or the USB network, **Refresh** reads over serial as before.
 6. Run Patch, Restore or Fan. Before you confirm, each tab has a **What changes on the VRX** line (counts and size) that opens the exact file list for your options. **How it works → VRX patch** has the full file lists of Patch, Restore and Fan, and what the boot hook does at the next and every power-on. **How it works → Connection** explains the webcam, RTSP, the Video tab and the USB network, with screenshots. Both come from the user guide in [../docs/guide/](../docs/guide/connection.md). Wait for the 60 s countdown, then power-cycle the VRX.
+
+## Hosted page (GitHub Pages)
+
+[`.github/workflows/pages.yml`](../.github/workflows/pages.yml) tests and builds the app on every push that changes `webapp/`, `mods/` or `docs/guide/`, and publishes the same single file to GitHub Pages. Set it up once in the repository: *Settings → Pages → Build and deployment → Source: GitHub Actions*. The page bundles the mod's programs as committed in `mods/`, so commit rebuilt programs together with their source.
+
+GitHub Pages serves the app over `https`, and the browser blocks an `https` page from talking to the VRX's `http://192.168.3.102` as *mixed content*:
+
+| On the hosted page | |
+|---|---|
+| Install (Patch, Restore), Status, Fan, Logs: everything over the serial port | Works |
+| Video and Terminal tabs, the Status tab's updates every second: everything over the USB network | Blocked until allowed |
+
+To allow it, once per browser: click the icon left of the address bar → *Site settings* → *Insecure content* → *Allow*, then reload. The app says so when it can't reach the VRX from an `https` page. The offline file (`index.html`, opened from disk) needs no setting.
 
 ## After patching
 
