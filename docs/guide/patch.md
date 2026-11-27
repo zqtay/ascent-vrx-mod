@@ -1,6 +1,6 @@
 # VRX patch
 
-What each action writes to the VRX, and what happens at power-on. The app has two views: Install (Patch, Restore) and Use (Status, Fan, Video, Terminal). After you connect, it opens Use on a patched VRX and Install on a stock one.
+What each action writes to the VRX, and what happens at power-on. The app has two views: Install (Patch, Restore) and Use (Status, Fan, Video, Terminal, Logs). After you connect, it opens Use on a patched VRX and Install on a stock one.
 
 <!-- github -->
 > In the app, each action below also lists the files it writes and what the boot hook does at the next and every power-on, generated from the same data the app writes with. The complete list of files is in [device-modifications.md](../mods/device-modifications.md).
@@ -38,11 +38,11 @@ Reads what the mod is doing and its logs. Runs automatically when you connect. N
 
 The updater can't send files back, so the mod includes a small status daemon (`mods/statusd`). The app uploads a short request to `/tmp/mods/req/status` (RAM). statusd sees it, deletes it, and writes the answer straight to the same serial port: the live state, the logs, and remoted's access key. The Caddx updater itself is not changed. A VRX without statusd never answers, and the app then reports that the mod isn't installed.
 
-With that key, while the Status tab is open, the app reads the live state once a second from remoted over the USB network instead (the logs only on Refresh). Over serial that would be one upload per second, and every upload keeps a file open in the updater until power-off. The live state includes the radio link, which the mod reads from Caddx's radio daemon on the VRX.
+With that key, while the Status tab is open, the app reads the live state once a second from remoted over the USB network instead (the logs on demand, in the Logs tab). Over serial that would be one upload per second, and every upload keeps a file open in the updater until power-off. The live state includes the radio link, which the mod reads from Caddx's radio daemon on the VRX.
 
 Two more daemons serve the USB network: rtspd the RTSP stream (port 554), and remoted the Video and Terminal tabs (port 8080). Each viewer or session runs in its own process, so a problem there can't affect the goggles or the serial port.
 
-Logs are in `/tmp/mods` in RAM and start fresh at every power-on: the boot hook, the daemons (statusd: processes starting and exiting; rtspd and remoted: viewers and sessions), the webcam, the frame tap, the DHCP server, the crash collector and the fan controller. Each is kept under 96 KB. Kept in flash: `mods/events.log` (one line per boot, installs and crashes, under 16 KB) and the safeguard flags. Use Save all logs in the Status tab to keep a copy, for example to report a problem.
+Logs are in `/tmp/mods` in RAM and start fresh at every power-on: the boot hook, the daemons (statusd: processes starting and exiting; rtspd and remoted: viewers and sessions), the webcam, the frame tap, the DHCP server, the crash collector and the fan controller. Each is kept under 96 KB. Kept in flash: `mods/events.log` (one line per boot, installs and crashes, under 16 KB) and the safeguard flags. The Logs tab reads them, and **Save all logs** keeps a copy, for example to report a problem.
 
 ## Webcam crash safeguard
 
@@ -52,7 +52,7 @@ If that happens, the webcam start script writes `mods/uvc_fault.txt`. At every l
 
 The frame tap (`vo_tap.so`) runs inside the Caddx video app, so a crash there stops the goggle video until a power-cycle. It has its own safeguard: if the video app crashes while the frame tap is loaded, the mod's crash collector writes `mods/vo_tap_fault.txt`, and from the next power-on the VRX starts the video app without the frame tap, exactly as stock (no webcam, RTSP or video in the app). The app shows the crash on connect, and **Re-enable video output** loads the frame tap again at the next power-on.
 
-Crash reports: the mod hands every crash dump to its crash collector (`crashd`). For the mod's own programs, and for the video app while the frame tap is loaded, it writes a short report (registers, code addresses, stack) to `mods/crash/` instead of a core dump of up to tens of MB in the small flash; every other program still gets its stock `core` file. The reports are listed with the logs in the Status tab.
+Crash reports: the mod hands every crash dump to its crash collector (`crashd`). For the mod's own programs, and for the video app while the frame tap is loaded, it writes a short report (registers, code addresses, stack) to `mods/crash/` instead of a core dump of up to tens of MB in the small flash; every other program still gets its stock `core` file. The reports are listed with the logs in the Logs tab.
 
 ## Nothing else changes
 

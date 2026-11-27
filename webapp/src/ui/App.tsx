@@ -12,20 +12,23 @@ import { RunView, type RunState } from "./RunView";
 import { LogView, type LogLine } from "./LogView";
 import { Guide, GUIDE_ANCHORS, type GuideTab } from "./Guide";
 import { StatusPanel, type StatusdState } from "./StatusPanel";
+import { LogsPanel } from "./LogsPanel";
 import { RemotePanel } from "./RemotePanel";
+import { Ico, Notice, PAGE_ICONS, TAB_ICONS } from "./icons";
 import { mergeReply, NoStatusdError, queryStatusd, type StatusdCommand, type StatusdReply } from "../core/statusd";
 import { fetchStatus, netAccess, TokenRefusedError } from "../core/net";
 import { COMPONENTS, componentState, installedFiles, runningNow } from "../core/components";
 
 /** Two views: using a patched VRX (Status, Fan, Video, Terminal), and installing or removing the mod (Patch, Restore). */
 type Mode = "use" | "install";
-type Tab = "patch" | "restore" | "fan" | "status" | "video" | "terminal";
+type Tab = "patch" | "restore" | "fan" | "status" | "video" | "terminal" | "logs";
 const MODE_TABS: Record<Mode, [Tab, string][]> = {
   use: [
     ["status", "Status"],
     ["fan", "Fan"],
     ["video", "Video"],
     ["terminal", "Terminal"],
+    ["logs", "Logs"],
   ],
   install: [
     ["patch", "Patch"],
@@ -35,7 +38,7 @@ const MODE_TABS: Record<Mode, [Tab, string][]> = {
 // in the order they're used: install the mod, then use it
 const MODES: [Mode, string, string][] = [
   ["install", "Install", "Patch · Restore"],
-  ["use", "Use", "Status · Fan · Video · Terminal"],
+  ["use", "Use", "Status · Fan · Video · Terminal · Logs"],
 ];
 const NO_STATUSD: StatusdState = { reply: null, error: null, noStatusd: false, loading: false };
 const SETTLE_SECONDS = 60;
@@ -114,7 +117,8 @@ export default function App() {
       setStatusd((a) => ({ ...a, loading: true, error: null }));
       try {
         const reply = await queryStatusd(c, t, cmd);
-        setStatusd({ reply, error: null, noStatusd: false, loading: false });
+        // a status-only read keeps the logs of the last read (the Logs tab); a dump replaces them
+        setStatusd((x) => ({ reply: x.reply ? mergeReply(x.reply, reply) : reply, error: null, noStatusd: false, loading: false }));
         const s = reply.status;
         const run = runningNow(s);
         addLog(`Status: mod installed, boot ${s.boot ?? "?"}, video ${run.video ? "on" : "off"}, webcam ${run.webcam ? "on" : "off"}.`);
@@ -331,6 +335,7 @@ export default function App() {
                   }}
                   disabled={busy && mode !== m}
                 >
+                  <Ico icon={PAGE_ICONS[m]} />
                   {label}
                   {m === "use" && (webcamFault || tapFault) && <span className="tab-dot" aria-label="safeguard active" />}
                 </button>
@@ -341,6 +346,7 @@ export default function App() {
               aria-current={view === "guide" ? "page" : undefined}
               onClick={() => showView("guide")}
             >
+              <Ico icon={PAGE_ICONS.guide} />
               How it works
             </button>
           </nav>
@@ -352,9 +358,9 @@ export default function App() {
       </header>
 
       {!webSerialSupported() && (
-        <div className="banner error">
+        <Notice kind="error">
           This browser can't access serial ports. Open this page in <b>Chrome</b> or <b>Edge</b> on a computer.
-        </div>
+        </Notice>
       )}
 
       {view === "guide" && <Guide tab={guideTab} onTab={setGuideTab} onBack={() => showView("app")} focus={guideFocus} />}
@@ -368,40 +374,41 @@ export default function App() {
           </div>
 
           {mode === "use" && outdated && (
-            <div className="notice row">
+            <Notice kind="warn" between>
               <span>
                 <b>This app has another version of the mod than the VRX.</b> Patching updates it; your settings stay.
               </span>
               <button className="link" onClick={() => openTab("install", "patch")} disabled={busy}>
                 Update → Install
               </button>
-            </div>
+            </Notice>
           )}
 
           {tapFault && !onStatus && (
-            <div className="notice row">
+            <Notice kind="safeguard" between>
               <span>
                 <b>Video output off after a crash of the video app.</b> The VRX now starts it without the frame tap, as stock.
               </span>
               <button className="link" onClick={() => openTab("use", "status")} disabled={busy}>
                 Details → Status
               </button>
-            </div>
+            </Notice>
           )}
           {webcamFault && !onStatus && (
-            <div className="notice row">
+            <Notice kind="safeguard" between>
               <span>
                 <b>Webcam disabled after a crash.</b> The VRX skips it at power-on so USB stays reachable.
               </span>
               <button className="link" onClick={() => openTab("use", "status")} disabled={busy}>
                 Details → Status
               </button>
-            </div>
+            </Notice>
           )}
 
           <nav className="tabs" role="tablist">
             {MODE_TABS[mode].map(([id, label]) => (
               <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? "tab active" : "tab"} onClick={() => setTab(id)} disabled={busy}>
+                <Ico icon={TAB_ICONS[id]} />
                 {label}
                 {id === "status" && (webcamFault || tapFault) && <span className="tab-dot" aria-label="safeguard active" />}
               </button>
@@ -430,7 +437,6 @@ export default function App() {
                 blocked={blocked}
                 onQuery={query}
                 onRun={execute}
-                onHow={howPatch}
                 live={live}
                 onLive={setLive}
                 onHowNetwork={howNetwork}
@@ -438,6 +444,9 @@ export default function App() {
             )}
             {tab === "video" && (
               <RemotePanel part="video" status={statusd.reply?.status} connected={!!transport} onRefresh={() => query("status")} canRefresh={canQuery} onHowNetwork={howNetwork} />
+            )}
+            {tab === "logs" && (
+              <LogsPanel statusd={statusd} connected={!!transport} canQuery={canQuery} blocked={blocked} onQuery={query} onHow={howPatch} />
             )}
             {/* kept mounted while hidden: an open shell survives a look at another tab */}
             <div hidden={!(mode === "use" && tab === "terminal")}>

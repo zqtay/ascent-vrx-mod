@@ -8,6 +8,13 @@ export interface RadioView {
   parts: string[];
   /** signal level as reported (probably −dBm: lower is stronger); undefined while the link is down */
   signal?: number;
+  /** the same facts as values, for the Status tab's tile (undefined when not reported) */
+  channel?: string;
+  mcs?: string;
+  mbps?: string;
+  uplinkDbm?: string;
+  /** why the radio daemon didn't answer (state unavailable) */
+  error?: string;
 }
 
 const mhz = (khz: string | undefined) => {
@@ -19,18 +26,18 @@ const mhz = (khz: string | undefined) => {
 export function radioView(s: Record<string, string>): RadioView | null {
   const link = s.radio_link;
   if (!link) return null;
-  if (link === "unavailable") return { state: "unavailable", parts: s.radio_error ? [s.radio_error] : [] };
+  if (link === "unavailable") return { state: "unavailable", parts: s.radio_error ? [s.radio_error] : [], error: s.radio_error };
   const state = link === "connected" || link === "searching" ? link : "other";
   const parts: string[] = [];
   const freq = mhz(s.radio_freq_khz);
   const bw = mhz(s.radio_bw_khz);
   // while searching, the frequency is wherever the scan is at that moment: not worth showing
-  if (state === "connected" && freq) parts.push(bw ? `${freq}, ${bw}` : freq);
-  if (s.radio_mcs !== undefined) {
-    const kbps = Number(s.radio_kbps);
-    parts.push(`MCS ${s.radio_mcs}${s.radio_kbps && Number.isFinite(kbps) ? `, ${(kbps / 1000).toFixed(1)} Mbit/s` : ""}`);
-  }
+  const channel = state === "connected" && freq ? (bw ? `${freq}, ${bw}` : freq) : undefined;
+  if (channel) parts.push(channel);
+  const kbps = Number(s.radio_kbps);
+  const mbps = s.radio_mcs !== undefined && s.radio_kbps && Number.isFinite(kbps) ? (kbps / 1000).toFixed(1) : undefined;
+  if (s.radio_mcs !== undefined) parts.push(`MCS ${s.radio_mcs}${mbps ? `, ${mbps} Mbit/s` : ""}`);
   if (s.radio_tx_dbm !== undefined) parts.push(`uplink ${s.radio_tx_dbm} dBm`);
   const signal = s.radio_signal !== undefined && Number.isFinite(Number(s.radio_signal)) ? Number(s.radio_signal) : undefined;
-  return { state, parts, signal };
+  return { state, parts, signal, channel, mcs: s.radio_mcs, mbps, uplinkDbm: s.radio_tx_dbm };
 }

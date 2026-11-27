@@ -57,7 +57,7 @@ Every code address is also written as `<file>+0x<offset>`: the file it belongs t
 
 **Where it shows up:**
 - **Status tab:** the `pc` in the fault box, and the whole report under **Details saved at the crash**.
-- **Log list:** the reports in `mods/crash/` are listed with the logs. **Save all logs** keeps a copy.
+- **Logs tab:** the reports in `mods/crash/` are listed with the logs. **Save all logs** keeps a copy.
 
 ## Reading a report on the PC
 

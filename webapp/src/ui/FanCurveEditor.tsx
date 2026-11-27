@@ -1,4 +1,5 @@
 import { DEFAULT_FAN_CURVE, FAN_HOT_C, FAN_MIN_PCT, fanCurveError, fanPctAt, type FanPoint } from "../core/recipes";
+import { Notice } from "./icons";
 
 export type FanChoice = "off" | "on";
 
@@ -103,7 +104,7 @@ export function FanCurveEditor({ curve, onChange, nowC }: { curve: FanPoint[]; o
         </button>
         <button onClick={() => onChange(DEFAULT_FAN_CURVE.map((p) => ({ ...p })))}>Reset to default</button>
       </div>
-      {error && <p className="banner">{error}</p>}
+      {error && <Notice kind="error">{error}</Notice>}
       <p className="small muted">
         Linear between the points; below the first point its speed, above the last point its speed. Built-in safety, whatever the curve says: never below{" "}
         {FAN_MIN_PCT} %, 100 % from {FAN_HOT_C} °C (the shaded area) and whenever the temperature can't be read, and 100 % again when the controller stops. The

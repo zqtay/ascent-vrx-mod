@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import type { LoadedFirmware } from "../core/stock";
 import { restorePlan, type WriteStep } from "../core/recipes";
 import { PlanList } from "./PlanList";
+import { Notice } from "./icons";
 
 interface Props {
   firmware: LoadedFirmware | null;
@@ -35,7 +36,7 @@ export function RestorePanel({ firmware, canWrite, blocked, onRun, onHow }: Prop
           </div>
         </>
       ) : (
-        <p className="notice">Load the firmware image first.</p>
+        <Notice kind="info">Load the firmware image first.</Notice>
       )}
     </div>
   );

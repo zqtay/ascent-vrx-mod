@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import type { LoadedFirmware } from "../core/stock";
 import { SUPPORTED_VERSION } from "../core/recipes";
+import { CircleCheck, Ico } from "./icons";
 
 interface Props {
   firmware: LoadedFirmware | null;
@@ -54,8 +55,9 @@ export function FirmwareCard({ firmware, error, loading, busy, onPick }: Props) 
         <span className="muted small">or drop it here</span>
       </div>
       {firmware && (
-        <p className="good small">
-          ✓ {firmware.fileName} verified
+        <p className="good small with-icon">
+          <Ico icon={CircleCheck} />
+          <span>{firmware.fileName} verified</span>
         </p>
       )}
       {error && <p className="bad small">{error}</p>}

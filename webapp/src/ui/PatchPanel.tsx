@@ -4,6 +4,7 @@ import { patchPlan, RUNTIME_FILES, type WriteStep } from "../core/recipes";
 import { ALL_COMPONENTS, installedComponents, installedFiles, withRequirements, type ComponentId } from "../core/components";
 import { PlanList } from "./PlanList";
 import { ComponentList } from "./ComponentList";
+import { Notice } from "./icons";
 
 interface Props {
   firmware: LoadedFirmware | null;
@@ -66,7 +67,7 @@ export function PatchPanel({ firmware, status, canWrite, blocked, onRun, onHow }
           </div>
         </>
       ) : (
-        <p className="notice">Load the firmware image first.</p>
+        <Notice kind="info">Load the firmware image first.</Notice>
       )}
     </div>
   );

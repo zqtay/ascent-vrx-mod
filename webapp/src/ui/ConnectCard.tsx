@@ -1,6 +1,7 @@
 import type { DeviceInfo } from "../core/otra";
 import type { WebSerialTransport } from "../core/webserial";
 import { SUPPORTED_VERSION } from "../core/recipes";
+import { CircleCheck, Ico } from "./icons";
 
 interface Props {
   transport: WebSerialTransport | null;
@@ -39,7 +40,7 @@ export function ConnectCard({ transport, info, versionOk, busy, onConnect, onDis
           <dl className="facts">
             <dt>Firmware</dt>
             <dd className={versionOk ? "good" : "bad"}>
-              {info?.version ?? "unknown"} {versionOk ? "✓" : `(needs ${SUPPORTED_VERSION})`}
+              {info?.version ?? "unknown"} {versionOk ? <Ico icon={CircleCheck} /> : `(needs ${SUPPORTED_VERSION})`}
             </dd>
             <dt>Device</dt>
             <dd>{info?.model ?? "unknown"}</dd>

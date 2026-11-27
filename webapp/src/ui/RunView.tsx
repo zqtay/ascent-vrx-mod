@@ -1,4 +1,5 @@
 import type { WriteStep } from "../core/recipes";
+import { CircleCheck, CircleX, Ico, Notice, StepIcon } from "./icons";
 
 export interface RunState {
   title: string;
@@ -41,7 +42,7 @@ export function RunView({ run, onClose }: { run: RunState | null; onClose: () =>
           const state = i < run.current ? "done" : i === run.current && run.phase === "writing" ? "active" : i === run.current && run.phase === "failed" ? "failed" : "";
           return (
             <li key={s.path} className={state}>
-              <span className="dot" />
+              <StepIcon state={state} />
               <code>{s.path.split("/").pop()}</code>
             </li>
           );
@@ -49,16 +50,24 @@ export function RunView({ run, onClose }: { run: RunState | null; onClose: () =>
       </ol>
       {run.phase === "writing" && <p className="muted">Writing… {pct}%. Keep the VRX plugged in.</p>}
       {run.phase === "settling" && (
-        <p className="notice">
+        <Notice kind="timer">
           Saved. Wait <b>{run.settleLeft} s</b> before power-cycling.
+        </Notice>
+      )}
+      {run.phase === "done" && (
+        <p className="good with-icon">
+          <Ico icon={CircleCheck} />
+          <span>Done. {run.note}</span>
         </p>
       )}
-      {run.phase === "done" && <p className="good">✓ Done. {run.note}</p>}
       {run.phase === "failed" && (
-        <p className="bad">
-          {run.error}
-          <br />
-          Nothing was flashed. Reconnect and run it again.
+        <p className="bad with-icon">
+          <Ico icon={CircleX} />
+          <span>
+            {run.error}
+            <br />
+            Nothing was flashed. Reconnect and run it again.
+          </span>
         </p>
       )}
     </section>

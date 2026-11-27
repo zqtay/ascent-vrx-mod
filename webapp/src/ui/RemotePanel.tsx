@@ -7,6 +7,7 @@ import { LiveVideo, webCodecsSupported, type VideoStats } from "../core/video";
 import { VRX_IP } from "../core/recipes";
 import { installedFiles, runningNow } from "../core/components";
 import { TerminalView } from "./TerminalView";
+import { Notice } from "./icons";
 
 interface Props {
   /** which tab: the video, or the terminal */
@@ -86,28 +87,28 @@ export function RemotePanel({ part, status, connected, onRefresh, canRefresh, on
     return (
       <div className="stack">
         <p className="muted">{INTRO[part]}.</p>
-        <p className="notice">Connect the VRX first: the app reads the access key over the serial port.</p>
+        <Notice kind="info">Connect the VRX first: the app reads the access key over the serial port.</Notice>
       </div>
     );
   if (files && !files.has("remoted"))
     return (
       <div className="stack">
         <p className="muted">{INTRO[part]}.</p>
-        <p className="notice">
+        <Notice kind="info">
           The server for the Video and Terminal tabs (remoted) isn't installed on this VRX. To use this tab, Patch with <b>Video and terminal in this app</b>{" "}
           selected, then power-cycle.{part === "video" && hasRtsp && videoMode ? <> RTSP for VLC is installed: <code>{rtsp}</code></> : null}
-        </p>
+        </Notice>
       </div>
     );
   if (!access)
     return (
       <div className="stack">
         <p className="muted">{INTRO[part]}.</p>
-        <p className="notice">
+        <Notice kind="warn">
           {files
             ? "The server for the Video and Terminal tabs (remoted) is installed but hasn't started yet, or failed to start (see its log in the Status tab). Refresh the status in a moment."
             : "The mod on this VRX has no network server. Patch it with this version of the app, then power-cycle."}
-        </p>
+        </Notice>
       </div>
     );
 
@@ -123,7 +124,7 @@ export function RemotePanel({ part, status, connected, onRefresh, canRefresh, on
 
       {reach === "checking" && <p className="muted small">Checking the USB network…</p>}
       {reach === "unreachable" && (
-        <div className="notice">
+        <Notice kind="warn">
           <p>
             <b>The PC can't reach the VRX over its USB network.</b> Install the network driver once. If the browser asks to allow access to
             devices on your local network, allow it.
@@ -134,17 +135,19 @@ export function RemotePanel({ part, status, connected, onRefresh, canRefresh, on
               USB network setup → How it works
             </button>
           </div>
-        </div>
+        </Notice>
       )}
       {reach === "refused" && (
-        <div className="notice">
+        <Notice kind="warn">
           <p>
             <b>The VRX has restarted since its status was read</b>, so the access key changed.
           </p>
-          <button onClick={onRefresh} disabled={!canRefresh}>
-            Read the status again
-          </button>
-        </div>
+          <div>
+            <button onClick={onRefresh} disabled={!canRefresh}>
+              Read the status again
+            </button>
+          </div>
+        </Notice>
       )}
 
       {reach === "ok" && part === "video" && (
@@ -161,11 +164,11 @@ export function RemotePanel({ part, status, connected, onRefresh, canRefresh, on
               </span>
             )}
           </div>
-          {!webCodecsSupported() && <p className="notice">This browser can't decode video (WebCodecs). Use a current Chrome or Edge.</p>}
+          {!webCodecsSupported() && <Notice kind="error">This browser can't decode video (WebCodecs). Use a current Chrome or Edge.</Notice>}
           {run && !run.video && (
-            <p className="notice">
+            <Notice kind={run.videoWhy?.includes("safeguard") ? "safeguard" : "info"}>
               No video on the VRX this boot: {run.videoWhy}. {run.videoWhy?.includes("safeguard") ? "Re-enable it in the Status tab, then power-cycle." : "Patch with Video capture to add it."}
-            </p>
+            </Notice>
           )}
           {videoOn && stats?.message && <p className="small bad">{stats.message}</p>}
           <canvas ref={canvas} className="video" hidden={!videoOn} />

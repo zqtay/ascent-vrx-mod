@@ -3,6 +3,7 @@ import { DEFAULT_FAN_CURVE, fanCurveError, fanStep, parseFanCurve, type FanPoint
 import { installedFiles } from "../core/components";
 import { FanCards, FanCurveEditor, type FanChoice } from "./FanCurveEditor";
 import { PlanList } from "./PlanList";
+import { Notice } from "./icons";
 
 interface Props {
   /** status read from the VRX's statusd, if any */
@@ -50,9 +51,9 @@ export function FanPanel({ current, installed, canWrite, blocked, onRun, onHow }
         patched VRX; applies at the next power-on.
       </p>
       {notInstalled && (
-        <p className="notice">
-          The fan controller isn't installed on this VRX, so a setting saved here does nothing. Patch with <b>Fan controller</b> ticked first.
-        </p>
+        <Notice kind="info">
+          The fan controller isn't installed on this VRX, so a setting saved here does nothing. Patch with <b>Fan controller</b> selected first.
+        </Notice>
       )}
       {onVrx !== undefined && !notInstalled && (
         <p className="small">

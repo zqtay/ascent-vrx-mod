@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { CircleX, Ico, TriangleAlert } from "./icons";
 
 export interface LogLine { t: Date; text: string; level: "info" | "warn" | "error" }
 
@@ -24,7 +25,9 @@ export function LogView({ lines, onClear }: { lines: LogLine[]; onClear: () => v
         {lines.length === 0 && <div className="muted small">Nothing yet.</div>}
         {lines.map((l, i) => (
           <div key={i} className={`log-line ${l.level}`}>
-            <span className="log-time">{l.t.toLocaleTimeString()}</span> {l.text}
+            <span className="log-time">{l.t.toLocaleTimeString()}</span>{" "}
+            {l.level !== "info" && <Ico icon={l.level === "error" ? CircleX : TriangleAlert} size={14} />}
+            {l.text}
           </div>
         ))}
       </div>

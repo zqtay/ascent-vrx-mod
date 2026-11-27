@@ -9,6 +9,7 @@ import {
 } from "../core/recipes";
 import { BootList, FileGroups } from "./PlanList";
 import { GUIDE_PAGES } from "./guide.gen";
+import { GUIDE_ICONS, Ico } from "./icons";
 import type { GuideBlock, GuideSection } from "./guideTypes";
 
 /** the guide's pages: docs/guide/<id>.md */
@@ -132,6 +133,7 @@ export function Guide({ tab, onTab, onBack, focus }: { tab: GuideTab; onTab: (t:
               onTab(p.id as GuideTab);
             }}
           >
+            {GUIDE_ICONS[p.id] && <Ico icon={GUIDE_ICONS[p.id]} />}
             {p.title}
           </button>
         ))}

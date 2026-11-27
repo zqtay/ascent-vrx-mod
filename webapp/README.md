@@ -23,9 +23,9 @@ No driver install and no network setup for Patch, Restore, Fan and Status: they 
 
 1. Build it once (below), or take an existing `dist/index.html`.
 2. Open `dist/index.html` in **Chrome or Edge** on a desktop. Double-clicking the file is enough; no server and no internet needed.
-3. **Connect:** pick the VRX's serial port. First close the Caddx PC Tool and any serial terminal. The app has three pages, in the header: **Install** (Patch, Restore), **Use** (Status, Fan, Video, Terminal) and **How it works**. After Connect it opens **Use → Status** on a patched VRX and **Install → Patch** on a stock one. In Use, a note says when this app has another version of the mod than the VRX, with a link to Install to update it.
+3. **Connect:** pick the VRX's serial port. First close the Caddx PC Tool and any serial terminal. The app has three pages, in the header: **Install** (Patch, Restore), **Use** (Status, Fan, Video, Terminal, Logs) and **How it works**. After Connect it opens **Use → Status** on a patched VRX and **Install → Patch** on a stock one. In Use, a note says when this app has another version of the mod than the VRX, with a link to Install to update it.
 4. **Firmware image** (Install only: Patch and Restore): choose your official `Ascent_G_Gnd_18_21_10.img`. The app takes the stock boot script `fpv_gnd_run.sh` from it and checks it by SHA-256.
-5. On connect, the app reads the mod's status. If a crash safeguard is active (the webcam's, or the frame tap's after a crash of the video app), a banner says so; the **Status** tab shows the details, the logs (**Save all logs** keeps a copy) and a **Re-enable webcam** or **Re-enable video output** button. On a VRX without the mod, Status reports that it isn't installed.
+5. On connect, the app reads the mod's status. If a crash safeguard is active (the webcam's, or the frame tap's after a crash of the video app), a banner says so; the **Status** tab shows the details and a **Re-enable webcam** or **Re-enable video output** button. The **Logs** tab reads the mod's logs, safeguard flags and crash reports over serial; **Save all logs** keeps a copy. On a VRX without the mod, Status reports that it isn't installed.
    The Status tab also shows the radio link (connected or searching, the video channel, MCS and throughput, the signal level and the uplink power), from Caddx's radio daemon on the VRX.
    While the Status tab is open, the status (not the logs) is updated every second over the USB network, from `remoted`'s `/api/status`; never over serial, where each read is an upload that costs the updater a file handle until power-off. It pauses while the page is hidden or an upload or serial read runs, and stops with a note when the VRX doesn't answer or has restarted. **Pause** stops it by hand. Without `remoted` or the USB network, **Refresh** reads over serial as before.
 6. Run Patch, Restore or Fan. Before you confirm, each tab has a **What changes on the VRX** line (counts and size) that opens the exact file list for your options. **How it works → VRX patch** has the full file lists of Patch, Restore and Fan, and what the boot hook does at the next and every power-on. **How it works → Connection** explains the webcam, RTSP, the Video tab and the USB network, with screenshots. Both come from the user guide in [../docs/guide/](../docs/guide/connection.md). Wait for the 60 s countdown, then power-cycle the VRX.
@@ -97,6 +97,10 @@ The H.264 library is preloaded in the `both` and `rtsp` modes (not in `off`); th
 - `src/core/firmware.ts` parses the image: ASW/OTRA header, LZO1X chunks, the `usr_data0` partition, UBI, and a flat UBIFS node scan.
 - `src/core/recipes.ts` generates the patched and restore versions from those stock scripts, with the hook text from `mods/hook/`.
 
+## Third-party code
+
+The built page includes [React](https://react.dev) (MIT), [xterm.js](https://xtermjs.org) (MIT) for the terminal, and icons from [Lucide](https://lucide.dev) (`lucide-react`, ISC license, copyright Lucide Icons and Contributors). Their license texts are in `node_modules/<package>/LICENSE`.
+
 ## Develop
 
 ```
@@ -116,7 +120,8 @@ npm run dev              # dev server (http://localhost:5173, Web Serial works o
 | `src/core/recipes.ts` | Assembles the boot hook and the restore cleanup from `mods/hook/*.sh` into `fpv_gnd_run.sh`; write plans, the fan setting, crash safeguards |
 | `src/core/statusd.ts` | Status/log requests to `statusd` over serial and parsing its replies |
 | `src/core/net.ts`, `src/core/video.ts` | Video and Terminal tabs: network access from the status, WebSocket URLs; video decoding with WebCodecs. Status tab: the status once a second over the network |
-| `src/core/radio.ts` | The Status tab's radio row from the status's `radio_*` lines |
+| `src/core/radio.ts` | The Status tab's radio tile from the status's `radio_*` lines |
+| `src/ui/StatusTiles.tsx` | The Status tab's overview: one tile per item, grouped (link and picture, outputs, VRX, mod), with its state, key figures and bars for CPU and fan speed |
 | `src/ui/` | React UI. `Guide.tsx` is the "How it works" page: it shows `guide.gen.ts` and adds the file lists and boot actions from `recipes.ts` |
 | `scripts/gen-guide.mjs`, `scripts/guide-md.mjs` | Build the "How it works" page from the user guide in `../docs/guide/*.md` (its text and screenshots) into `src/ui/guide.gen.ts`, which isn't committed. The guide's Markdown subset is described in `guide-md.mjs` |
 | `scripts/gen-payload.mjs` | Bundles the mod's VRX files into `src/core/payload.gen.ts` (not committed) |
