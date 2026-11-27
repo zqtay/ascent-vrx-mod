@@ -1,8 +1,8 @@
 # `remoted`: remote access over the USB network
 
-The mod's remote-access daemon ([source](../../mods/remoted/README.md)), installed as `/usrdata/fpv/mods/remoted`. It serves an HTTP and WebSocket API at `http://192.168.3.102:8080` for the web app's Live tab (video and a root terminal) and for [`tools/device/vrx_http.py`](#client-toolsdevicevrx_httppy) (status, logs, files, commands). Everything except a "hello" needs an access key. The other daemons: [daemons.md](daemons.md).
+The mod's remote-access daemon ([source](../../mods/remoted/README.md)), installed as `/usrdata/fpv/mods/remoted`. It serves an HTTP and WebSocket API at `http://192.168.3.102:8080` for the web app's Video and Terminal tabs and for [`tools/device/vrx_http.py`](#client-toolsdevicevrx_httppy) (status, logs, files, commands). Everything except a "hello" needs an access key. The other daemons: [daemons.md](daemons.md).
 
-It needs the USB network link (RNDIS driver on Windows, see [tooling.md](../tooling.md#host-network-setup-for-the-vrx)), and [`statusd`](statusd.md) to hand the key to the app. Without `remoted`, the Live tab and `vrx_http.py` don't work; Status, RTSP, the webcam and the app's other tabs still do.
+It needs the USB network link (RNDIS driver on Windows, see [tooling.md](../tooling.md#host-network-setup-for-the-vrx)), and [`statusd`](statusd.md) to hand the key to the app. Without `remoted`, the Video and Terminal tabs and `vrx_http.py` don't work; Status, RTSP, the webcam and the app's other tabs still do.
 
 ## Access
 
@@ -60,7 +60,7 @@ Measured on the agent, before the split (2026-11-24 and 25; first from RAM, then
 |---|---|
 | `PUT` / `GET` of an 8 MB file | 0.5 s / 0.4 s (about 16 MB/s), CRC and content identical |
 | WebSocket video viewer | 29.3–29.6 fps, 1280×720, about 6 Mbit/s, no sequence gaps; all frames decoded by ffmpeg without errors. About 2.5% of one core |
-| Live tab in Edge | First picture 0.23 s after Start, 29–30 fps (WebCodecs) |
+| Video tab in Edge | First picture 0.23 s after Start, 29–30 fps (WebCodecs) |
 | One WebSocket viewer and two RTSP viewers at once | All at full rate (29.5–29.6 fps); the main process 0.1% of one core |
 | Terminal | pty, `TERM=xterm-256color`, resize, Ctrl-C interrupts (0.2 s), `exit` closes the WebSocket immediately; no processes left over |
 | `exec` | Exit codes, stderr, timeout kill (`sleep 10` with `timeout=2`: 2.0 s), background job returned in 0.02 s |

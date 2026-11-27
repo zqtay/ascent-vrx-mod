@@ -101,7 +101,7 @@ What runs on the VRX: the web app bundles these builds and installs them in `/us
 
 | Folder | Purpose |
 |---|---|
-| [`statusd/`](../mods/statusd/README.md), [`rtspd/`](../mods/rtspd/README.md), [`remoted/`](../mods/remoted/README.md), [`common/`](../mods/common/README.md) | The daemons ([daemons.md](mods/daemons.md)): status over the serial port and log trimming (`statusd`), RTSP on port 554 (`rtspd`), HTTP/WebSocket API on port 8080 for the Live tab (`remoted`); `common/` is their shared code. Build: `python mods/<name>/build.py`. Device check: `python mods/test_on_device.py` |
+| [`statusd/`](../mods/statusd/README.md), [`rtspd/`](../mods/rtspd/README.md), [`remoted/`](../mods/remoted/README.md), [`common/`](../mods/common/README.md) | The daemons ([daemons.md](mods/daemons.md)): status over the serial port and log trimming (`statusd`), RTSP on port 554 (`rtspd`), HTTP/WebSocket API on port 8080 for the Video and Terminal tabs (`remoted`); `common/` is their shared code. Build: `python mods/<name>/build.py`. Device check: `python mods/test_on_device.py` |
 | [`vo_tap/`](../mods/vo_tap/README.md) | The frame tap `vo_tap.so` (takes over `AR_MPI_VO_SendFrame` in `ar_ldy_gnd`, encoder channel 12, ring buffer), the ring layout `vo_tap_ring.h`. Build: `python mods/vo_tap/build.py` |
 | [`uvc/`](../mods/uvc/uvc_stream.c) | USB webcam: streamer `uvc_stream`, gadget script `uvc_gadget.sh`, start script `uvc_start.sh` with the crash safeguard ([webcam.md](mods/webcam.md)) |
 | [`dhcpd/`](../mods/dhcpd/dhcpd.c) | DHCP server for the USB network ([phone-streaming.md](mods/phone-streaming.md#vrx-side-dhcpd-done)) |

@@ -63,4 +63,4 @@ Logger used: `/tmp/usblog.sh` on the VRX samples `usb0` carrier/operstate/rx/tx 
 
 ## What replaced it: the USB webcam
 
-Android webcam apps bring their own userspace UVC driver, so a USB webcam works regardless of the phone's kernel. The mod's webcam does exactly that and works on this phone: [webcam.md](webcam.md). The DHCP server stays useful for the PC (RTSP and the web app's Live tab).
+Android webcam apps bring their own userspace UVC driver, so a USB webcam works regardless of the phone's kernel. The mod's webcam does exactly that and works on this phone: [webcam.md](webcam.md). The DHCP server stays useful for the PC (RTSP and the web app's Video and Terminal tabs).

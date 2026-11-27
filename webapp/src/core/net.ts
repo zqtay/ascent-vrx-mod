@@ -1,4 +1,4 @@
-// The mod's remoted on the USB network link (http://192.168.3.102:8080), used by the Live tab:
+// The mod's remoted on the USB network link (http://192.168.3.102:8080), used by the Video and Terminal tabs:
 // video (WebSocket /api/video) and terminal (WebSocket /api/term), and by the Status tab for its
 // once-a-second updates (/api/status). API: docs/mods/remoted.md.
 //

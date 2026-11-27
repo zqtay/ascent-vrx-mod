@@ -1,6 +1,6 @@
 # The frame tap (`vo_tap.so`): how the mod gets the video
 
-All of the mod's video (the USB webcam, RTSP and the web app's Live tab) comes from one small library, `vo_tap.so` ([`mods/vo_tap/`](../../mods/vo_tap/README.md)). It is the only part of the mod that runs inside Caddx's video app `ar_ldy_gnd`. It takes over the app's display call, passes every frame on to the display unchanged, and sends a copy of every second frame to a spare hardware encoder channel. The encoded H.264 goes into a ring buffer in RAM, where the webcam streamer, `rtspd` and `remoted` read it.
+All of the mod's video (the USB webcam, RTSP and the web app's Video tab) comes from one small library, `vo_tap.so` ([`mods/vo_tap/`](../../mods/vo_tap/README.md)). It is the only part of the mod that runs inside Caddx's video app `ar_ldy_gnd`. It takes over the app's display call, passes every frame on to the display unchanged, and sends a copy of every second frame to a spare hardware encoder channel. The encoded H.264 goes into a ring buffer in RAM, where the webcam streamer, `rtspd` and `remoted` read it.
 
 The boot hook loads it whenever it's installed together with the crash collector `crashd` and something that shows its video (the webcam, `rtspd` or `remoted`), and its crash safeguard isn't active. Otherwise, and after Restore, `ar_ldy_gnd` runs exactly as stock. Until version 6 a USB mode setting could also turn it off; that setting is gone.
 
@@ -31,7 +31,7 @@ flowchart LR
         loop2 -->|"Step 2: VENC_SendFrame(chn 0, 100 ms)<br/>only while recording"| dvr2["DVR (channel 0)"]
         enc --> worker["vo_tap.so worker thread"] --> ring[("/tmp/mods/vo_tap_h264")]
     end
-    ring --> readers["uvc_stream (webcam)<br/>rtspd (RTSP)<br/>remoted (Live tab)"]
+    ring --> readers["uvc_stream (webcam)<br/>rtspd (RTSP)<br/>remoted (Video tab)"]
 ```
 
 ## How the display call is taken over
@@ -73,7 +73,7 @@ The kernel gives a mapped file its RAM only when a page is first written, and if
 
 Why shared memory rather than a pipe or socket to each reader:
 - **The writer can't be held up by a reader.** Writing a picture is a memory copy and two counter updates, with no system call that could wait. A pipe or socket fills up when a reader stalls, and the writer here lives inside the goggle video app. (Caddx's own encoder hand-off waits up to 100 ms per frame when the encoder backs up.)
-- **Any number of readers, one copy.** Readers never remove frames; each keeps its own position. The webcam, RTSP viewers and the Live tab read the same stream, and the encoder runs once for all of them.
+- **Any number of readers, one copy.** Readers never remove frames; each keeps its own position. The webcam, RTSP viewers and the Video tab read the same stream, and the encoder runs once for all of them.
 - **Readers can come and go.** A reader that crashes or disconnects changes nothing for the writer.
 - **A return channel without system calls:** the heartbeat and keyframe request are fields in the same memory, which the worker reads.
 
@@ -85,7 +85,7 @@ Each H.264 picture depends on the ones before it, so readers take the ring in or
 flowchart LR
     tap["vo_tap.so in ar_ldy_gnd"] --> enc["encoder channel 12"] --> ring[("/tmp/mods/vo_tap_h264<br/>8 frames")]
     ring --> uvc["uvc_stream"] --> phone["USB webcam (phone)"]
-    ring --> api["remoted /api/video"] --> web["web app Live tab (WebSocket)"]
+    ring --> api["remoted /api/video"] --> web["web app Video tab (WebSocket)"]
     ring --> rtsp["rtspd"] --> vlc["VLC, ffmpeg"]
 ```
 
@@ -93,7 +93,7 @@ flowchart LR
 |---|---|---|
 | `uvc_stream` | The USB webcam (phone) | [webcam.md](webcam.md) |
 | `rtspd` | RTSP players: VLC, ffmpeg | [rtspd.md](rtspd.md) |
-| `remoted` | The web app's Live tab, `vrx_http.py video` | [remoted.md](remoted.md#video-websocket) |
+| `remoted` | The web app's Video tab, `vrx_http.py video` | [remoted.md](remoted.md#video-websocket) |
 
 - **Encoding happens once,** however many viewers there are. Each extra viewer only copies frames: about 3% of one core.
 - **Readers don't affect each other.** They take frames by sequence number without removing them. A slow reader falls behind on its own and skips to the next keyframe.
@@ -124,7 +124,7 @@ Like the webcam ([webcam.md](webcam.md#crash-safeguard)), the frame tap has a sa
 
 1. **Detection, outside `ar_ldy_gnd`:** the mod's crash collector `crashd` gets every crash dump from the kernel ([crash-reports.md](crash-reports.md)). If the crashed process has `vo_tap.so` loaded, the crash counts as one of the frame tap's, wherever in the app it happened: with the frame tap loaded, a crash elsewhere can't be told apart, and the safe reaction is the same. `vo_tap.so` itself adds no signal handlers to `ar_ldy_gnd`; it only names its worker thread `vo_tap`.
 2. **On a crash** `crashd` writes `mods/vo_tap_fault.txt`: first line `disabled`, then `boot=`, `sig=` (the signal), `where=` (in `vo_tap.so`'s code, in its worker thread, called from `vo_tap.so`, or elsewhere in `ar_ldy_gnd`, with the thread's name), `uptime=`, `addr=` (the faulting address) and `pc=` (the crashing instruction, as `<file>+0x<offset>`), followed by the crash report: registers, backtrace, code addresses on the stack. The file is written whole and then renamed into place, so the hook never reads half of it. It also keeps the report as `mods/crash/ar_ldy_gnd.txt` and adds a line to `mods/events.log`. No core dump is written: it would hold about 19 MB of memory, with 6.1 MiB free on that partition. The crash itself goes ahead as it would have: the app ends, and the goggle video is gone until a power-cycle.
-3. **Next boots:** while the flag says `disabled`, the boot hook runs without video: no preload, so `ar_ldy_gnd` runs exactly as stock, and no webcam, RTSP or Live video. The status shows `tap_fault=disabled` and `video=off`.
+3. **Next boots:** while the flag says `disabled`, the boot hook runs without video: no preload, so `ar_ldy_gnd` runs exactly as stock, and no webcam, RTSP or video in the app. The status shows `tap_fault=disabled` and `video=off`.
 4. **Re-enable:** the web app shows the crash (signal, where, boot, uptime) on connect, with **Re-enable video output** in the Status tab. That uploads `cleared`, which the hook moves over the flag and deletes at the next power-on. Patching again also clears it.
 
 Not detected: a crash without a dump, i.e. the app killed with `SIGKILL` (e.g. by the kernel when memory runs out), and a hang. A crash of `ar_ldy_gnd` without the frame tap loaded keeps the stock behaviour: a `core` file in its working folder, if that can be written ([core dumps](../stock/system-architecture.md#core-dumps)).

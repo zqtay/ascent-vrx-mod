@@ -1,6 +1,6 @@
 # vo_tap: the frame tap inside Caddx's video app
 
-`vo_tap.so` is the only part of the mod that runs inside Caddx's video app `ar_ldy_gnd`, and the source of all the mod's video: the USB webcam, RTSP and the web app's Live tab. On the VRX it is `/usrdata/fpv/mods/vo_tap.so`. The boot hook preloads it (`LD_PRELOAD`) into `ar_ldy_gnd` whenever it is installed, together with `crashd` and something that shows its video (the webcam, `rtspd` or `remoted`), and its crash safeguard is not active. (Until 2026-11-25 it was called `h264.so`.)
+`vo_tap.so` is the only part of the mod that runs inside Caddx's video app `ar_ldy_gnd`, and the source of all the mod's video: the USB webcam, RTSP and the web app's Video tab. On the VRX it is `/usrdata/fpv/mods/vo_tap.so`. The boot hook preloads it (`LD_PRELOAD`) into `ar_ldy_gnd` whenever it is installed, together with `crashd` and something that shows its video (the webcam, `rtspd` or `remoted`), and its crash safeguard is not active. (Until 2026-11-25 it was called `h264.so`.)
 
 ## How it taps the display
 

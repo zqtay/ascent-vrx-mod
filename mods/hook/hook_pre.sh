@@ -65,7 +65,7 @@ for f in $VD/statusd $VD/rtspd $VD/remoted $VD/dhcpd $VD/uvc_stream $VD/crashd; 
 VK=/proc/sys/kernel
 if [ -x $VD/crashd ]; then echo 4 >$VK/core_pipe_limit && echo "|$VD/crashd %p %s %c" >$VK/core_pattern && mods_log "crash dumps go to crashd"; fi
 #@ section programs
-# the daemons: status over serial (statusd), RTSP (rtspd), Live tab and remote access (remoted)
+# the daemons: status over serial (statusd), RTSP (rtspd), the Video and Terminal tabs and remote access (remoted)
 [ -x $VD/statusd ] && setsid $VD/statusd </dev/null >>$VL/statusd.log 2>&1 &
 [ -x $VD/rtspd ] && setsid $VD/rtspd </dev/null >>$VL/rtspd.log 2>&1 &
 [ -x $VD/remoted ] && setsid $VD/remoted </dev/null >>$VL/remoted.log 2>&1 &
@@ -89,7 +89,7 @@ if [ -f $VD/vo_tap_fault.txt ]; then
     if [ "$(head -n 1 $VD/vo_tap_fault.txt)" = disabled ]; then VM_TAP=disabled
     else rm -f $VD/vo_tap_fault.txt; mods_log "frame tap re-enabled by the app"; echo "boot $VM_BOOT: frame tap re-enabled by the app" >>$VE; fi
 fi
-# video: the frame tap in the video app, the source of the webcam, RTSP and the Live tab's video
+# video: the frame tap in the video app, the source of the webcam, RTSP and the Video tab
 VIDEO=off
 if [ -f $VD/vo_tap.so ]; then
     if [ $VM_TAP = disabled ]; then mods_log "video skipped: frame tap disabled by the crash safeguard (vo_tap_fault.txt)"
@@ -103,13 +103,13 @@ if [ $VIDEO = on ] && [ -f $VD/uvc_start.sh ]; then
     if [ $VM_FAULT = disabled ]; then mods_log "webcam skipped: disabled by the crash safeguard (uvc_fault.txt)"
     else WEBCAM=on; fi
 fi
-# the frame tap only if something reads its video: the webcam, rtspd (RTSP) or remoted (the Live tab)
+# the frame tap only if something reads its video: the webcam, rtspd (RTSP) or remoted (the Video tab)
 if [ $VIDEO = on ] && [ $WEBCAM = off ] && [ ! -f $VD/rtspd ] && [ ! -f $VD/remoted ]; then
     VIDEO=off
-    mods_log "video skipped: nothing installed shows it (no webcam, RTSP or Live tab)"
+    mods_log "video skipped: nothing installed shows it (no webcam, RTSP or Video tab)"
 fi
 #@ section preload
-# the frame tap with its video encoder (webcam, RTSP and Live video read it): idle until someone watches
+# the frame tap with its video encoder (the webcam, RTSP and the Video tab read it): idle until someone watches
 PRE=""
 [ $VIDEO = on ] && PRE="$VD/vo_tap.so"
 printf 'boot=%s\nvideo=%s\nwebcam=%s\nuvc_fault=%s\ntap_fault=%s\npreload=%s\n' "$VM_BOOT" "$VIDEO" "$WEBCAM" "$VM_FAULT" "$VM_TAP" "$PRE" >$VL/state

@@ -12,12 +12,31 @@ import { RunView, type RunState } from "./RunView";
 import { LogView, type LogLine } from "./LogView";
 import { Guide, GUIDE_ANCHORS, type GuideTab } from "./Guide";
 import { StatusPanel, type StatusdState } from "./StatusPanel";
-import { LivePanel } from "./LivePanel";
-import { mergeReply, NoStatusdError, queryStatusd, type StatusdCommand } from "../core/statusd";
+import { RemotePanel } from "./RemotePanel";
+import { mergeReply, NoStatusdError, queryStatusd, type StatusdCommand, type StatusdReply } from "../core/statusd";
 import { fetchStatus, netAccess, TokenRefusedError } from "../core/net";
-import { installedFiles, runningNow } from "../core/components";
+import { COMPONENTS, componentState, installedFiles, runningNow } from "../core/components";
 
-type Tab = "patch" | "restore" | "fan" | "status" | "live";
+/** Two views: using a patched VRX (Status, Fan, Video, Terminal), and installing or removing the mod (Patch, Restore). */
+type Mode = "use" | "install";
+type Tab = "patch" | "restore" | "fan" | "status" | "video" | "terminal";
+const MODE_TABS: Record<Mode, [Tab, string][]> = {
+  use: [
+    ["status", "Status"],
+    ["fan", "Fan"],
+    ["video", "Video"],
+    ["terminal", "Terminal"],
+  ],
+  install: [
+    ["patch", "Patch"],
+    ["restore", "Restore"],
+  ],
+};
+// in the order they're used: install the mod, then use it
+const MODES: [Mode, string, string][] = [
+  ["install", "Install", "Patch · Restore"],
+  ["use", "Use", "Status · Fan · Video · Terminal"],
+];
 const NO_STATUSD: StatusdState = { reply: null, error: null, noStatusd: false, loading: false };
 const SETTLE_SECONDS = 60;
 /** Status tab: one status read over the USB network per second; it stops after this many failures in a row */
@@ -31,7 +50,16 @@ export default function App() {
   const [firmware, setFirmware] = useState<LoadedFirmware | null>(null);
   const [fwError, setFwError] = useState<string | null>(null);
   const [fwLoading, setFwLoading] = useState(false);
-  const [tab, setTab] = useState<Tab>("patch");
+  // before Connect: Install, where a new VRX starts; after Connect the app picks the view (see connect)
+  const [mode, setMode] = useState<Mode>("install");
+  /** the tab shown in each view: each view remembers its own */
+  const [tabs, setTabs] = useState<Record<Mode, Tab>>({ use: "status", install: "patch" });
+  const tab = tabs[mode];
+  const setTab = (t: Tab) => setTabs((x) => ({ ...x, [mode]: t }));
+  const openTab = (m: Mode, t: Tab) => {
+    setMode(m);
+    setTabs((x) => ({ ...x, [m]: t }));
+  };
   const [view, setView] = useState<"app" | "guide">("app");
   const [guideTab, setGuideTab] = useState<GuideTab>("connection");
   const showView = (v: "app" | "guide") => {
@@ -79,10 +107,10 @@ export default function App() {
 
   /** Asks the mod's statusd on the VRX for its status (and logs, for "dump"). */
   const query = useCallback(
-    async (cmd: StatusdCommand) => {
+    async (cmd: StatusdCommand): Promise<StatusdReply | null> => {
       const c = clientRef.current;
       const t = transportRef.current;
-      if (!c || !t) return;
+      if (!c || !t) return null;
       setStatusd((a) => ({ ...a, loading: true, error: null }));
       try {
         const reply = await queryStatusd(c, t, cmd);
@@ -93,10 +121,12 @@ export default function App() {
         if (reply.tapFault?.state === "disabled")
           addLog("The video app crashed while the frame tap was loaded; the frame-tap safeguard has turned video output off. See the Status tab.", "warn");
         if (reply.fault?.state === "disabled") addLog("The webcam crash safeguard has disabled the webcam. See the Status tab.", "warn");
+        return reply;
       } catch (e) {
         const noStatusd = e instanceof NoStatusdError;
         setStatusd({ reply: null, error: (e as Error).message, noStatusd, loading: false });
         addLog(`Status: ${(e as Error).message}`, noStatusd ? "info" : "error");
+        return null;
       }
     },
     [addLog],
@@ -127,8 +157,15 @@ export default function App() {
       setInfo(i);
       setStatusd(NO_STATUSD);
       addLog(`Connected: ${i.words.join(" | ")}`);
-      if (i.version !== SUPPORTED_VERSION) addLog(`This VRX runs firmware ${i.version ?? "?"}; only ${SUPPORTED_VERSION} is supported. Writing is disabled.`, "error");
-      else await query("status"); // shows a webcam crash right away
+      if (i.version !== SUPPORTED_VERSION) {
+        addLog(`This VRX runs firmware ${i.version ?? "?"}; only ${SUPPORTED_VERSION} is supported. Writing is disabled.`, "error");
+        setMode("install");
+      } else {
+        // a patched VRX opens on Status (which also shows a crash right away), a stock one on Patch
+        const r = await query("status");
+        if (r) openTab("use", "status");
+        else openTab("install", "patch");
+      }
     } catch (e) {
       if ((e as Error).name === "NotFoundError") return; // picker cancelled
       addLog((e as Error).message, "error");
@@ -219,7 +256,7 @@ export default function App() {
   const access = netAccess(statusd.reply?.status);
   const accessKey = access ? `${access.base} ${access.token}` : "";
   useEffect(() => setLiveError(null), [accessKey]); // a new key (status read again over serial): try again
-  const liveRunning = tab === "status" && view === "app" && pageVisible && liveOn && !liveError && !!access && !!transport && !busy && !statusd.loading;
+  const liveRunning = mode === "use" && tab === "status" && view === "app" && pageVisible && liveOn && !liveError && !!access && !!transport && !busy && !statusd.loading;
   useEffect(() => {
     if (!liveRunning || !access) return;
     const ctl = new AbortController();
@@ -256,7 +293,7 @@ export default function App() {
     unavailable: !statusd.reply
       ? null
       : files && !files.has("remoted")
-        ? "Updating every second needs the Live tab's server (remoted), which isn't installed. Refresh reads the status over serial."
+        ? "Updating every second needs the server for the Video and Terminal tabs (remoted), which isn't installed. Refresh reads the status over serial."
         : !access
           ? "Updating every second needs remoted, which hasn't started yet."
           : null,
@@ -267,16 +304,47 @@ export default function App() {
   };
   const webcamFault = statusd.reply?.fault?.state === "disabled";
   const tapFault = statusd.reply?.tapFault?.state === "disabled";
+  const onStatus = mode === "use" && tab === "status";
+  // the VRX runs another version of an installed part than this app has: Install -> Patch updates it
+  const outdated = !!files && COMPONENTS.some((c) => ["different", "partial"].includes(componentState(c.id, files)));
   // why writing is disabled, shown next to the action button (nothing while an upload runs)
   const blocked = !transport ? "Connect the VRX first." : !versionOk ? `Needs a VRX with firmware ${SUPPORTED_VERSION}.` : null;
 
   return (
     <div className="page">
       <header className="masthead">
-        <button className="guide-btn" aria-pressed={view === "guide"} onClick={() => showView(view === "guide" ? "app" : "guide")}>
-          {view === "guide" ? "← Back to the app" : "How it works"}
-        </button>
-        <h1>Ascent VRX Mod</h1>
+        <div className="masthead-top">
+          <h1>Ascent VRX Mod</h1>
+          {/* the app's pages; the tabs inside a page are a level below */}
+          <nav className="site-nav" aria-label="Pages">
+            {MODES.map(([m, label, sub]) => {
+              const here = view === "app" && mode === m;
+              return (
+                <button
+                  key={m}
+                  className={here ? "nav-item active" : "nav-item"}
+                  aria-current={here ? "page" : undefined}
+                  title={sub}
+                  onClick={() => {
+                    setMode(m);
+                    showView("app");
+                  }}
+                  disabled={busy && mode !== m}
+                >
+                  {label}
+                  {m === "use" && (webcamFault || tapFault) && <span className="tab-dot" aria-label="safeguard active" />}
+                </button>
+              );
+            })}
+            <button
+              className={view === "guide" ? "nav-item active" : "nav-item"}
+              aria-current={view === "guide" ? "page" : undefined}
+              onClick={() => showView("guide")}
+            >
+              How it works
+            </button>
+          </nav>
+        </div>
         <p className="lede">
           Video over USB, fan control and live status for the Caddx Ascent VRX (not the Ascent Pro), firmware {SUPPORTED_VERSION}. Nothing is flashed;
           Restore removes it.
@@ -294,42 +362,45 @@ export default function App() {
       {/* hidden, not unmounted, while the guide shows: keeps the connection, options and a running upload */}
       <div className="layout" hidden={view !== "app"}>
         <div className="main-col">
-          <div className="setup">
+          <div className={mode === "install" ? "setup" : "setup single"}>
             <ConnectCard transport={transport} info={info} versionOk={versionOk} busy={busy} onConnect={connect} onDisconnect={disconnect} onHelp={howConnect} />
-            <FirmwareCard notNeeded={tab === "fan" || tab === "status" || tab === "live"} firmware={firmware} error={fwError} loading={fwLoading} busy={busy} onPick={pickFirmware} />
+            {mode === "install" && <FirmwareCard firmware={firmware} error={fwError} loading={fwLoading} busy={busy} onPick={pickFirmware} />}
           </div>
 
-          {tapFault && tab !== "status" && (
+          {mode === "use" && outdated && (
+            <div className="notice row">
+              <span>
+                <b>This app has another version of the mod than the VRX.</b> Patching updates it; your settings stay.
+              </span>
+              <button className="link" onClick={() => openTab("install", "patch")} disabled={busy}>
+                Update → Install
+              </button>
+            </div>
+          )}
+
+          {tapFault && !onStatus && (
             <div className="notice row">
               <span>
                 <b>Video output off after a crash of the video app.</b> The VRX now starts it without the frame tap, as stock.
               </span>
-              <button className="link" onClick={() => setTab("status")} disabled={busy}>
+              <button className="link" onClick={() => openTab("use", "status")} disabled={busy}>
                 Details → Status
               </button>
             </div>
           )}
-          {webcamFault && tab !== "status" && (
+          {webcamFault && !onStatus && (
             <div className="notice row">
               <span>
                 <b>Webcam disabled after a crash.</b> The VRX skips it at power-on so USB stays reachable.
               </span>
-              <button className="link" onClick={() => setTab("status")} disabled={busy}>
+              <button className="link" onClick={() => openTab("use", "status")} disabled={busy}>
                 Details → Status
               </button>
             </div>
           )}
 
           <nav className="tabs" role="tablist">
-            {(
-              [
-                ["patch", "Patch"],
-                ["restore", "Restore"],
-                ["fan", "Fan"],
-                ["status", "Status"],
-                ["live", "Live"],
-              ] as [Tab, string][]
-            ).map(([id, label]) => (
+            {MODE_TABS[mode].map(([id, label]) => (
               <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? "tab active" : "tab"} onClick={() => setTab(id)} disabled={busy}>
                 {label}
                 {id === "status" && (webcamFault || tapFault) && <span className="tab-dot" aria-label="safeguard active" />}
@@ -365,9 +436,13 @@ export default function App() {
                 onHowNetwork={howNetwork}
               />
             )}
-            {tab === "live" && (
-              <LivePanel status={statusd.reply?.status} connected={!!transport} onRefresh={() => query("status")} canRefresh={canQuery} onHowNetwork={howNetwork} />
+            {tab === "video" && (
+              <RemotePanel part="video" status={statusd.reply?.status} connected={!!transport} onRefresh={() => query("status")} canRefresh={canQuery} onHowNetwork={howNetwork} />
             )}
+            {/* kept mounted while hidden: an open shell survives a look at another tab */}
+            <div hidden={!(mode === "use" && tab === "terminal")}>
+              <RemotePanel part="terminal" status={statusd.reply?.status} connected={!!transport} onRefresh={() => query("status")} canRefresh={canQuery} onHowNetwork={howNetwork} />
+            </div>
           </main>
         </div>
 

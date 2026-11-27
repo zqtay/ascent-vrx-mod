@@ -21,7 +21,7 @@ flowchart LR
     end
     ring --> uvc -->|"/dev/video0 (f_uvc), USB"| phone["phone camera app"]
     ring --> rtspd -->|"RTSP"| vlc["VLC"]
-    ring --> remoted -->|"Live tab"| web["web app"]
+    ring --> remoted -->|"Video tab"| web["web app"]
 ```
 
 - **Video source:** the frame tap `vo_tap.so`, preloaded into `ar_ldy_gnd`, takes over its display call, passes every frame on to the display first, and encodes a copy on channel 12 into the ring. How it works, its cost and its risks: [frame-tap.md](frame-tap.md).
@@ -72,6 +72,6 @@ Bitstream check: a 4 s dump (`h264dump`) pulled to the PC decoded 118 of 118 fra
 |---|---|
 | **Android phone + USB camera app** | ✅ Live H.264 video (also worked with the MJPEG test pattern) |
 | Windows Camera app | ❌ with H.264 only (`0xA00F4241 CameraSwitchFailed`; it only previews MJPEG/uncompressed cameras); with MJPEG offered it picks the MJPEG test pattern |
-| Windows DirectShow (ffmpeg/OpenCV) | Negotiates H.264 and the VRX sends (USB 764 irq/s), but no frames reach the application. On a PC, use RTSP or the web app's Live tab instead |
+| Windows DirectShow (ffmpeg/OpenCV) | Negotiates H.264 and the VRX sends (USB 764 irq/s), but no frames reach the application. On a PC, use RTSP or the web app's Video tab instead |
 
 App suggestions: "USB Camera – Connect EasyCap or USB WebCam" (Shenyao), CameraFi, USB Dual Camera. Move the cable between hosts **without power-cycling** the VRX; the streamer handles disconnect and connect.

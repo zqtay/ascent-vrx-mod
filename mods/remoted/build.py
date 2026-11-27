@@ -1,4 +1,4 @@
-"""Builds remoted (the HTTP/WebSocket server (Live video, terminal, files, commands)) as remoted (installed on the VRX) and remoted.debug (for crash
+"""Builds remoted (the HTTP/WebSocket server (video, terminal, files, commands)) as remoted (installed on the VRX) and remoted.debug (for crash
 reports) with Zig's C compiler.
 
 Usage (any shell, from anywhere):  python mods/remoted/build.py

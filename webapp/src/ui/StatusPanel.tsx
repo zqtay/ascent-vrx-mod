@@ -46,7 +46,7 @@ const LOGS: [string, string][] = [
   ["boot.log", "Boot hook: install, what runs, safeguards"],
   ["statusd.log", "Status daemon: processes starting and exiting, status requests"],
   ["rtspd.log", "RTSP server: viewers"],
-  ["remoted.log", "Remote access: Live video viewers, terminal, commands, files"],
+  ["remoted.log", "Remote access: video viewers, terminal sessions, commands, files"],
   ["uvc.log", "Webcam start script and streamer"],
   ["vo_tap.log", "Frame tap and encoder inside ar_ldy_gnd"],
   ["dhcpd.log", "DHCP server"],
@@ -163,7 +163,7 @@ export function StatusPanel({ statusd, connected, canQuery, canWrite, blocked, o
             The Caddx video app (ar_ldy_gnd) crashed{tap.sig ? ` (signal ${tap.sig})` : ""}
             {tap.boot ? ` on boot ${tap.boot}` : ""}
             {tap.uptime ? `, ${uptimeText(tap.uptime)} after power-on` : ""}, which stopped the goggle video until a power-cycle. The VRX now starts
-            it without the frame tap (vo_tap.so), exactly as stock: no webcam, RTSP or Live video.
+            it without the frame tap (vo_tap.so), exactly as stock: no webcam, RTSP or video in the app.
             {tap.where ? ` Where: ${tap.where}${tap.pc ? `, at ${tap.pc}` : ""}.` : ""}
           </p>
           <p className="small muted">
@@ -198,7 +198,7 @@ export function StatusPanel({ statusd, connected, canQuery, canWrite, blocked, o
             {fault.pc ? `, crashing at ${fault.pc}` : ""}
             {fault.boot ? ` on boot ${fault.boot}` : ""}
             {fault.uptime ? `, ${uptimeText(fault.uptime)} after power-on` : ""}. That takes all of USB down until a power-cycle, so the VRX now skips the
-            webcam at power-on and the serial port stays reachable. RTSP and the Live tab keep working.
+            webcam at power-on and the serial port stays reachable. RTSP and the Video tab keep working.
           </p>
           <p className="small muted">
             Save the logs first if you want to report it{fault.pc ? ": the details below include a crash report (registers and code addresses)" : ""}. Re-enabling tries the webcam again at the next power-on; if it crashes again, the safeguard

@@ -5,7 +5,7 @@ Three small programs that run in the background for as long as the VRX is on. Th
 | Daemon | Channel | For | Details |
 |---|---|---|---|
 | `statusd` | The USB serial port, through files uploaded with the Caddx updater | The web app's Connect, Status and Fan tabs: status, logs, settings, `remoted`'s access key. Needs no driver on the PC. Also keeps the RAM logs small and logs process starts and exits | [statusd.md](statusd.md) |
-| `remoted` | `http://192.168.3.102:8080` (HTTP and WebSocket) | The web app's Live tab and `tools/device/vrx_http.py`: status, logs, files, commands, a terminal, H.264 video. Behind a key | [remoted.md](remoted.md) |
+| `remoted` | `http://192.168.3.102:8080` (HTTP and WebSocket) | The web app's Video and Terminal tabs and `tools/device/vrx_http.py`: status, logs, files, commands, a terminal, H.264 video. Behind a key | [remoted.md](remoted.md) |
 | `rtspd` | `rtsp://192.168.3.102/live.ch01` | VLC, ffmpeg and other players | [rtspd.md](rtspd.md) |
 
 The network channels need the USB network link (RNDIS driver on Windows, see [tooling.md](../tooling.md#host-network-setup-for-the-vrx)). Serial stays the path that needs no driver. The plan and its reasons are in [next-steps.md](next-steps.md#1-network-server-in-the-mod-decided-2026-11-24). `remoted` and `rtspd` read the video from the frame tap's ring buffer ([frame-tap.md](frame-tap.md#the-readers)).

@@ -12,7 +12,7 @@ The mod's RTSP server ([source](../../mods/rtspd/README.md)), installed as `/usr
 | Encoder | The DVR's channel: **the DVR stops recording** while someone watches | Channel 12: **the DVR keeps recording** |
 | Stream | 1280×720, 20 fps, about 10 Mbit/s | The same as the webcam's: 1280×720, about 29.4 fps, about 6 Mbit/s |
 
-The video comes from the frame tap's ring buffer: encoded once for the webcam, RTSP and the Live tab together, only while someone watches ([frame-tap.md](frame-tap.md#the-readers)). Without the frame tap (not installed, or turned off by its crash safeguard) `DESCRIBE` answers `503`.
+The video comes from the frame tap's ring buffer: encoded once for the webcam, RTSP and the Video tab together, only while someone watches ([frame-tap.md](frame-tap.md#the-readers)). Without the frame tap (not installed, or turned off by its crash safeguard) `DESCRIBE` answers `503`.
 
 ## What it supports
 
@@ -37,7 +37,7 @@ Media → Open Network Stream → `rtsp://192.168.3.102/live.ch01`. VLC buffers 
 
 On its own (2026-11-26, after the split): ffmpeg over TCP 29.0 fps and UDP 29.2 fps, timestamps at least one frame (33.3 ms) apart; idle over 120 s, 0 ticks and 4 wake-ups ([all daemons](daemons.md#measured-on-the-vrx)).
 
-Measured on the agent, before the split (2026-11-24 and 25): the same code, in one process with the serial status and the Live tab's server.
+Measured on the agent, before the split (2026-11-24 and 25): the same code, in one process with the serial status and the server of the Video and Terminal tabs.
 
 | Case | Result |
 |---|---|

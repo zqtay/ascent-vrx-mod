@@ -16,12 +16,12 @@ The docs are in three folders:
 | Firmware image unpacked (all partitions and filesystems) | ✅ Done |
 | USB network link to the VRX (RNDIS, `192.168.3.102`) | ✅ Working; the mod's DHCP server gives the PC an address |
 | **Phone via USB webcam (UVC)** | ✅ Live FPV video (H.264 1280×720 at 30 fps) in an Android USB camera app; the DVR keeps recording; starts at boot |
-| PC via RTSP (VLC) and the web app's Live tab | ✅ Served by the mod's `rtspd` and `remoted` from the same encoder; the DVR keeps recording |
-| Web app: Patch, Restore, Fan, Status, Live | ✅ Tested on the VRX (2026-11-24/25), including Restore → Patch ([webapp/](../webapp/README.md)) |
+| PC via RTSP (VLC) and the web app's Video tab | ✅ Served by the mod's `rtspd` and `remoted` from the same encoder; the DVR keeps recording |
+| Web app: Patch, Restore, Fan, Status, Video, Terminal | ✅ Tested on the VRX (2026-11-24/25), including Restore → Patch ([webapp/](../webapp/README.md)) |
 | Webcam crash safeguard | ✅ Tested on the VRX: after a streamer crash the next boot skips the webcam so serial and network stay reachable; Re-enable brings it back |
 | Frame-tap crash safeguard | ✅ Tested on the VRX: after a crash of the video app with the frame tap loaded, the next boots run it as stock; Re-enable brings the frame tap back ([frame-tap.md](mods/frame-tap.md#crash-safeguard)) |
 | Crash collector `crashd` | ✅ Installed and tested on the VRX: reports for the mod's programs, stock core files for the rest, the frame-tap flag ([crash-reports.md](mods/crash-reports.md), records in [tools/crash/records/](../tools/crash/records/README.md)) |
-| Shell on the VRX | ✅ `remoted`'s terminal (web app Live tab, `vrx_http.py term`), key-protected; telnet only as emergency access |
+| Shell on the VRX | ✅ `remoted`'s terminal (web app Terminal tab, `vrx_http.py term`), key-protected; telnet only as emergency access |
 | Phone via RTSP over RNDIS | ❌ The test phone has no RNDIS host support |
 | Load measurements | ✅ Worst case (DVR + webcam) about 48% CPU, display kept 60 fps; RTSP through `rtspd` still to measure |
 
@@ -29,7 +29,7 @@ The docs are in three folders:
 
 | File | Contents |
 |---|---|
-| [connection.md](guide/connection.md) | Connecting the app; watching on a phone (webcam), in VLC (RTSP) or in the Live tab; the one-time USB network setup on Windows |
+| [connection.md](guide/connection.md) | Connecting the app; watching on a phone (webcam), in VLC (RTSP) or in the Video tab; the one-time USB network setup on Windows |
 | [patch.md](guide/patch.md) | What Patch, Restore, Fan and Status write, how the files get onto the VRX, the status, the crash safeguards, and what stays stock |
 
 These pages are the only copy of the user instructions: the web app builds its **How it works** page from them (`webapp/scripts/gen-guide.mjs`), screenshots included. They use a small Markdown subset, described at the top of [`webapp/scripts/guide-md.mjs`](../webapp/scripts/guide-md.mjs); the build fails on anything outside it. Developer details belong in `mods/` and `stock/`.
@@ -56,7 +56,7 @@ These pages are the only copy of the user instructions: the web app builds its *
 | [device-modifications.md](mods/device-modifications.md) | Every file the web app installs or the mod creates, and how to revert to stock |
 | [daemons.md](mods/daemons.md) | The mod's three daemons at a glance: how they relate, running copies by hand, what changed when the agent was split |
 | [statusd.md](mods/statusd.md) | `statusd`: status and logs over the serial port (protocol, payload), log trimming, process watch |
-| [remoted.md](mods/remoted.md) | `remoted`: the key-protected HTTP/WebSocket API (Live tab: video, terminal; files, commands), the `vrx_http.py` client |
+| [remoted.md](mods/remoted.md) | `remoted`: the key-protected HTTP/WebSocket API (Video and Terminal tabs; files, commands), the `vrx_http.py` client |
 | [rtspd.md](mods/rtspd.md) | `rtspd`: the RTSP server (VLC), compared with Caddx's |
 | [frame-tap.md](mods/frame-tap.md) | How the mod gets the video: `vo_tap.so` takes over the video app's display call, the stock and modded paths, the encoder thread, the ring buffer, cost and risks |
 | [webcam.md](mods/webcam.md) | The USB webcam: architecture, files, crash safeguard and its test, host compatibility |
@@ -73,8 +73,8 @@ Shared: [tooling.md](tooling.md): the Python environment, the PC's network setup
 
 To modify a VRX, use the [web app](../webapp/README.md). It needs only Chrome or Edge: the USB serial port it uses gets its driver from Windows automatically.
 
-1. **Watch the video** on a phone (webcam), in VLC (RTSP) or in the app's Live tab, and set up the PC's USB network once (only for RTSP and the Live tab): [guide/connection.md](guide/connection.md). The app shows the same guide under **How it works**.
-2. **Shell:** the web app's **Live** tab → **Open terminal**, or `python tools/device/vrx_http.py term`.
+1. **Watch the video** on a phone (webcam), in VLC (RTSP) or in the app's Video tab, and set up the PC's USB network once (only for RTSP and the Video tab): [guide/connection.md](guide/connection.md). The app shows the same guide under **How it works**.
+2. **Shell:** the web app's **Terminal** tab → **Open terminal**, or `python tools/device/vrx_http.py term`.
 3. **What runs:** the parts you choose in Patch. To leave something out, for example the webcam (then serial and the USB network no longer depend on it) or all video for a flight, deselect it and patch again.
 4. **Fan (optional):** the web app's Fan tab, after patching: *Temperature curve* runs the fan from the chip temperature, quieter when it's cool; *Off* keeps the stock 100 %. Power-cycle to apply ([mods/fan.md](mods/fan.md)).
 

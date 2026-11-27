@@ -8,7 +8,7 @@ Each file here has the name it gets on the VRX, in `/usrdata/fpv/mods/`. Patch u
 |---|---|---|
 | [`statusd/`](statusd/README.md) | `statusd` | Status daemon: status and logs over the serial port, log trimming, process watch |
 | [`rtspd/`](rtspd/README.md) | `rtspd` | RTSP server on port 554 (VLC) |
-| [`remoted/`](remoted/README.md) | `remoted` | Remote access: HTTP/WebSocket API on port 8080 (Live tab: video, terminal; files, commands) |
+| [`remoted/`](remoted/README.md) | `remoted` | Remote access: HTTP/WebSocket API on port 8080 (Video and Terminal tabs; files, commands) |
 | [`vo_tap/`](vo_tap/README.md) | `vo_tap.so` | Frame tap preloaded into `ar_ldy_gnd`: takes over its display call `AR_MPI_VO_SendFrame`, passes each frame on, and encodes H.264 on encoder channel 12 into the ring `/tmp/mods/vo_tap_h264`, the source of all the mod's video |
 | [`uvc/`](../docs/mods/webcam.md#on-the-vrx-web-app-install) | `uvc_stream` | USB webcam streamer (reads the ring) |
 | | `uvc_gadget.sh` | Adds the webcam to the USB gadget |

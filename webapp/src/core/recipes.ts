@@ -94,10 +94,10 @@ export function patchBootActions(): BootActions {
     everyBoot: [
       `Writes logs to ${RAM_LOGS} (RAM), plus one line per boot to mods/events.log (internal flash, kept under 16 KB).`,
       "Hands crash dumps to the mod's crash collector (crashd): a crash of one of the mod's programs, or of the video app with the frame tap loaded, gives a short crash report in mods/crash/ instead of a core dump in flash; every other program's crash still gives its stock core file.",
-      "Starts the daemons: statusd (status over the serial port), rtspd (RTSP for VLC) and remoted (Live tab: video and terminal), and the DHCP server on the USB network.",
+      "Starts the daemons: statusd (status over the serial port), rtspd (RTSP for VLC) and remoted (the Video and Terminal tabs), and the DHCP server on the USB network.",
       "Starts the fan controller if it's switched on (mods/fan_curve.txt, set in the Fan tab): the fan speed follows the chip temperature along a curve instead of the stock 100 %. Off, or no setting: the stock fan.",
       "Runs what's installed: there's no setting for it, the parts you chose in Patch decide.",
-      "Loads the frame tap (vo_tap.so: passes each displayed frame on and encodes a copy) into the Caddx video app (ar_ldy_gnd) if video capture is installed, with the crash collector, and something shows its video (the webcam, RTSP or the Live tab). If the video app crashes while it is loaded, the crash collector writes mods/vo_tap_fault.txt, and the next boots run the video app without it, exactly as stock, until you re-enable it.",
+      "Loads the frame tap (vo_tap.so: passes each displayed frame on and encodes a copy) into the Caddx video app (ar_ldy_gnd) if video capture is installed, with the crash collector, and something shows its video (the webcam, RTSP or the Video tab). If the video app crashes while it is loaded, the crash collector writes mods/vo_tap_fault.txt, and the next boots run the video app without it, exactly as stock, until you re-enable it.",
       "Starts the webcam streamer if the webcam is installed and the frame tap runs. If the streamer ever exits, it writes mods/uvc_fault.txt, and the next boots skip the webcam until you re-enable it.",
       "Deletes the USB mode setting of earlier versions (mods/usb_mode.txt), which nothing reads any more.",
     ],
@@ -343,7 +343,7 @@ export const RUNTIME_FILES: FileChange[] = [
   { label: "Crash reports of the crash collector: the latest per program, only after a crash (about 4 KB each)", path: `${MOD_DIR}/crash/*.txt`, kind: "runtime" },
   { label: "Crash dump settings of the kernel, set at every boot to hand dumps to crashd (RAM: stock again at power-on without the mod)", path: "/proc/sys/kernel/core_pattern, core_pipe_limit", kind: "runtime" },
   { label: "Logs of the boot hook, the daemons, webcam, frame tap, DHCP, crash collector and fan controller, in RAM (gone at power-off; each kept under 96 KB)", path: `${RAM_LOGS}/*.log`, kind: "runtime" },
-  { label: "Access token of remoted (Live tab), new at every boot (RAM)", path: `${RAM_LOGS}/token`, kind: "runtime" },
+  { label: "Access token of remoted (Video and Terminal tabs), new at every boot (RAM)", path: `${RAM_LOGS}/token`, kind: "runtime" },
   { label: "Fan controller's current temperature and fan speed (RAM)", path: `${RAM_LOGS}/fan`, kind: "runtime" },
 ];
 

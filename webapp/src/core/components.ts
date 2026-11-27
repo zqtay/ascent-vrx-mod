@@ -35,7 +35,7 @@ export const COMPONENTS: Component[] = [
   {
     id: "video",
     title: "Video capture (frame tap)",
-    detail: "Encodes the goggle picture for the webcam, RTSP and the Live tab. Loaded into the Caddx video app, with a crash safeguard.",
+    detail: "Encodes the goggle picture for the webcam, RTSP and the Video tab. Loaded into the Caddx video app, with a crash safeguard.",
     files: ["vo_tap.so"],
     requires: ["crashd"],
   },
@@ -55,8 +55,8 @@ export const COMPONENTS: Component[] = [
   },
   {
     id: "remoted",
-    title: "Live tab and remote terminal (remoted)",
-    detail: "Video and a root terminal in this app's Live tab, files and commands for vrx_http.py, over the USB network. Behind a key.",
+    title: "Video and terminal in this app (remoted)",
+    detail: "The Video and Terminal tabs of this app, and files and commands for vrx_http.py, over the USB network. Behind a key.",
     files: ["remoted"],
     requires: [],
   },
@@ -170,7 +170,7 @@ export function componentState(id: ComponentId, files: Map<string, InstalledFile
 
 /** What runs this boot, as the boot hook decided it (mods/hook/hook_pre.sh, section "video"), with the reason when not. */
 export interface RunningNow {
-  /** the frame tap is loaded: the source of the webcam, RTSP and the Live tab's video */
+  /** the frame tap is loaded: the source of the webcam, RTSP and the Video tab */
   video: boolean;
   webcam: boolean;
   /** why video is off, when it is */
@@ -198,7 +198,7 @@ export function runningNow(s: Record<string, string>): RunningNow {
           ? "video capture needs the crash collector, which isn't installed"
           : s.video === undefined
             ? "the USB mode of this older mod version is Off"
-            : "nothing installed shows the video (webcam, RTSP or Live tab)";
+            : "nothing installed shows the video (webcam, RTSP or Video tab)";
   const webcamWhy = webcam
     ? undefined
     : !has("uvc_start.sh")

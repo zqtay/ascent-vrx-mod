@@ -8,19 +8,14 @@ interface Props {
   loading: boolean;
   busy: boolean;
   onPick: (f: File) => void;
-  /** The current tab doesn't use the image (Fan, Status, Live). */
-  notNeeded?: boolean;
 }
 
-export function FirmwareCard({ firmware, error, loading, busy, onPick, notNeeded }: Props) {
+export function FirmwareCard({ firmware, error, loading, busy, onPick }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const [drag, setDrag] = useState(false);
 
   return (
-    <section
-      className={`card ${notNeeded ? "dimmed" : ""}`}
-      title={notNeeded ? "Firmware image not needed" : ""}
-    >
+    <section className="card">
       <div className="card-head">
         <span className={`step ${firmware ? "ok" : ""}`}>2</span>
         <h2>Firmware image</h2>

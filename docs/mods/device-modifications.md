@@ -18,8 +18,8 @@ All changes are in **internal flash**, in the `/usrdata` partition (UBIFS on `ub
 |---|---|---|---|
 | `mods_new_statusd` | `statusd` | Status daemon: status and logs over the serial port, log trimming, process watch ([statusd.md](statusd.md)) | [`mods/statusd/statusd`](../../mods/statusd/README.md) |
 | `mods_new_rtspd` | `rtspd` | RTSP server on port 554 ([rtspd.md](rtspd.md)) | [`mods/rtspd/rtspd`](../../mods/rtspd/README.md) |
-| `mods_new_remoted` | `remoted` | Remote access on port 8080: Live tab (video, terminal), files, commands ([remoted.md](remoted.md)) | [`mods/remoted/remoted`](../../mods/remoted/README.md) |
-| `mods_new_vo_tap.so` | `vo_tap.so` | Frame tap, preloaded into `ar_ldy_gnd` in the `both`/`rtsp` modes: takes over its display call `AR_MPI_VO_SendFrame` (passing every frame on to Caddx's function first) and encodes H.264 on encoder channel 12 for the webcam, RTSP and the Live tab; idle until someone watches ([frame-tap.md](frame-tap.md)) | [`mods/vo_tap/vo_tap.so`](../../mods/vo_tap/README.md) |
+| `mods_new_remoted` | `remoted` | Remote access on port 8080: Video and Terminal tabs, files, commands ([remoted.md](remoted.md)) | [`mods/remoted/remoted`](../../mods/remoted/README.md) |
+| `mods_new_vo_tap.so` | `vo_tap.so` | Frame tap, preloaded into `ar_ldy_gnd` in the `both`/`rtsp` modes: takes over its display call `AR_MPI_VO_SendFrame` (passing every frame on to Caddx's function first) and encodes H.264 on encoder channel 12 for the webcam, RTSP and the Video tab; idle until someone watches ([frame-tap.md](frame-tap.md)) | [`mods/vo_tap/vo_tap.so`](../../mods/vo_tap/README.md) |
 | `mods_new_dhcpd` | `dhcpd` | DHCP server on `usb0` | [`mods/dhcpd/dhcpd`](../../mods/dhcpd/dhcpd.c) |
 | `mods_new_fan_ctl.sh` | `fan_ctl.sh` | Fan controller (optional): the fan speed follows the chip temperature along the curve in `fan_curve.txt`. Always installed; the hook starts it only when `fan_curve.txt` is there ([fan.md](fan.md)) | [`mods/fan/fan_ctl.sh`](../../mods/fan/fan_ctl.sh) |
 | `mods_new_crashd` | `crashd` | Crash collector: the kernel hands it every crash dump; crash reports for the mod's programs and the frame tap, the stock `core` file for everything else ([crash-reports.md](crash-reports.md)) | [`mods/crashd/crashd`](../../mods/crashd/crashd.c) |
@@ -101,7 +101,7 @@ No other Caddx file is written, by Patch or by Restore.
 | Status | `/tmp/mods/req/status` (RAM) only | Nothing: `statusd` answers right away |
 | Re-enable webcam | `/usrdata/fpv/mods_set_uvc_fault.txt` (`cleared`) | The hook moves it over the flag, deletes it and starts the webcam again |
 | Re-enable video output | `/usrdata/fpv/mods_set_vo_tap_fault.txt` (`cleared`) | The hook moves it over the frame-tap flag, deletes it and loads the frame tap again |
-| Live tab | Nothing (talks to `remoted` over the network; the terminal can of course change anything as root) | – |
+| Video, Terminal | Nothing (talks to `remoted` over the network; the terminal can of course change anything as root) | – |
 
 **Complete reset:** flash the stock Caddx firmware with the official tool or method. The image contains the full `usr_data` partition, which overwrites every modification.
 

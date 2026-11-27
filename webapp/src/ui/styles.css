@@ -192,9 +192,6 @@ code {
 .card-head h2 {
   white-space: nowrap;
 }
-.card.dimmed > :not(.card-head) {
-  opacity: 0.55;
-}
 .badge {
   margin-left: auto;
   font-size: 12px;
@@ -409,9 +406,38 @@ summary:focus-visible {
 .masthead {
   position: relative;
 }
-.guide-btn {
-  float: right;
-  margin: 4px 0 8px 16px;
+/* the header: title on the left, the app's pages (Use, Install, How it works) on the right */
+.masthead-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 24px;
+}
+.masthead-top h1 {
+  margin: 0;
+}
+.site-nav {
+  display: flex;
+  gap: 4px;
+}
+.nav-item {
+  background: transparent;
+  border: none;
+  border-radius: 999px;
+  padding: 8px 16px;
+  color: var(--muted);
+  font-weight: 600;
+}
+.nav-item:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--surface-2);
+}
+/* the current page: a solid dark pill, clearly not one of the orange selections on the page */
+.nav-item.active,
+.nav-item.active:hover {
+  color: var(--bg);
+  background: var(--text);
 }
 .guide-page {
   display: flex;
@@ -863,25 +889,6 @@ button.link:hover:not(:disabled) {
 }
 
 /* Live tab: video and terminal */
-.live-card {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-}
-.live-card h3 {
-  margin: 0;
-  font-size: 1rem;
-}
-.live-card .row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-}
 canvas.video {
   width: 100%;
   height: auto;
@@ -909,4 +916,12 @@ canvas.video {
   border-radius: 50%;
   background: var(--good);
   vertical-align: 1px;
+}
+
+/* the Use view has only the Connect card */
+.setup.single {
+  grid-template-columns: 1fr;
+}
+.masthead .lede {
+  margin-top: 8px;
 }

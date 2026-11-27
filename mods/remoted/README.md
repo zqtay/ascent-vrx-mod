@@ -1,6 +1,6 @@
 # remoted
 
-The mod's remote access over the USB network link: an HTTP/WebSocket API on port 8080 (`http://192.168.3.102:8080`) for the web app's Live tab (video and a root terminal) and for [`tools/device/vrx_http.py`](../../tools/device/vrx_http.py) (status, logs, files, commands). The boot hook starts it once per boot as root; on the VRX it is `/usrdata/fpv/mods/remoted`.
+The mod's remote access over the USB network link: an HTTP/WebSocket API on port 8080 (`http://192.168.3.102:8080`) for the web app's Video and Terminal tabs and for [`tools/device/vrx_http.py`](../../tools/device/vrx_http.py) (status, logs, files, commands). The boot hook starts it once per boot as root; on the VRX it is `/usrdata/fpv/mods/remoted`.
 
 Every request needs an access key that `remoted` makes at every start and writes to `/tmp/mods/token`; the app gets it from `statusd`'s serial status, so only someone with the USB cable and the serial port gets in. API and access rules: [HTTP API](../../docs/mods/remoted.md#http-api), [Access](../../docs/mods/remoted.md#access).
 
