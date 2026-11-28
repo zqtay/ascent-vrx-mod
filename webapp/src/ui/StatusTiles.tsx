@@ -264,7 +264,19 @@ export function StatusTiles({ s }: { s: Record<string, string> }) {
             ) : (
               <Stat label="Load" value={s.loadavg?.split(" ")[0] ?? "?"} />
             )}
-            {s.mem_available_kb && <Stat label="Memory" value={Math.round(Number(s.mem_available_kb) / 1024)} unit="MB free" />}
+            {s.mem_available_kb && (
+              <Stat
+                label="Memory"
+                value={Math.round(Number(s.mem_available_kb) / 1024)}
+                unit="MB free"
+                // the total from mod version 7 builds after 2026-11-28; older ones send only the free memory
+                {...(Number(s.mem_total_kb) > 0 && {
+                  note: `of ${Math.round(Number(s.mem_total_kb) / 1024)} MB`,
+                  title: "Total: the memory Linux manages, without what the firmware reserves for video at boot",
+                  bar: { pct: 100 - (100 * Number(s.mem_available_kb)) / Number(s.mem_total_kb) },
+                })}
+              />
+            )}
           </div>
           <Lines rows={[["Up", uptimeText(s.uptime)]]} />
         </Tile>

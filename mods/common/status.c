@@ -264,15 +264,17 @@ static void cpu_lines(buf_t *b)
     buf_printf(b, "cpu_busy=%u\ncpu_window=%d\ncpu_cores=%ld\n", pct, cpu_count - 1, cores > 0 ? cores : 1);
 }
 
-/* Appends free memory (MemAvailable), CPU use and the load averages. */
+/* Appends total and free memory (MemTotal, MemAvailable), CPU use and the load averages. */
 static void meminfo(buf_t *b)
 {
     FILE *f = fopen("/proc/meminfo", "r");
     if (!f) return;
     char line[128];
     long v;
-    while (fgets(line, sizeof(line), f))
-        if (sscanf(line, "MemAvailable: %ld", &v) == 1) buf_printf(b, "mem_available_kb=%ld\n", v);
+    while (fgets(line, sizeof(line), f)) {
+        if (sscanf(line, "MemTotal: %ld", &v) == 1) buf_printf(b, "mem_total_kb=%ld\n", v);
+        else if (sscanf(line, "MemAvailable: %ld", &v) == 1) buf_printf(b, "mem_available_kb=%ld\n", v);
+    }
     fclose(f);
     cpu_use(b);
     f = fopen("/proc/loadavg", "r"); /* kept for reference; see the note on CPU use above */
