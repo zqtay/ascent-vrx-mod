@@ -4,7 +4,7 @@ How to connect, and how to watch the video.
 
 ## Connecting this app
 
-*PC · Chrome or Edge · needed for everything in this app*
+*PC or Android phone · Chrome or Edge · needed for everything in this app*
 
 The app talks to the VRX's updater over its USB serial port (Web Serial), the same port the Caddx PC Tool uses. Windows installs the driver for it automatically, and only one program can use the port at a time.
 
@@ -14,6 +14,8 @@ The app talks to the VRX's updater over its USB serial port (Web Serial), the sa
 4. Pick **Sirius - CDC Abstract Control Model (ACM) (COMx)** → *Connect*. The COM number varies by PC.
 
 Not listed? Replug the USB cable and wait for the VRX to boot. “Access denied”: another program or browser tab still has the port open. In Device Manager the same port shows up as *Ports → USB Serial Device (COMx)*.
+
+**On an Android phone** (Chrome): the app reaches the same port over WebUSB, because Chrome on Android lists no USB serial ports before Android 17. Plug the VRX into the phone, tap *Connect…*, pick **Sirius**, and allow Chrome to use it when Android asks. Patch, Restore, Fan, Status and Logs work this way; the Video and Terminal tabs need the USB network, which phones usually lack. This is new and not yet tested on a phone.
 
 ![Browser dialog: wants to connect to a serial port, listing Sirius - CDC Abstract Control Model (ACM) (COM7)](images/comport.png "Step 4: the browser's port picker (here COM7)")
 

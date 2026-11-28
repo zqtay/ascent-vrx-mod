@@ -19,7 +19,7 @@ Video over USB, fan control and live status for the Caddx **Ascent VRX** (the ba
 
 ## Getting started
 
-You need Chrome or Edge on a computer, a USB cable, and your official firmware image `Ascent_G_Gnd_18_21_10.img` from Caddx. The app takes the stock boot script from it, so no Caddx files are in this repository.
+You need Chrome or Edge on a computer (or Chrome on an Android phone, for everything but the Video and Terminal tabs), a USB cable, and your official firmware image `Ascent_G_Gnd_18_21_10.img` from Caddx. The app takes the stock boot script from it, so no Caddx files are in this repository.
 
 1. Open the web app: build it (`cd webapp && npm install && npm run build`), then open `webapp/dist/index.html`. It's a single file that works offline. Or use the hosted page on this repository's GitHub Pages: for the Video and Terminal tabs, allow *Insecure content* for it once ([why](webapp/README.md#hosted-page-github-pages)).
 2. **Connect** to the VRX's serial port, and choose the firmware image.

@@ -1,19 +1,18 @@
 // Web Serial implementation of the Transport interface (Chrome / Edge on desktop).
 
-import type { Transport } from "./otra";
+import { BufferedTransport, usbLabel } from "./transport";
 
 export const webSerialSupported = () => typeof navigator !== "undefined" && "serial" in navigator;
 
-export class WebSerialTransport implements Transport {
-  private chunks: Uint8Array[] = [];
-  private buffered = 0;
-  private waiter: (() => void) | null = null;
+export class WebSerialTransport extends BufferedTransport {
+  readonly via = "Web Serial";
   private reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
   private loop: Promise<void> | null = null;
   private closed = false;
-  onDisconnect: (() => void) | null = null;
 
-  private constructor(readonly port: SerialPort) {}
+  private constructor(readonly port: SerialPort) {
+    super();
+  }
 
   /** Shows the browser's port picker. Must be called from a user gesture. */
   static async request(): Promise<WebSerialTransport> {
@@ -34,7 +33,7 @@ export class WebSerialTransport implements Transport {
 
   get label(): string {
     const i = this.port.getInfo();
-    return i.usbVendorId !== undefined ? `USB ${i.usbVendorId.toString(16).padStart(4, "0")}:${(i.usbProductId ?? 0).toString(16).padStart(4, "0")}` : "serial port";
+    return i.usbVendorId !== undefined ? usbLabel(i.usbVendorId, i.usbProductId ?? 0) : "serial port";
   }
 
   private start() {
@@ -45,11 +44,7 @@ export class WebSerialTransport implements Transport {
           for (;;) {
             const { value, done } = await this.reader.read();
             if (done) break;
-            if (value && value.length) {
-              this.chunks.push(value);
-              this.buffered += value.length;
-              this.waiter?.();
-            }
+            if (value) this.push(value);
           }
         } catch {
           // device unplugged or read error
@@ -71,63 +66,6 @@ export class WebSerialTransport implements Transport {
     } finally {
       w.releaseLock();
     }
-  }
-
-  private take(n: number): Uint8Array {
-    const out = new Uint8Array(n);
-    let o = 0;
-    while (o < n) {
-      const c = this.chunks[0];
-      const k = Math.min(c.length, n - o);
-      out.set(c.subarray(0, k), o);
-      o += k;
-      if (k === c.length) this.chunks.shift();
-      else this.chunks[0] = c.subarray(k);
-    }
-    this.buffered -= n;
-    return out;
-  }
-
-  async read(n: number, timeoutMs: number): Promise<Uint8Array> {
-    const deadline = Date.now() + timeoutMs;
-    while (this.buffered < n) {
-      const left = deadline - Date.now();
-      if (left <= 0) throw new Error("Timed out waiting for the VRX.");
-      await new Promise<void>((resolve) => {
-        const timer = setTimeout(() => {
-          this.waiter = null;
-          resolve();
-        }, left);
-        this.waiter = () => {
-          clearTimeout(timer);
-          this.waiter = null;
-          resolve();
-        };
-      });
-    }
-    return this.take(n);
-  }
-
-  async readAvailable(timeoutMs: number): Promise<Uint8Array> {
-    if (!this.buffered) {
-      await new Promise<void>((resolve) => {
-        const timer = setTimeout(() => {
-          this.waiter = null;
-          resolve();
-        }, timeoutMs);
-        this.waiter = () => {
-          clearTimeout(timer);
-          this.waiter = null;
-          resolve();
-        };
-      });
-    }
-    return this.take(this.buffered);
-  }
-
-  discard(): void {
-    this.chunks = [];
-    this.buffered = 0;
   }
 
   async close(): Promise<void> {

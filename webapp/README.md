@@ -7,17 +7,19 @@ An offline React app for the Caddx **Ascent VRX** (the base model, not the Ascen
 - show the mod's **Status** (updated every second over the USB network, including the radio link) and logs, and re-enable the webcam or the video output if a crash safeguard has turned it off;
 - show the video in its **Video** tab and a root terminal in its **Terminal** tab, over the USB network.
 
-Everything runs in the page. It talks to the VRX over its USB serial port with Web Serial, using the same updater file-upload command the Caddx PC Tool uses (`0x73`, see [../docs/stock/upgrade-serial-protocol.md](../docs/stock/upgrade-serial-protocol.md)).
+Everything runs in the page. It talks to the VRX over its USB serial port with Web Serial (or WebUSB on Android phones), using the same updater file-upload command the Caddx PC Tool uses (`0x73`, see [../docs/stock/upgrade-serial-protocol.md](../docs/stock/upgrade-serial-protocol.md)).
 
 > **Disclaimer.** This is an unofficial project, not affiliated with or endorsed by Caddx or Artosyn. Modifying your VRX may void its warranty and could leave it unable to boot or show video. **Use it entirely at your own risk.** The software, scripts and information here are provided "as is", without warranty of any kind, and the authors are not responsible or liable for any damage to your equipment, loss of data, or any other loss arising from their use.
 
 ## What you need
 
-- Chrome or Edge on a desktop computer.
+- Chrome or Edge on a desktop computer, or Chrome on an Android phone (Patch, Restore, Fan, Status and Logs; see below).
 - Your official `Ascent_G_Gnd_18_21_10.img` (for Patch and Restore).
 - A USB cable to the VRX.
 
 No driver install and no network setup for Patch, Restore, Fan and Status: they use only the VRX's USB serial port, and Windows installs that driver automatically. In the browser's port picker it's **"Sirius - CDC Abstract Control Model (ACM) (COMx)"**; Device Manager calls it "USB Serial Device (COMx)". The USB network (a one-time RNDIS driver step on Windows) is needed only for RTSP and the Video tab (see [After patching](#after-patching)).
+
+**Android phones.** Chrome on Android has Web Serial, but before Android 17 it lists no USB serial ports, so its picker says *No compatible devices found*. On Android the app therefore drives the VRX's serial port (the CDC-ACM interfaces of the USB device `1d75:0101`) directly over WebUSB: the picker lists only the VRX, and Android asks once to allow Chrome to use it. Only the serial interfaces are claimed, not RNDIS or the webcam. Everything that uses the serial port works the same; the Video and Terminal tabs need the USB network, which phones usually don't support. New: tested against a simulated USB device, not yet on a phone. On desktops the app stays with Web Serial (there the OS's serial driver owns the port, so WebUSB couldn't open it).
 
 ## Use it
 
@@ -128,7 +130,7 @@ npm run dev              # dev server (http://localhost:5173, Web Serial works o
 | Path | Purpose |
 |---|---|
 | `src/core/otra.ts` | Updater protocol client (port of `tools/device/otra_client.py`) |
-| `src/core/webserial.ts` | Web Serial transport |
+| `src/core/transport.ts`, `webserial.ts`, `webusb.ts`, `connect.ts` | The serial port: the shared receive buffer, Web Serial (desktop), WebUSB driving the CDC-ACM interfaces (Android phones), and which one this browser uses |
 | `src/core/lzo.ts`, `firmware.ts`, `stock.ts` | Reading and verifying the stock scripts from the `.img` |
 | `src/core/recipes.ts` | Assembles the boot hook and the restore cleanup from `mods/hook/*.sh` into `fpv_gnd_run.sh`; write plans, the fan setting, crash safeguards |
 | `src/core/statusd.ts` | Status/log requests to `statusd` over serial and parsing its replies |
@@ -138,4 +140,4 @@ npm run dev              # dev server (http://localhost:5173, Web Serial works o
 | `src/ui/` | React UI. `Guide.tsx` is the "How it works" page: it shows `guide.gen.ts` and adds the file lists and boot actions from `recipes.ts` |
 | `scripts/gen-guide.mjs`, `scripts/guide-md.mjs` | Build the "How it works" page from the user guide in `../docs/guide/*.md` (its text and screenshots) into `src/ui/guide.gen.ts`, which isn't committed. The guide's Markdown subset is described in `guide-md.mjs` |
 | `scripts/gen-payload.mjs` | Bundles the mod's VRX files into `src/core/payload.gen.ts` (not committed) |
-| `test/core.test.ts` | Protocol (byte-identical to the Python client, fake VRX), image parsing, generated scripts (`sh -n`), boot-hook and restore logic simulated in a temp folder |
+| `test/core.test.ts` | Protocol (byte-identical to the Python client, fake VRX), the WebUSB transport (fake USB device), image parsing, generated scripts (`sh -n`), boot-hook and restore logic simulated in a temp folder |

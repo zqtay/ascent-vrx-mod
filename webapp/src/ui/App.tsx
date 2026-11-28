@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { OtraClient, type DeviceInfo } from "../core/otra";
-import { WebSerialTransport, webSerialSupported } from "../core/webserial";
+import { connectVia, requestTransport, type SerialTransport } from "../core/connect";
 import { loadFirmware, type LoadedFirmware } from "../core/stock";
 import { SUPPORTED_VERSION, type WriteStep } from "../core/recipes";
 import { ConnectCard } from "./ConnectCard";
@@ -48,7 +48,7 @@ const LIVE_MAX_FAILS = 3;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export default function App() {
-  const [transport, setTransport] = useState<WebSerialTransport | null>(null);
+  const [transport, setTransport] = useState<SerialTransport | null>(null);
   const [info, setInfo] = useState<DeviceInfo | null>(null);
   const [firmware, setFirmware] = useState<LoadedFirmware | null>(null);
   const [fwError, setFwError] = useState<string | null>(null);
@@ -90,7 +90,7 @@ export default function App() {
   const [log, setLog] = useState<LogLine[]>([]);
   const [statusd, setStatusd] = useState<StatusdState>(NO_STATUSD);
   const clientRef = useRef<OtraClient | null>(null);
-  const transportRef = useRef<WebSerialTransport | null>(null);
+  const transportRef = useRef<SerialTransport | null>(null);
 
   const addLog = useCallback((text: string, level: LogLine["level"] = "info") => {
     setLog((l) => [...l, { t: new Date(), text, level }]);
@@ -138,7 +138,7 @@ export default function App() {
 
   const connect = async () => {
     try {
-      const t = await WebSerialTransport.request();
+      const t = await requestTransport();
       t.onDisconnect = () => {
         addLog("Serial port disconnected (VRX unplugged or rebooted).", "warn");
         clientRef.current = null;
@@ -160,7 +160,7 @@ export default function App() {
       setTransport(t);
       setInfo(i);
       setStatusd(NO_STATUSD);
-      addLog(`Connected: ${i.words.join(" | ")}`);
+      addLog(`Connected${t.via === "WebUSB" ? " over WebUSB" : ""}: ${i.words.join(" | ")}`);
       if (i.version !== SUPPORTED_VERSION) {
         addLog(`This VRX runs firmware ${i.version ?? "?"}; only ${SUPPORTED_VERSION} is supported. Writing is disabled.`, "error");
         setMode("install");
@@ -357,9 +357,9 @@ export default function App() {
         </p>
       </header>
 
-      {!webSerialSupported() && (
+      {!connectVia() && (
         <Notice kind="error">
-          This browser can't access serial ports. Open this page in <b>Chrome</b> or <b>Edge</b> on a computer.
+          This browser can't access the VRX's USB serial port. Open this page in <b>Chrome</b> or <b>Edge</b> on a computer, or in <b>Chrome</b> on Android.
         </Notice>
       )}
 

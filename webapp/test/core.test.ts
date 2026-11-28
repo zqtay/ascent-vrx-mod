@@ -22,6 +22,8 @@ import { radioView } from "../src/core/radio";
 import { brokenLinks, inline, parseGuide, slug } from "../scripts/guide-md.mjs";
 import { GUIDE_ANCHORS } from "../src/ui/guideTypes";
 import { codecFromKeyframe, parseVideoMessage } from "../src/core/video";
+import { findAcm, lineCoding, WebUsbTransport, type UsbConfigLike } from "../src/core/webusb";
+import { connectVia } from "../src/core/connect";
 
 /** A status reply as statusd writes it (optionally with tty ONLCR turning \n into \r\n). */
 function statusdWire(nonce: string, payload: Uint8Array, onlcr = false): string {
@@ -214,6 +216,145 @@ await test("putFile gives up on a VRX that keeps rejecting", async () => {
     msg = (e as Error).message;
   }
   assert(/failed after 3 tries/.test(msg), `unexpected: ${msg || "no error"}`);
+});
+
+console.log("WebUSB (phones)");
+/** The VRX's USB configuration with the webcam: RNDIS 0-1, ACM 2-3, UVC 4-5 (docs/stock/usb-gadget.md). */
+const ep = (endpointNumber: number, direction: "in" | "out", type = "bulk") => ({ endpointNumber, direction, type, packetSize: 512 });
+const alt = (c: number, s: number, p: number, endpoints: ReturnType<typeof ep>[] = [], alternateSetting = 0) => ({
+  alternateSetting, interfaceClass: c, interfaceSubclass: s, interfaceProtocol: p, endpoints,
+});
+const VRX_USB_CONFIG: UsbConfigLike = {
+  interfaces: [
+    { interfaceNumber: 0, alternates: [alt(0x02, 0x02, 0xff, [ep(1, "in", "interrupt")])] }, // RNDIS control
+    { interfaceNumber: 1, alternates: [alt(0x0a, 0, 0, [ep(2, "in"), ep(1, "out")])] }, // RNDIS data
+    { interfaceNumber: 2, alternates: [alt(0x02, 0x02, 0x01, [ep(3, "in", "interrupt")])] }, // ACM control
+    { interfaceNumber: 3, alternates: [alt(0x0a, 0, 0, [ep(4, "in"), ep(2, "out")])] }, // ACM data
+    { interfaceNumber: 4, alternates: [alt(0x0e, 0x01, 0)] }, // UVC control
+    { interfaceNumber: 5, alternates: [alt(0x0e, 0x02, 0), alt(0x0e, 0x02, 0, [ep(5, "in")], 1)] }, // UVC streaming
+  ],
+};
+/** A USBDevice in front of the fake updater: bulk OUT goes to its input, bulk IN returns its output. */
+class FakeUsbDevice {
+  vendorId = 0x1d75;
+  productId = 0x0101;
+  configuration: UsbConfigLike | null = VRX_USB_CONFIG;
+  claimed: number[] = [];
+  control: { request: number; value: number; index: number; data: string }[] = [];
+  outEndpoints: number[] = [];
+  opened = false;
+  unplugged = false;
+  constructor(readonly vrx: FakeVrx) {}
+  async open() { this.opened = true; }
+  async close() { this.opened = false; }
+  async selectConfiguration() {}
+  async selectAlternateInterface() {}
+  async claimInterface(n: number) { this.claimed.push(n); }
+  async clearHalt() {}
+  async controlTransferOut(s: { request: number; value: number; index: number }, d?: Uint8Array) {
+    this.control.push({ request: s.request, value: s.value, index: s.index, data: d ? hex(d) : "" });
+    return { status: "ok", bytesWritten: d?.length ?? 0 };
+  }
+  async transferOut(n: number, d: Uint8Array) {
+    this.outEndpoints.push(n);
+    await this.vrx.write(d);
+    return { status: "ok", bytesWritten: d.length };
+  }
+  async transferIn(n: number, len: number) {
+    assert(n === 4, `read from endpoint ${n}`);
+    for (;;) {
+      if (!this.opened) throw new DOMException("The transfer was cancelled.", "AbortError");
+      if (this.unplugged) throw new DOMException("The device was disconnected.", "NotFoundError");
+      if (this.vrx.rx.length) {
+        const b = new Uint8Array(this.vrx.rx.splice(0, Math.min(len, 100))); // in pieces, like USB packets
+        return { status: "ok", data: new DataView(b.buffer) };
+      }
+      await new Promise((r) => setTimeout(r, 2));
+    }
+  }
+}
+/** navigator.usb (and the user agent) for these tests; Node's navigator has neither. */
+const usbListeners = new Set<unknown>();
+const setNavigator = (props: { usb?: boolean; serial?: boolean; ua?: string }) => {
+  const nav = globalThis.navigator as unknown as Record<string, unknown>;
+  for (const k of ["usb", "serial", "userAgent"]) delete nav[k];
+  if (props.usb) Object.defineProperty(nav, "usb", { configurable: true, value: { addEventListener: (_: string, f: unknown) => usbListeners.add(f), removeEventListener: (_: string, f: unknown) => usbListeners.delete(f) } });
+  if (props.serial) Object.defineProperty(nav, "serial", { configurable: true, value: {} });
+  if (props.ua) Object.defineProperty(nav, "userAgent", { configurable: true, value: props.ua });
+};
+await test("finds the ACM serial port among RNDIS and the webcam, refuses a device without one", () => {
+  const a = findAcm(VRX_USB_CONFIG);
+  assert(JSON.stringify(a) === JSON.stringify({ control: 2, data: 3, alternate: 0, inEndpoint: 4, outEndpoint: 2 }), JSON.stringify(a));
+  // stock gadget, no webcam
+  assert(findAcm({ interfaces: VRX_USB_CONFIG.interfaces.slice(0, 4) }).data === 3, "stock layout");
+  let threw = false;
+  try {
+    findAcm({ interfaces: VRX_USB_CONFIG.interfaces.slice(0, 2) }); // RNDIS only
+  } catch {
+    threw = true;
+  }
+  assert(threw, "took RNDIS for the serial port");
+  assert(hex(lineCoding()) === "00c201000000" + "08", hex(lineCoding()));
+});
+await test("WebUSB only where Web Serial can't list USB ports (Android), else Web Serial", () => {
+  const DESKTOP = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36";
+  const PHONE = "Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Mobile Safari/537.36";
+  const cases: [Parameters<typeof setNavigator>[0], string | null][] = [
+    [{ usb: true, serial: true, ua: DESKTOP }, "Web Serial"],
+    [{ usb: true, serial: true, ua: PHONE }, "WebUSB"], // Chrome on Android has both
+    [{ usb: true, ua: PHONE }, "WebUSB"],
+    [{ serial: true, ua: DESKTOP }, "Web Serial"],
+    [{ ua: PHONE }, null], // e.g. Firefox
+  ];
+  try {
+    for (const [nav, want] of cases) {
+      setNavigator(nav);
+      assert(connectVia() === want, `${JSON.stringify(nav)}: ${connectVia()}`);
+    }
+  } finally {
+    setNavigator({});
+  }
+});
+await test("WebUSB transport: info and a multi-chunk upload through the fake VRX, unplug and close", async () => {
+  setNavigator({ usb: true });
+  try {
+    const vrx = new FakeVrx();
+    const dev = new FakeUsbDevice(vrx);
+    const t = await WebUsbTransport.open(dev as unknown as USBDevice);
+    assert(dev.claimed.join() === "3,2", `claimed ${dev.claimed}`); // the data interface, then control for the line settings; never RNDIS or UVC
+    assert(dev.control.map((c) => `${c.request}:${c.value}:${c.index}:${c.data}`).join() === "32:0:2:00c20100000008,34:3:2:", JSON.stringify(dev.control));
+    assert(t.label === "USB 1d75:0101" && t.via === "WebUSB", t.label);
+    const c = new OtraClient(t);
+    const info = await c.info();
+    assert(info.version === "18.21.10", JSON.stringify(info));
+    const data = new Uint8Array(1500).map((_, i) => (i * 11) & 0xff);
+    await c.putFile("/usrdata/fpv/test.bin", data);
+    assert(hex(vrx.files.get("/usrdata/fpv/test.bin")!) === hex(data), "data mismatch");
+    assert(dev.outEndpoints.every((n) => n === 2), "wrote to the wrong endpoint");
+    // closing by the app: no "disconnected" report, the listener is gone
+    const lost = { n: 0 };
+    t.onDisconnect = () => lost.n++;
+    await t.close();
+    assert(lost.n === 0 && !dev.opened && usbListeners.size === 0, `after close: lost=${lost.n} open=${dev.opened} listeners=${usbListeners.size}`);
+    // unplugged: reported once
+    const dev2 = new FakeUsbDevice(new FakeVrx());
+    const t2 = await WebUsbTransport.open(dev2 as unknown as USBDevice);
+    const unplugs = { n: 0 };
+    t2.onDisconnect = () => unplugs.n++;
+    dev2.unplugged = true;
+    await new Promise((r) => setTimeout(r, 30));
+    assert(unplugs.n === 1, `unplug reported ${unplugs.n} times`);
+    let threw = false;
+    try {
+      await t2.write(new Uint8Array(1));
+    } catch {
+      threw = true;
+    }
+    assert(threw, "wrote to an unplugged VRX");
+    await t2.close();
+  } finally {
+    setNavigator({});
+  }
 });
 
 console.log("statusd");

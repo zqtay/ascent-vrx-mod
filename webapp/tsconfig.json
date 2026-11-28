@@ -13,7 +13,7 @@
     "isolatedModules": true,
     "allowImportingTsExtensions": true,
     "noEmit": true,
-    "types": ["w3c-web-serial", "node"]
+    "types": ["w3c-web-serial", "w3c-web-usb", "node"]
   },
   "include": ["src", "test", "vite.config.ts"]
 }

@@ -1,10 +1,10 @@
 import type { DeviceInfo } from "../core/otra";
-import type { WebSerialTransport } from "../core/webserial";
+import { connectVia, type SerialTransport } from "../core/connect";
 import { SUPPORTED_VERSION } from "../core/recipes";
 import { BUTTON_ICONS, CircleCheck, Ico, Lead } from "./icons";
 
 interface Props {
-  transport: WebSerialTransport | null;
+  transport: SerialTransport | null;
   info: DeviceInfo | null;
   versionOk: boolean;
   busy: boolean;
@@ -23,9 +23,15 @@ export function ConnectCard({ transport, info, versionOk, busy, onConnect, onDis
       </div>
       {!transport ? (
         <>
-          <p className="muted">
-            Plug in the VRX, wait for it to boot, then pick <b>Sirius - CDC Abstract Control Model (ACM) (COMx)</b>. Close the Caddx PC Tool first.
-          </p>
+          {connectVia() === "WebUSB" ? (
+            <p className="muted">
+              Plug the VRX into this phone, wait for it to boot, then pick <b>Sirius</b> and allow Chrome to use it when Android asks.
+            </p>
+          ) : (
+            <p className="muted">
+              Plug in the VRX, wait for it to boot, then pick <b>Sirius - CDC Abstract Control Model (ACM) (COMx)</b>. Close the Caddx PC Tool first.
+            </p>
+          )}
           <div className="row">
             <button className="primary" onClick={onConnect} disabled={busy}>
               <Lead icon={BUTTON_ICONS.connect} />
@@ -47,7 +53,10 @@ export function ConnectCard({ transport, info, versionOk, busy, onConnect, onDis
             <dt>Device</dt>
             <dd>{info?.model ?? "unknown"}</dd>
             <dt>Port</dt>
-            <dd>{transport.label}</dd>
+            <dd>
+              {transport.label}
+              {transport.via === "WebUSB" && <span className="muted"> · WebUSB</span>}
+            </dd>
           </dl>
           <button onClick={onDisconnect} disabled={busy}>
             <Lead icon={BUTTON_ICONS.disconnect} />
