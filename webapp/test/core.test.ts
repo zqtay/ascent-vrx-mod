@@ -244,12 +244,21 @@ class FakeUsbDevice {
   outEndpoints: number[] = [];
   opened = false;
   unplugged = false;
+  /** a phone's cdc_acm bound to the ACM interfaces; detachable: Chrome may take the control interface over */
+  kernelDriver: false | "detachable" | "fixed" = false;
   constructor(readonly vrx: FakeVrx) {}
   async open() { this.opened = true; }
   async close() { this.opened = false; }
   async selectConfiguration() {}
   async selectAlternateInterface() {}
-  async claimInterface(n: number) { this.claimed.push(n); }
+  async claimInterface(n: number) {
+    if (this.kernelDriver && (n === 2 || n === 3)) {
+      // Chrome's detach allowlist: a CDC/ACM control interface only; the driver lets go of both
+      if (n === 2 && this.kernelDriver === "detachable") this.kernelDriver = false;
+      else throw new DOMException("Unable to claim interface.", "NetworkError");
+    }
+    this.claimed.push(n);
+  }
   async clearHalt() {}
   async controlTransferOut(s: { request: number; value: number; index: number }, d?: Uint8Array) {
     this.control.push({ request: s.request, value: s.value, index: s.index, data: d ? hex(d) : "" });
@@ -321,7 +330,7 @@ await test("WebUSB transport: info and a multi-chunk upload through the fake VRX
     const vrx = new FakeVrx();
     const dev = new FakeUsbDevice(vrx);
     const t = await WebUsbTransport.open(dev as unknown as USBDevice);
-    assert(dev.claimed.join() === "3,2", `claimed ${dev.claimed}`); // the data interface, then control for the line settings; never RNDIS or UVC
+    assert(dev.claimed.join() === "2,3", `claimed ${dev.claimed}`); // control first (frees a phone driver's hold), then data; never RNDIS or UVC
     assert(dev.control.map((c) => `${c.request}:${c.value}:${c.index}:${c.data}`).join() === "32:0:2:00c20100000008,34:3:2:", JSON.stringify(dev.control));
     assert(t.label === "USB 1d75:0101" && t.via === "WebUSB", t.label);
     const c = new OtraClient(t);
@@ -352,6 +361,32 @@ await test("WebUSB transport: info and a multi-chunk upload through the fake VRX
     }
     assert(threw, "wrote to an unplugged VRX");
     await t2.close();
+  } finally {
+    setNavigator({});
+  }
+});
+
+await test("WebUSB transport: a phone's serial driver on the port, taken over or not", async () => {
+  setNavigator({ usb: true });
+  try {
+    // Chrome detaches the phone's driver from the control interface: connects
+    const dev = new FakeUsbDevice(new FakeVrx());
+    dev.kernelDriver = "detachable";
+    const t = await WebUsbTransport.open(dev as unknown as USBDevice);
+    assert(dev.claimed.join() === "2,3", `claimed ${dev.claimed}`);
+    assert((await new OtraClient(t).info()).version === "18.21.10", "info after the takeover");
+    await t.close();
+    // it can't: a clear error naming both interfaces, and the device is closed again
+    const dev2 = new FakeUsbDevice(new FakeVrx());
+    dev2.kernelDriver = "fixed";
+    let msg = "";
+    try {
+      await WebUsbTransport.open(dev2 as unknown as USBDevice);
+    } catch (e) {
+      msg = (e as Error).message;
+    }
+    assert(/interface 3: Unable to claim interface\.; control interface: Unable to claim interface\./.test(msg) && /serial driver/.test(msg), msg || "no error");
+    assert(!dev2.opened && usbListeners.size === 0, "left open after the failure");
   } finally {
     setNavigator({});
   }

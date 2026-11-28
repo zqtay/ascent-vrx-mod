@@ -112,11 +112,26 @@ export class WebUsbTransport extends BufferedTransport {
     let acm: AcmInterfaces;
     try {
       acm = findAcm(device.configuration!);
+      // The control interface first: a phone's own serial driver (Linux cdc_acm) binds to it and holds the
+      // data interface with it. Chrome may detach that driver for a CDC/ACM control interface (its
+      // detach allowlist), never for a data interface; freeing the control interface frees both.
+      // Optional otherwise: the VRX ignores the line settings sent on it.
+      let controlError: unknown = null;
+      if (acm.control !== null) {
+        try {
+          await device.claimInterface(acm.control);
+        } catch (e) {
+          controlError = e;
+          acm = { ...acm, control: null };
+        }
+      }
       try {
         await device.claimInterface(acm.data);
       } catch (e) {
         throw new Error(
-          `Could not take the VRX's serial port: ${(e as Error).message}. Close other apps using the VRX (a USB camera app, a serial terminal, another tab with this page) or replug the USB cable.`,
+          `Could not take the VRX's serial port (interface ${acm.data}: ${(e as Error).message}` +
+            (controlError ? `; control interface: ${(controlError as Error).message}` : "") +
+            "). Most likely this phone's own USB serial driver holds it, and this Chrome can't take it over. Replug the USB cable and try again; if it keeps failing, use a computer.",
         );
       }
       if (acm.alternate) await device.selectAlternateInterface(acm.data, acm.alternate);
@@ -131,13 +146,12 @@ export class WebUsbTransport extends BufferedTransport {
     return t;
   }
 
-  /** The ACM line settings and DTR/RTS, as a serial driver sends them on open. Optional: the VRX's
-   * serial gadget ignores them, so a failure here doesn't stop the connection. */
+  /** The ACM line settings and DTR/RTS, as a serial driver sends them on open, on the control interface
+   * (claimed in open()). Optional: the VRX's serial gadget ignores them, so a failure here doesn't stop the connection. */
   private async setLine() {
     const c = this.acm.control;
     if (c === null) return;
     try {
-      await this.device.claimInterface(c);
       const setup = (request: number, value: number): USBControlTransferParameters => ({ requestType: "class", recipient: "interface", request, value, index: c });
       await this.device.controlTransferOut(setup(SET_LINE_CODING, 0), lineCoding());
       await this.device.controlTransferOut(setup(SET_CONTROL_LINE_STATE, 0x03), undefined);
