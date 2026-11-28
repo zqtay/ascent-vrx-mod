@@ -14,7 +14,7 @@ import { Guide, GUIDE_ANCHORS, type GuideTab } from "./Guide";
 import { StatusPanel, type StatusdState } from "./StatusPanel";
 import { LogsPanel } from "./LogsPanel";
 import { RemotePanel } from "./RemotePanel";
-import { Ico, Notice, PAGE_ICONS, TAB_ICONS } from "./icons";
+import { APP_ICON, Ico, Notice, PAGE_ICONS, TAB_ICONS } from "./icons";
 import { mergeReply, NoStatusdError, queryStatusd, type StatusdCommand, type StatusdReply } from "../core/statusd";
 import { fetchStatus, httpsPage, INSECURE_CONTENT_HINT, netAccess, TokenRefusedError } from "../core/net";
 import { COMPONENTS, componentState, installedFiles, runningNow } from "../core/components";
@@ -318,7 +318,10 @@ export default function App() {
     <div className="page">
       <header className="masthead">
         <div className="masthead-top">
-          <h1>Ascent VRX Mod</h1>
+          <h1>
+            <Ico icon={APP_ICON} size={28} className="app-icon" />
+            Ascent VRX Mod
+          </h1>
           {/* the app's pages; the tabs inside a page are a level below */}
           <nav className="site-nav" aria-label="Pages">
             {MODES.map(([m, label, sub]) => {

@@ -51,7 +51,7 @@ export function RunView({ run, onClose }: { run: RunState | null; onClose: () =>
       {run.phase === "writing" && <p className="muted">Writing… {pct}%. Keep the VRX plugged in.</p>}
       {run.phase === "settling" && (
         <Notice kind="timer">
-          Saved. Wait <b>{run.settleLeft} s</b> before power-cycling.
+          Saved. Wait <b>{run.settleLeft} s</b> before <span className="nowrap">power-cycling</span>.
         </Notice>
       )}
       {run.phase === "done" && (

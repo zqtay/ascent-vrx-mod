@@ -12,6 +12,8 @@ import type { ComponentId } from "../core/components";
 export type { LucideIcon };
 
 /** The header's pages. */
+/** The app's own icon: the header and the browser tab (index.html has the same one as an SVG). */
+export const APP_ICON = Package;
 export const PAGE_ICONS = { install: PackagePlus, use: Gauge, guide: BookOpen } as const;
 /** The tabs of the Install and Use pages. */
 export const TAB_ICONS: Record<string, LucideIcon> = {
